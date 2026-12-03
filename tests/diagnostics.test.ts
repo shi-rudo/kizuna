@@ -566,30 +566,4 @@ describe("debug events", () => {
 
 		expect(eventsWithCode(events, "SERVICE_CREATED")).toEqual([]);
 	});
-
-	it("reports one creation when a dependency creates the same singleton through another container", () => {
-		const { events, listener } = recorder();
-		let nested = false;
-		const root = new ContainerBuilder()
-			.registerTransientFactory("connection", () => {
-				if (!nested) {
-					nested = true;
-					root.get("repository");
-				}
-				return new Logger();
-			})
-			.registerSingleton("repository", Consumer, "connection")
-			.build({ diagnostics: { listener, level: "debug" } });
-		const scope = root.startScope();
-
-		scope.get("repository");
-
-		const repositoryCreations = eventsWithCode(
-			events,
-			"SERVICE_CREATED",
-		).filter(
-			(event) => "serviceKey" in event && event.serviceKey === "repository",
-		);
-		expect(repositoryCreations).toHaveLength(1);
-	});
 });

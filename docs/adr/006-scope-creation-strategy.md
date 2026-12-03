@@ -4,7 +4,9 @@
 
 Accepted. Revised on 2026-10-13: a scope creates its services on their first
 resolution instead of when the scope starts, and a scope that outlives its
-root cannot create services anymore.
+root cannot create services anymore. Revised on 2026-12-03: a scope uses the
+wrapper of the root for a singleton and resolves it through the singleton
+resolver of the root (ADR-015).
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.
@@ -25,18 +27,20 @@ the scope had created only a few services.
 
 ## Decision
 
-A scope is an independent container. It does not look up services in its
-parent, and it creates its own wrapper for each registration that it
-resolves.
+A scope is an independent container. It does not look up scoped or transient
+services in its parent, and it creates its own wrapper for each such
+registration that it resolves.
 
 Scoped and transient lifecycles create new lifecycle instances. Singleton and
-borrowed singleton lifecycles stay shared.
+borrowed singleton lifecycles stay shared. A scope uses the wrapper of the
+root for them and resolves it through the singleton resolver of the root
+(ADR-015).
 
 Each new wrapper copies the service key, dependency keys, constructor metadata,
 lifetime, and value-ownership metadata.
 
-A wrapper does not own a shared lifecycle. Therefore, scope disposal does not
-clean a singleton or borrowed singleton value.
+A scope does not record the wrapper of a shared lifecycle. Therefore, scope
+disposal does not close or clean a singleton or borrowed singleton value.
 
 ### Shared catalog
 

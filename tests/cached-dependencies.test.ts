@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	CircularDependencyError,
 	ContainerBuilder,
 	ContainerDisposedError,
 	ServiceResolutionError,
@@ -133,7 +134,7 @@ describe("dependencies of a cached service", () => {
 		expect(Repository.created).toBe(0);
 	});
 
-	it("do not create a second value when a dependency resolves the same singleton through another container", () => {
+	it("fail as a cycle when a dependency resolves the same singleton through another container", () => {
 		resetCounters();
 		let nested = false;
 		const root = new ContainerBuilder()
@@ -148,8 +149,12 @@ describe("dependencies of a cached service", () => {
 			.build();
 		const scope = root.startScope();
 
-		scope.get("repository");
+		const error = captureError(() => scope.get("repository"));
 
-		expect(Repository.created).toBe(1);
+		expect(error).toBeInstanceOf(CircularDependencyError);
+		expect(error).toMatchObject({
+			chain: ["repository", "connection", "repository"],
+		});
+		expect(Repository.created).toBe(0);
 	});
 });

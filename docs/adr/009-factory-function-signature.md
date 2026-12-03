@@ -65,6 +65,10 @@ ADR-001 defines the full Promise-value contract.
 Factories keep full registry inference without casts to an unrestricted
 locator. Consumers do not need to import a factory helper type.
 
+A scoped or transient factory receives the container or scope that resolves
+the service. A singleton factory receives the singleton resolver of the root
+container, which rejects a scoped service (ADR-015).
+
 Factory methods accept dependency keys after the factory. These keys define
 validation edges and cleanup order. TypeScript rejects unknown keys.
 

@@ -19,6 +19,28 @@ export class CircularDependencyError extends Error {
 	}
 }
 
+/**
+ * Thrown when a singleton resolves a scoped service through its resolver.
+ * The singleton would keep the scoped value beyond the lifetime of a scope.
+ *
+ * The resolution chain is available via {@link CaptiveDependencyError.chain}.
+ * It ends with the scoped key. It holds only that key when the singleton
+ * kept its resolver and used it after its own creation.
+ */
+export class CaptiveDependencyError extends Error {
+	public readonly code = "CAPTIVE_DEPENDENCY" as const;
+	/** The resolution chain of the singleton resolver, ending with the scoped key. */
+	public readonly chain: readonly string[];
+
+	constructor(chain: readonly string[]) {
+		super(
+			`A singleton cannot resolve scoped service '${chain[chain.length - 1]}' (captive dependency): ${chain.join(" -> ")}`,
+		);
+		this.name = "CaptiveDependencyError";
+		this.chain = chain;
+	}
+}
+
 /** The cleanup operation that produced a disposal failure. */
 export type DisposalOperation = "dispose" | "disposeAsync";
 

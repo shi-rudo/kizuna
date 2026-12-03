@@ -13,8 +13,8 @@ const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };
 
 /**
  * Which service a container uses for each registration, and which services it
- * closes and disposes. A wrapper decides itself whether it owns a lifecycle;
- * a wrapper of a shared singleton does nothing on close and dispose.
+ * closes and disposes. A scope uses the service of the root for a singleton
+ * and never closes or disposes it.
  *
  * @internal
  */
@@ -136,23 +136,18 @@ export class ScopeOwnership implements ServiceOwnership {
 		if (!root) {
 			return undefined;
 		}
-		const service = root.createScope();
-		this.record(root, service);
+		const service = this.serviceFor(root);
 		this.ownServices.set(key, service);
 		return service;
 	}
 
-	/** Creates all services of the group before it records any of them. */
 	obtainGroup(key: string): readonly ServiceWrapper[] | undefined {
 		this.ensureRootOpen();
 		const roots = this.catalog.groups.get(key);
 		if (!roots) {
 			return undefined;
 		}
-		const group = roots.map((root) => root.createScope());
-		roots.forEach((root, position) => {
-			this.record(root, group[position]);
-		});
+		const group = roots.map((root) => this.serviceFor(root));
 		this.ownGroups.set(key, group);
 		return group;
 	}
@@ -212,10 +207,17 @@ export class ScopeOwnership implements ServiceOwnership {
 	}
 
 	/**
-	 * Records a service before the container resolves it, so a factory that
-	 * disposes its own scope closes the service that it runs in.
+	 * Returns the service that the scope uses for a registration. A singleton
+	 * stays the service of the root, which owns and disposes it. For every
+	 * other registration the scope gets its own service and records it before
+	 * the container resolves it, so a factory that disposes its own scope
+	 * closes the service that it runs in.
 	 */
-	private record(root: ServiceWrapper, service: ServiceWrapper): void {
-		this.created.set(this.catalog.indexOf(root), service);
+	private serviceFor(root: ServiceWrapper): ServiceWrapper {
+		const service = root.createScope();
+		if (service !== root) {
+			this.created.set(this.catalog.indexOf(root), service);
+		}
+		return service;
 	}
 }

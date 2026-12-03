@@ -12,7 +12,9 @@ import type {
 
 /**
  * Resolves registered services. The root container and every scope implement
- * this interface, and factories receive it as their parameter.
+ * this interface, and factories receive it as their parameter. A singleton
+ * factory receives the singleton resolver of the root container, which
+ * rejects a scoped service.
  *
  * @template TRegistry - The service registry type mapping string keys to service types
  */

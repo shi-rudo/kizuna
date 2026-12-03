@@ -90,6 +90,8 @@ new ContainerBuilder()
 
 `validate()` reports this as a captive dependency issue (singleton depending on scoped) — run it before `build()`.
 
+Kizuna also rejects the lookup during resolution. A singleton factory receives the singleton resolver of the root container, not the scope that asks for the singleton. That resolver throws a `CaptiveDependencyError` for a scoped key, also for a lookup that the factory does not declare and for a lookup after the creation of the singleton.
+
 **Rule:** A service should only depend on services with equal or longer lifetimes.
 
 | Depending service | Can depend on |

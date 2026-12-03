@@ -54,6 +54,7 @@ export type {
 } from "../core/errors.js";
 export {
 	BuilderAlreadyBuiltError,
+	CaptiveDependencyError,
 	ContainerDisposedError,
 	InvalidBuildOptionsError,
 	InvalidServiceKeyError,
