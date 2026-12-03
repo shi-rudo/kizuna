@@ -89,7 +89,9 @@ new ContainerBuilder()
 ```
 
 A singleton can retain the first scoped instance after its scope ends. Eager
-build validation rejects this declared captive dependency.
+build validation rejects this declared captive dependency. An undeclared
+lookup in a singleton factory fails during resolution with a
+`CaptiveDependencyError`.
 
 Source: base-container-builder.ts validate()
 

@@ -233,16 +233,11 @@ describe("a factory that calls disposeAsync() on its own container", () => {
 		expect(events).toEqual(["a start", "a done", "b start"]);
 	});
 
-	it("waits for the late value after a nested creation of the same singleton failed", async () => {
+	it("waits for the late value after the factory caught the cycle error of its own singleton", async () => {
 		const events: string[] = [];
 		let pending: Promise<void> | undefined;
-		let creations = 0;
 		const root = new ContainerBuilder()
 			.registerSingletonFactory("resource", () => {
-				creations++;
-				if (creations > 1) {
-					throw new Error("nested creation failed");
-				}
 				captureError(() => root.get("resource"));
 				pending = root.disposeAsync();
 				return {

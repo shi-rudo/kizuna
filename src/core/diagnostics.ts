@@ -66,8 +66,8 @@ export interface ServiceCreatedEvent
 	readonly serviceKey: string;
 	readonly lifetime: ServiceLifetime;
 	/**
-	 * The container that resolved the value, not its owner. A singleton that a
-	 * scope resolves first reports `scope` and still belongs to the root.
+	 * The container that resolved the value. A singleton always reports
+	 * `root`, also when a scope asks for it first: the root creates and owns it.
 	 */
 	readonly container: DiagnosticContainerKind;
 	/** The resolution chain of the container that resolved the value. */

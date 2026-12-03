@@ -23,7 +23,10 @@ import type { ServiceContainer } from "./interfaces.js";
  *
  * @template TRegistry - The registry available when the factory is registered
  * @template T - The type of service the factory creates
- * @param container - The container or scope that resolves dependencies
+ * @param container - The container or scope that resolves the service. A
+ * singleton factory receives the singleton resolver of the root container
+ * instead: it resolves singleton and transient services and rejects a scoped
+ * service with a `CaptiveDependencyError`.
  * @returns An instance of type T
  *
  * Registration methods accept optional dependency keys after this function.

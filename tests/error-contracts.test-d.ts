@@ -1,6 +1,7 @@
 import { expectTypeOf, test } from "vitest";
 import type {
 	BuilderAlreadyBuiltError,
+	CaptiveDependencyError,
 	CircularDependencyError,
 	ContainerDisposedError,
 	ContainerValidationError,
@@ -47,6 +48,9 @@ test("every error class exposes a literal code", () => {
 	expectTypeOf<
 		CircularDependencyError["code"]
 	>().toEqualTypeOf<"CIRCULAR_DEPENDENCY">();
+	expectTypeOf<
+		CaptiveDependencyError["code"]
+	>().toEqualTypeOf<"CAPTIVE_DEPENDENCY">();
 	expectTypeOf<DisposalError["code"]>().toEqualTypeOf<"DISPOSAL_FAILED">();
 	expectTypeOf<
 		ContainerValidationError["code"]

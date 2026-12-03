@@ -29,11 +29,11 @@ export class CachedInstance {
 	private _instance: any;
 	private _initialized = false;
 	/**
-	 * Number of factory calls that have not returned yet, so disposal can wait
-	 * for their values. A factory can reach its own lifecycle again through
-	 * another container, so the calls can nest.
+	 * True while the factory runs, so disposal can wait for its value. The
+	 * call cannot nest: the container that resolves this lifecycle keeps its
+	 * key on one resolution stack and rejects a second resolution as a cycle.
 	 */
-	private _pendingCreations = 0;
+	private _creating = false;
 	/**
 	 * Asynchronous cleanup of a value that the factory returned after the
 	 * close. `disposeAsync()` waits for it before dependencies are disposed.
@@ -88,13 +88,9 @@ export class CachedInstance {
 		this._factory.assertOpen();
 		if (!this._initialized) {
 			const args = source.factoryArguments(resolver);
-			// Resolving the arguments can close this lifecycle, or create its value
-			// through another container.
-			const factory = this._factory.require();
-			if (!this._initialized) {
-				this.create(factory, args);
-				source.valueCreated(resolver, this._instance);
-			}
+			// Resolving the arguments can close this lifecycle.
+			this.create(this._factory.require(), args);
+			source.valueCreated(resolver, this._instance);
 		}
 
 		return this._instance as T;
@@ -103,11 +99,11 @@ export class CachedInstance {
 	private create(factory: ValueFactory, args: readonly unknown[]): void {
 		// A factory error propagates unchanged. The container wraps it once.
 		let factoryValue: unknown;
-		this._pendingCreations++;
+		this._creating = true;
 		try {
 			factoryValue = factory(...args);
 		} finally {
-			this._pendingCreations--;
+			this._creating = false;
 		}
 		const closedBy = this._factory.closedBy;
 		if (closedBy) {
@@ -160,7 +156,7 @@ export class CachedInstance {
 		try {
 			if (this._initialized) {
 				await invokeAsyncDispose(this._instance);
-			} else if (this._pendingCreations > 0) {
+			} else if (this._creating) {
 				// The factory runs synchronously, so it has returned after one turn.
 				await Promise.resolve();
 			}

@@ -51,8 +51,9 @@ creation events. Use `debug` for development and troubleshooting.
 `SERVICE_CREATED` reports each value that a lifecycle created. A cache hit
 reports nothing. `path` is the resolution chain of the container that resolved
 the value, for example `['userService', 'database']`. `container` names that
-resolving container, not the owner: a singleton that a scope resolves first
-reports `scope` and still belongs to the root container. `lifetime` names the
+resolving container. A singleton always reports `root`, also when a scope asks
+for it first: the root container creates and owns it. The `path` of a
+singleton starts at the first singleton in the chain. `lifetime` names the
 owner only for a singleton: the root container. A scoped value belongs to a
 scope that the event does not identify, and Kizuna does not own transient
 values.

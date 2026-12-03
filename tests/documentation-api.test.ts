@@ -550,7 +550,10 @@ ${example}
 		);
 
 		expect(adr).toContain(
-			"It does not look up services in its parent, and it creates its own wrapper for each registration that it resolves.",
+			"It does not look up scoped or transient services in its parent, and it creates its own wrapper for each such registration that it resolves.",
+		);
+		expect(adr).toContain(
+			"A scope uses the wrapper of the root for them and resolves it through the singleton resolver of the root (ADR-015).",
 		);
 		expect(adr).toContain(
 			"A scope creates the wrapper of a registration when it resolves the key for the first time, and keeps it for later lookups.",

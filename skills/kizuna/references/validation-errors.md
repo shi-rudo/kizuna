@@ -140,6 +140,7 @@ Each error that the public API can throw has an exported class with a literal
 | `RegistrationKindError` | `REGISTRATION_KIND_MISMATCH` | `key`, `registrationKind` |
 | `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `key`, `cause` |
 | `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `chain` |
+| `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` |

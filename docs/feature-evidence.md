@@ -20,6 +20,7 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | Every error that the public API can throw has an exported class with a literal code. | [Error contract tests](../tests/error-contracts.test.ts) and [error contract type tests](../tests/error-contracts.test-d.ts) | Internal invariant errors that the public API cannot reach stay generic. |
 | A dependency key must be a non-empty string. | [Dependency-key validation tests](../tests/dependency-key-validation.test.ts) | TypeScript rejects most invalid keys before runtime. The runtime rule protects JavaScript and unsafe casts. |
 | Validation workspace allocation grows linearly for many singleton roots and independent cycles. | [Graph scale tests](../tests/registration-graph-scale.test.ts) and [graph benchmarks](../benchmarks/registration-graph.bench.ts) | Issue paths and the issue count can still grow with the declared graph. |
+| A singleton cannot resolve a scoped service, and the result does not depend on which container resolves the singleton first. | [Singleton resolution tests](../tests/singleton-owner-resolution.test.ts) | The check covers lookups through a Kizuna container. A value that a closure, a module variable, or a method parameter gives to a singleton stays outside it. |
 | Child scopes isolate scoped values and share singleton values. | [Scope tests](../tests/container-builder.test.ts) | The root is also a scope, and the root does not track child scopes. |
 | Disposal cleans owned values in dependency-aware order and aggregates errors. | [Disposal order tests](../tests/disposal-order.test.ts), [disposal error tests](../tests/disposal-errors.test.ts), and [failed resolution tests](../tests/failed-resolution.test.ts) | Transient values are untracked, also when a resolution fails, and independent async branches have no completion order. |
 | Singleton and scoped factories can expose stored Promise values. | [Promise factory tests](../tests/async-factory-disposal.test.ts) | Resolution stays synchronous, and the stored observer can have a different identity. |
@@ -84,25 +85,25 @@ The reasons:
   threshold for all runtime code applies to it too.
 - The thresholds of a pattern apply to all files of the pattern together.
 
-The values were measured on 2026-11-06:
+The values were measured on 2026-12-03:
 
-- All runtime code: 96.9 % statements, 91.1 % branches, 99.7 % functions,
-  96.9 % lines
+- All runtime code: 97.2 % statements, 91.8 % branches, 99.6 % functions,
+  97.2 % lines
 - `src/core/scopes/**`: 100 % for each measure
-- `src/core/services/**`: 95.8 % statements, 85.8 % branches, 99.1 %
-  functions, 95.9 % lines
+- `src/core/services/**`: 96.5 % statements, 86.0 % branches, 99.1 %
+  functions, 96.6 % lines
 
 ## Package size
 
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-11-16, after the bounded async cleanup:
+The values were measured on 2026-12-03, after the singleton resolver:
 
-- Root entry, minified ESM, gzip: 9.54 KiB, budget 10 KiB
-- Shipped `dist/index.mjs`, gzip: 21.4 KiB, budget 27 KiB
-- Packed tarball: 204.8 KiB, budget 256 KiB
-- Unpacked package: 931.6 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 9.78 KiB, budget 10 KiB
+- Shipped `dist/index.mjs`, gzip: 22.2 KiB, budget 27 KiB
+- Packed tarball: 209.9 KiB, budget 256 KiB
+- Unpacked package: 954.4 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of
