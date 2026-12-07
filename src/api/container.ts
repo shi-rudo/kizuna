@@ -194,6 +194,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.ensureNotDisposed();
 
 		if (keyOrType === ServiceContainerToken) {
+			this.ensureRootOpen();
 			return this;
 		}
 
@@ -390,6 +391,7 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	startScope(): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
+		this.ensureRootOpen();
 
 		const scope = new Container<TRegistry>(
 			this.catalog,
@@ -615,7 +617,7 @@ export class Container<TRegistry extends ServiceRegistry>
 	/**
 	 * A scope stops resolving once its root starts its disposal, also for
 	 * services that it resolved before. They can hold singletons that the root
-	 * disposes. The caller wraps the error with the key.
+	 * disposes. A resolution wraps the error with the key.
 	 */
 	private ensureRootOpen(): void {
 		if (this.ownership.root.isClosed) {

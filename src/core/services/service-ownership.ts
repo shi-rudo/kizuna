@@ -61,17 +61,13 @@ interface RootState {
 export class RootOwnership implements ServiceOwnership, RootState {
 	readonly services: ReadonlyMap<string, ServiceWrapper>;
 	readonly groups: ReadonlyMap<string, readonly ServiceWrapper[]>;
-	private closed = false;
+	/** True once the root starts its disposal. Its scopes then stop resolving. */
+	isClosed = false;
 	readonly root: RootState = this;
 
 	constructor(private readonly catalog: ServiceCatalog) {
 		this.services = catalog.singles;
 		this.groups = catalog.groups;
-	}
-
-	/** True once the root starts its disposal. Its scopes then create nothing. */
-	get isClosed(): boolean {
-		return this.closed;
 	}
 
 	/** The root holds every registration, so a key it does not hold has none. */
@@ -89,7 +85,7 @@ export class RootOwnership implements ServiceOwnership, RootState {
 	}
 
 	close(mode: DisposalMode, diagnostics: DiagnosticsReporter): void {
-		this.closed = true;
+		this.isClosed = true;
 		for (const service of this.catalog.order) {
 			service.close(mode, diagnostics);
 		}
@@ -115,7 +111,8 @@ export class RootOwnership implements ServiceOwnership, RootState {
 /**
  * A scope owns only the services that it created, each from the root wrapper
  * on the first resolution of its key. Once the root starts its disposal, the
- * scope cannot create services anymore (ADR-006).
+ * scope cannot create or resolve services anymore, but it can still dispose
+ * them (ADR-006).
  *
  * @internal
  */

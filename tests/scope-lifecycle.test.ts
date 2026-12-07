@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DisposalError } from "../src/api/container";
+import { DisposalError, ServiceContainerToken } from "../src/api/container";
 import { ContainerBuilder } from "../src/api/container-builder";
 import {
 	ContainerDisposedError,
@@ -108,6 +108,20 @@ describe("Scope independence", () => {
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ContainerDisposedError,
 		);
+	});
+
+	it("rejects ServiceContainerToken and startScope() once the root is disposed", () => {
+		const container = new ContainerBuilder()
+			.registerScoped("request", RequestContext)
+			.build();
+		const scope = container.startScope();
+		container.dispose();
+
+		const tokenError = captureError(() => scope.get(ServiceContainerToken));
+		const scopeError = captureError(() => scope.startScope());
+
+		expect(tokenError).toBeInstanceOf(ContainerDisposedError);
+		expect(scopeError).toBeInstanceOf(ContainerDisposedError);
 	});
 
 	it("still disposes its own services after the root is disposed", () => {

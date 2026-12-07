@@ -103,8 +103,8 @@ The values were measured on 2026-12-08, after the scope check for a disposed roo
 
 - Root entry, minified ESM, gzip: 10.20 KiB, budget 11 KiB
 - Shipped `dist/index.mjs`, gzip: 23.0 KiB, budget 27 KiB
-- Packed tarball: 221.1 KiB, budget 256 KiB
-- Unpacked package: 1007.2 KiB, budget 1165 KiB
+- Packed tarball: 221.2 KiB, budget 256 KiB
+- Unpacked package: 1007.5 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of

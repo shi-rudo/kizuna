@@ -103,7 +103,7 @@ export class ServiceCatalog {
 
 	/**
 	 * Drops the registrations once the root is disposed. A scope that outlives
-	 * the root cannot create services anymore, but it still disposes the
+	 * the root cannot resolve services anymore, but it still disposes the
 	 * services that it created by the disposal plan. The plan therefore must
 	 * exist before the registrations go; the order data derives from it.
 	 */
