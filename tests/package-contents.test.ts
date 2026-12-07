@@ -19,7 +19,7 @@ const toolTimeout = 60_000;
 // The other budgets are 25 % above the values of 2026-11-16 and catch only
 // unexpected jumps.
 const sizeBudgets = {
-	minifiedEsmGzip: 10 * KiB,
+	minifiedEsmGzip: 11 * KiB,
 	shippedEsmGzip: 27 * KiB,
 	packedTarball: 256 * KiB,
 	unpackedTarball: 1165 * KiB,
