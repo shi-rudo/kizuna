@@ -106,7 +106,7 @@ app.use((req, res, next) => {
 
 // Graceful shutdown: stop accepting requests, let the running requests
 // finish and dispose their scopes, then dispose the root. Once the root starts
-// its disposal, a scope cannot create new services.
+// its disposal, a scope cannot resolve services anymore.
 const server = app.listen(3000);
 process.on('SIGTERM', () => {
   server.close(async () => {
@@ -326,7 +326,7 @@ import { kizunaContainer } from './lib/kizuna-container';
 @Injectable()
 export class KizunaShutdown implements OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
-    // A scope cannot create new services once the root starts its disposal.
+    // A scope cannot resolve services once the root starts its disposal.
     await kizunaContainer.disposeAsync();
   }
 }

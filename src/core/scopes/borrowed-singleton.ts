@@ -2,7 +2,6 @@ import type {
 	BorrowedSingletonReference,
 	ServiceLifecycle,
 } from "../contracts.js";
-import { ContainerDisposedError } from "../errors.js";
 
 /**
  * Resolves a singleton from another container without owning its value.
@@ -17,13 +16,13 @@ export class BorrowedSingletonLifecycle implements ServiceLifecycle {
 		this.reference = reference;
 	}
 
+	/**
+	 * Resolves the singleton from its source. A borrower that started its
+	 * disposal, and each scope of it, rejects the resolution before it reaches
+	 * this lifecycle, so the reference is always set here.
+	 */
 	getInstance<T>(): T {
-		if (!this.reference) {
-			throw new ContainerDisposedError(
-				"Cannot resolve from a disposed borrowed singleton",
-			);
-		}
-		return this.reference.resolve() as T;
+		return (this.reference as BorrowedSingletonReference).resolve() as T;
 	}
 
 	createScope(): ServiceLifecycle {

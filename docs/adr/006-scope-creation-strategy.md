@@ -6,7 +6,9 @@ Accepted. Revised on 2026-10-13: a scope creates its services on their first
 resolution instead of when the scope starts, and a scope that outlives its
 root cannot create services anymore. Revised on 2026-12-03: a scope uses the
 wrapper of the root for a singleton and resolves it through the singleton
-resolver of the root (ADR-015).
+resolver of the root (ADR-015). Revised on 2026-12-08: a scope stops resolving
+once its root starts its disposal, also for the services that it created
+before.
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.
@@ -69,8 +71,10 @@ marks this state before it closes its own lifecycles, so every first
 resolution in its scopes fails from that moment on, in the sync and the async
 path alike. The resolution fails with a `ServiceResolutionError` whose cause
 is a `ContainerDisposedError`, as a shared singleton of a disposed root
-already did. The services that the scope created before keep resolving,
-except a shared singleton, which the root disposes.
+already did. The services that the scope created before stop resolving at the
+same moment, with the same error. Such a service can hold a singleton that the
+root disposes, so a scope that kept serving it would hand out a value with a
+disposed dependency. The scope can still dispose its services.
 
 ### Ownership
 
@@ -109,7 +113,8 @@ source scope, and it keeps working after its source scope is disposed.
 
 The container does not track its child scopes. The application must dispose each
 child scope before it disposes the root container. A scope that outlives its
-root cannot create services anymore.
+root cannot create services anymore. It cannot resolve the services that it
+created before either, but it can still dispose them.
 
 Scope disposal cleans owned scoped values. It clears transient lifecycle
 configuration, but it cannot clean transient values because it does not track

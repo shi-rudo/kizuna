@@ -194,6 +194,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.ensureNotDisposed();
 
 		if (keyOrType === ServiceContainerToken) {
+			this.ensureRootOpen();
 			return this;
 		}
 
@@ -264,6 +265,7 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	private resolveSingle(key: string, service: ServiceWrapper): unknown {
 		try {
+			this.ensureRootOpen();
 			return (
 				service.getLifetime() === "singleton" ? this.singletons : this
 			).track(key, service);
@@ -389,6 +391,7 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	startScope(): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
+		this.ensureRootOpen();
 
 		const scope = new Container<TRegistry>(
 			this.catalog,
@@ -611,6 +614,17 @@ export class Container<TRegistry extends ServiceRegistry>
 		return (this.owner ?? this)._disposed;
 	}
 
+	/**
+	 * A scope stops resolving once its root starts its disposal, also for
+	 * services that it resolved before. They can hold singletons that the root
+	 * disposes. A resolution wraps the error with the key.
+	 */
+	private ensureRootOpen(): void {
+		if (this.ownership.root.isClosed) {
+			throw new ContainerDisposedError();
+		}
+	}
+
 	private ensureNotDisposed(): void {
 		if (this.isDisposed) {
 			throw new ContainerDisposedError();
@@ -622,6 +636,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		resolvers: readonly ServiceWrapper[],
 	): any[] {
 		try {
+			this.ensureRootOpen();
 			if (this.owner) {
 				for (const service of resolvers) {
 					if (service.getLifetime() === "scoped") {

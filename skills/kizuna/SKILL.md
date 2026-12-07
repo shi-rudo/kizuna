@@ -48,7 +48,8 @@ Services are plain classes, without decorators or base classes. The
 4. Start a scope for each request or unit of work, and dispose it at the end.
 5. At shutdown, stop accepting requests and let the running requests dispose
    their scopes. Dispose borrowers next, then the root container. Once the
-   root starts its disposal, a scope cannot create new services.
+   root starts its disposal, a scope cannot resolve services anymore, also
+   services that it resolved before. It can still dispose them.
 
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';
