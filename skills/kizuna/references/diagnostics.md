@@ -99,8 +99,11 @@ listener: (event) => {
 - The listener runs inside Kizuna calls, for example inside `build()` and
   `get()`. Create its logger before `build()`, and do not resolve services
   from the container inside the listener.
-- If the listener throws, Kizuna completes its own operation unchanged. The
-  error goes to the optional `diagnostics.onListenerError(error, event)`
-  handler (type `DiagnosticListenerErrorHandler`). Without it, Kizuna discards
-  the error, so a failing logger cannot end the process. Kizuna also discards
-  an error that the handler throws.
+- If the listener throws or returns a Promise that rejects, Kizuna completes
+  its own operation unchanged. The error goes to the optional
+  `diagnostics.onListenerError(error, event)` handler (type
+  `DiagnosticListenerErrorHandler`). Without it, Kizuna discards the error, so
+  a failing logger cannot end the process, but it also stays silent. Kizuna
+  also discards an error or a rejection of the handler. The handler runs
+  inside Kizuna calls with the same limits as the listener: its logger exists
+  before `build()`, and it does not resolve services from the container.

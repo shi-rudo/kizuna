@@ -7,6 +7,7 @@ import type { DisposalOperation } from "./errors.js";
 import {
 	hasCleanupHook,
 	ignoreUnawaitedFailure,
+	isPromiseLike,
 	type UnawaitedFailureSink,
 } from "./services/async-dispose.js";
 
@@ -166,9 +167,10 @@ export const silentDiagnostics: DiagnosticsReporter =
 /**
  * Creates a reporter that passes events at or above `level` to `listener`. A
  * listener error cannot change the result of a Kizuna operation, and it cannot
- * end the process: diagnostics must not make the application unavailable. The
- * error goes to `onListenerError`. Without it, and when `onListenerError`
- * throws as well, Kizuna discards the error.
+ * end the process: diagnostics must not make the application unavailable. A
+ * thrown error and the rejection of a returned Promise go to
+ * `onListenerError`. Without it, and when `onListenerError` fails as well,
+ * Kizuna discards the error.
  *
  * @internal
  */
@@ -181,15 +183,29 @@ export function createDiagnosticsReporter(
 	const debugEnabled = level === "debug";
 	/** Keys that already reported DISPOSABLE_TRANSIENT. Scopes share them. */
 	const disposableTransientKeys = new Set<string>();
+	const reportListenerError = (
+		error: unknown,
+		event: DiagnosticEvent,
+	): void => {
+		try {
+			const result: unknown = onListenerError?.(error, event);
+			if (isPromiseLike(result)) {
+				Promise.resolve(result).catch(ignoreUnawaitedFailure);
+			}
+		} catch {
+			// The error handler failed as well. No channel is left.
+		}
+	};
 	const deliver = (event: DiagnosticEvent): void => {
 		try {
-			listener(event);
-		} catch (error) {
-			try {
-				onListenerError?.(error, event);
-			} catch {
-				// The error handler failed as well. No channel is left.
+			const result: unknown = listener(event);
+			if (isPromiseLike(result)) {
+				Promise.resolve(result).catch((error: unknown) =>
+					reportListenerError(error, event),
+				);
 			}
+		} catch (error) {
+			reportListenerError(error, event);
 		}
 	};
 	/** Reports the first transient value of a key that has a cleanup hook. */

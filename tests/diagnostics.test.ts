@@ -205,7 +205,22 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 			],
 		]);
 	});
+});
 
+// Records unhandled rejections until the returned function stops it.
+const recordUnhandledRejections = (): (() => unknown[]) => {
+	const reasons: unknown[] = [];
+	const record = (reason: unknown): void => {
+		reasons.push(reason);
+	};
+	process.on("unhandledRejection", record);
+	return () => {
+		process.off("unhandledRejection", record);
+		return reasons;
+	};
+};
+
+describe("listener errors", () => {
 	it("schedules no error when the listener throws and onListenerError is missing", async () => {
 		const scheduled = vi.spyOn(globalThis, "queueMicrotask");
 		const container = new ContainerBuilder()
@@ -228,6 +243,7 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 
 	it("ignores an error of onListenerError", async () => {
 		const scheduled = vi.spyOn(globalThis, "queueMicrotask");
+		const handled: unknown[] = [];
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
 			.build({
@@ -236,7 +252,8 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 					listener: () => {
 						throw new Error("logger transport down");
 					},
-					onListenerError: () => {
+					onListenerError: (error) => {
+						handled.push(error);
 						throw new Error("error handler down");
 					},
 				},
@@ -246,7 +263,73 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 		await settle();
 
 		expect(logger).toBeInstanceOf(Logger);
+		expect(handled).toHaveLength(2);
 		expect(scheduled).not.toHaveBeenCalled();
+	});
+
+	it("passes the rejection of an async listener with its event to onListenerError", async () => {
+		const failure = new Error("transport rejected");
+		const reported: [unknown, DiagnosticEvent][] = [];
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: async () => {
+						throw failure;
+					},
+					onListenerError: (error, event) => reported.push([error, event]),
+				},
+			});
+
+		container.get("logger");
+		await settle();
+
+		expect(reported).toEqual([
+			[failure, expect.objectContaining({ code: "CONTAINER_BUILT" })],
+			[failure, expect.objectContaining({ code: "SERVICE_CREATED" })],
+		]);
+	});
+
+	it("leaves no unhandled rejection when an async listener rejects without onListenerError", async () => {
+		const stopRecording = recordUnhandledRejections();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: async () => {
+						throw new Error("transport rejected");
+					},
+				},
+			});
+
+		container.get("logger");
+		await settle();
+
+		expect(stopRecording()).toEqual([]);
+	});
+
+	it("leaves no unhandled rejection when an async onListenerError rejects", async () => {
+		const stopRecording = recordUnhandledRejections();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: () => {
+						throw new Error("logger transport down");
+					},
+					onListenerError: async () => {
+						throw new Error("error handler rejected");
+					},
+				},
+			});
+
+		container.get("logger");
+		await settle();
+
+		expect(stopRecording()).toEqual([]);
 	});
 });
 

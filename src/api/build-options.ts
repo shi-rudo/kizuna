@@ -25,10 +25,13 @@ export interface DiagnosticsOptions {
 	 */
 	readonly level?: DiagnosticLevel;
 	/**
-	 * Receives an error that `listener` throws, with the event. Kizuna
-	 * completes its own operation unchanged. Without this handler, Kizuna
-	 * discards the error, so a failing logger cannot end the process. Kizuna
-	 * also discards an error that this handler throws.
+	 * Receives an error that `listener` throws, or the rejection of a Promise
+	 * that it returns, with the event. Kizuna completes its own operation
+	 * unchanged. Without this handler, Kizuna discards the error, so a failing
+	 * logger cannot end the process. Kizuna also discards an error or a
+	 * rejection of this handler. It runs inside Kizuna calls like the
+	 * listener: use a logger that exists before `build()`, and do not resolve
+	 * services from the container here.
 	 */
 	readonly onListenerError?: DiagnosticListenerErrorHandler;
 }
