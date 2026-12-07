@@ -7,7 +7,7 @@ import type {
 	ConfigurableServiceLifecycle,
 	ServiceBuilder,
 } from "../contracts.js";
-import { InvalidServiceKeyError } from "../errors.js";
+import { InvalidRegistrationError, InvalidServiceKeyError } from "../errors.js";
 import { ServiceWrapper } from "../services/service-wrapper.js";
 
 /**
@@ -30,6 +30,12 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 		constructorType: TCtor,
 		...dependencies: string[]
 	): void {
+		if (typeof constructorType !== "function") {
+			throw new InvalidRegistrationError(
+				this.serviceName,
+				`Service '${this.serviceName}' needs a class`,
+			);
+		}
 		this.useFactory(
 			dependencies,
 			(...args: any[]) => new constructorType(...args),
@@ -42,11 +48,9 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 	): void {
 		// A key array first means that the factory receives the resolved values.
 		const injects = Array.isArray(factory);
-		if (
-			injects &&
-			(dependencies.length !== 1 || typeof dependencies[0] !== "function")
-		) {
-			throw new TypeError(
+		if (injects && dependencies.length !== 1) {
+			throw new InvalidRegistrationError(
+				this.serviceName,
 				`Service '${this.serviceName}' needs one factory function after its dependency keys`,
 			);
 		}
@@ -60,9 +64,10 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 	}
 
 	build(lifecycleManager: ConfigurableServiceLifecycle): ServiceWrapper {
-		if (!this.factory) {
-			throw new Error(
-				`No factory configured for service '${this.serviceName}'`,
+		if (typeof this.factory !== "function") {
+			throw new InvalidRegistrationError(
+				this.serviceName,
+				`Service '${this.serviceName}' needs a factory function`,
 			);
 		}
 

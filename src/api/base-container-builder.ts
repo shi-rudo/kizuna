@@ -86,6 +86,19 @@ export abstract class BaseContainerBuilder {
 	}
 
 	/**
+	 * Validates the key of a multi-registration. A key of a single
+	 * registration cannot take one.
+	 * @protected
+	 */
+	protected validateMultiServiceName(serviceName: string): void {
+		this.ensureValidServiceName(serviceName);
+
+		if (this.registrations.has(serviceName)) {
+			throw new RegistrationConflictError(serviceName, "single", "multi");
+		}
+	}
+
+	/**
 	 * Ensures a service name is a non-empty string.
 	 * @private
 	 * @throws {Error} If the service name is invalid
@@ -129,12 +142,6 @@ export abstract class BaseContainerBuilder {
 		serviceName: string,
 		resolver: ServiceWrapper,
 	): void {
-		this.ensureValidServiceName(serviceName);
-
-		if (this.registrations.has(serviceName)) {
-			throw new RegistrationConflictError(serviceName, "single", "multi");
-		}
-
 		const existing = this.multiRegistrations.get(serviceName);
 		if (existing) {
 			existing.push(resolver);

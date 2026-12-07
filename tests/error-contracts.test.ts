@@ -6,6 +6,7 @@ import {
 	ContainerDisposedError,
 	DisposalError,
 	InvalidBuildOptionsError,
+	InvalidRegistrationError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,
 	RegistrationKindError,
@@ -287,6 +288,104 @@ describe("registration error contracts", () => {
 		expect(error).toBeInstanceOf(InvalidServiceKeyError);
 		expect(error).toBeInstanceOf(TypeError);
 		expect(error).toMatchObject({ code: "INVALID_SERVICE_KEY", key: "" });
+	});
+
+	// Plain JavaScript callers can pass any value. A cast stands in for them.
+	const untypedBuilder = () =>
+		new ContainerBuilder() as unknown as Record<
+			string,
+			(...args: unknown[]) => unknown
+		>;
+
+	it("reports a factory that is not a function with INVALID_REGISTRATION", () => {
+		const error = captureError(() =>
+			untypedBuilder().registerSingletonFactory("service", "not a factory"),
+		);
+
+		expect(error).toBeInstanceOf(InvalidRegistrationError);
+		expect(error).toBeInstanceOf(TypeError);
+		expect(error).toMatchObject({
+			code: "INVALID_REGISTRATION",
+			key: "service",
+		});
+	});
+
+	it("reports a missing factory with INVALID_REGISTRATION", () => {
+		const error = captureError(() =>
+			untypedBuilder().registerScopedFactory("service"),
+		);
+
+		expect(error).toMatchObject({
+			code: "INVALID_REGISTRATION",
+			key: "service",
+		});
+	});
+
+	it("reports a key after a factory with a key array with INVALID_REGISTRATION", () => {
+		const error = captureError(() =>
+			untypedBuilder().addTransientFactory("service", ["a"], () => ({}), "b"),
+		);
+
+		expect(error).toMatchObject({
+			code: "INVALID_REGISTRATION",
+			key: "service",
+		});
+	});
+
+	it("reports a value after a key array that is not a function with INVALID_REGISTRATION", () => {
+		const error = captureError(() =>
+			untypedBuilder().registerSingletonFactory("service", ["a"], "b"),
+		);
+
+		expect(error).toMatchObject({
+			code: "INVALID_REGISTRATION",
+			key: "service",
+		});
+	});
+
+	it("reports a key array without a factory with INVALID_REGISTRATION", () => {
+		const error = captureError(() =>
+			untypedBuilder().registerSingletonFactory("service", ["a"]),
+		);
+
+		expect(error).toMatchObject({
+			code: "INVALID_REGISTRATION",
+			key: "service",
+		});
+	});
+
+	it("reports a constructor registration without a class with INVALID_REGISTRATION", () => {
+		const error = captureError(() =>
+			untypedBuilder().registerSingleton("service", undefined),
+		);
+
+		expect(error).toMatchObject({
+			code: "INVALID_REGISTRATION",
+			key: "service",
+		});
+	});
+
+	it("reports an invalid key before an invalid factory", () => {
+		const numberKey = captureError(() =>
+			untypedBuilder().registerSingletonFactory(42, "oops"),
+		);
+		const symbolKey = captureError(() =>
+			untypedBuilder().addScopedFactory(Symbol("key"), {}),
+		);
+
+		expect(numberKey).toMatchObject({ code: "INVALID_SERVICE_KEY", key: 42 });
+		expect(symbolKey).toMatchObject({ code: "INVALID_SERVICE_KEY" });
+	});
+
+	it("reports a repeated key before an invalid factory", () => {
+		const builder = untypedBuilder();
+		builder.registerSingletonFactory("service", () => ({}));
+
+		const error = captureError(() =>
+			builder.registerSingletonFactory("service", "oops"),
+		);
+
+		expect(error).toMatchObject({ code: "REGISTRATION_CONFLICT" });
 	});
 
 	it("reports a resolution key that is not a string with INVALID_SERVICE_KEY", () => {

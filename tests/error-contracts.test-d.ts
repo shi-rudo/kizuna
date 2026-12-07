@@ -8,6 +8,7 @@ import type {
 	DisposalError,
 	DisposalInProgressError,
 	InvalidBuildOptionsError,
+	InvalidRegistrationError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,
 	RegistrationKind,
@@ -43,6 +44,9 @@ test("every error class exposes a literal code", () => {
 	expectTypeOf<
 		InvalidBuildOptionsError["code"]
 	>().toEqualTypeOf<"INVALID_BUILD_OPTIONS">();
+	expectTypeOf<
+		InvalidRegistrationError["code"]
+	>().toEqualTypeOf<"INVALID_REGISTRATION">();
 	expectTypeOf<
 		SingletonBorrowError["code"]
 	>().toEqualTypeOf<"SINGLETON_BORROW_FAILED">();
