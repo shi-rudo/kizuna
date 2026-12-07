@@ -43,6 +43,7 @@ export type {
 	DiagnosticEvent,
 	DiagnosticLevel,
 	DiagnosticListener,
+	DiagnosticListenerErrorHandler,
 	DisposableTransientEvent,
 	ScopeStartedEvent,
 	ServiceCreatedEvent,

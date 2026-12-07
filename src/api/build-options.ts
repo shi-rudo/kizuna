@@ -3,6 +3,7 @@ import {
 	createDiagnosticsReporter,
 	type DiagnosticLevel,
 	type DiagnosticListener,
+	type DiagnosticListenerErrorHandler,
 	type DiagnosticsReporter,
 	diagnosticLevels,
 	silentDiagnostics,
@@ -23,6 +24,16 @@ export interface DiagnosticsOptions {
 	 * scope, disposal, and creation events.
 	 */
 	readonly level?: DiagnosticLevel;
+	/**
+	 * Receives an error that `listener` throws, or the rejection of a Promise
+	 * that it returns, with the event. Kizuna completes its own operation
+	 * unchanged. Without this handler, Kizuna discards the error, so a failing
+	 * logger cannot end the process. Kizuna also discards an error or a
+	 * rejection of this handler. It runs inside Kizuna calls like the
+	 * listener: use a logger that exists before `build()`, and do not resolve
+	 * services from the container here.
+	 */
+	readonly onListenerError?: DiagnosticListenerErrorHandler;
 }
 
 /** Without a limit, `disposeAsync()` starts every async cleanup at once. */
@@ -133,7 +144,15 @@ function diagnosticsReporterFor(options: unknown): DiagnosticsReporter {
 			`Build option 'diagnostics.level' must be ${alternatives(diagnosticLevels)}.`,
 		);
 	}
-	return createDiagnosticsReporter(listener, level);
+	const { onListenerError } = options;
+	if (onListenerError !== undefined && !isErrorHandler(onListenerError)) {
+		throw new InvalidBuildOptionsError(
+			"diagnostics.onListenerError",
+			onListenerError,
+			"Build option 'diagnostics.onListenerError' must be a function.",
+		);
+	}
+	return createDiagnosticsReporter(listener, level, onListenerError);
 }
 
 /** True for an object literal or a class instance. Arrays, maps, and null are not. */
@@ -150,6 +169,12 @@ function isPositiveInteger(value: unknown): value is number {
 }
 
 function isListener(value: unknown): value is DiagnosticListener {
+	return typeof value === "function";
+}
+
+function isErrorHandler(
+	value: unknown,
+): value is DiagnosticListenerErrorHandler {
 	return typeof value === "function";
 }
 

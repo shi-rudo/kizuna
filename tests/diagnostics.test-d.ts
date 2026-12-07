@@ -14,6 +14,26 @@ interface AppLogger {
 
 declare const logger: AppLogger;
 
+// A listener error goes to the error handler with the event that failed.
+new ContainerBuilder().build({
+	diagnostics: {
+		listener: (event) => logger[event.level](event, event.message),
+		onListenerError: (error, event) => {
+			const failure: unknown = error;
+			const code: DiagnosticEvent["code"] = event.code;
+			void [failure, code];
+		},
+	},
+});
+
+new ContainerBuilder().build({
+	diagnostics: {
+		listener: () => undefined,
+		// @ts-expect-error The error handler is a function.
+		onListenerError: "log",
+	},
+});
+
 // Logging every event needs no code: the level names the logger method.
 new ContainerBuilder().build({
 	diagnostics: {

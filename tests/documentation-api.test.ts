@@ -682,6 +682,7 @@ describe("published feature evidence", () => {
 			"ContainerBuildOptions",
 			"DiagnosticsOptions",
 			"DiagnosticListener",
+			"DiagnosticListenerErrorHandler",
 			"DiagnosticLevel",
 			"DiagnosticEvent",
 			"DiagnosticContainerKind",

@@ -331,6 +331,19 @@ describe("build option error contracts", () => {
 		});
 	});
 
+	it("reports an onListenerError that is not a function with INVALID_BUILD_OPTIONS", () => {
+		const error = captureError(() =>
+			buildWith({
+				diagnostics: { listener: () => undefined, onListenerError: "log" },
+			}),
+		);
+
+		expect(error).toMatchObject({
+			code: "INVALID_BUILD_OPTIONS",
+			option: "diagnostics.onListenerError",
+		});
+	});
+
 	it("reports an unknown diagnostics level with INVALID_BUILD_OPTIONS", () => {
 		const error = captureError(() =>
 			buildWith({ diagnostics: { listener: () => undefined, level: "info" } }),

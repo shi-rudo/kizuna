@@ -912,6 +912,7 @@ It also exports these public types:
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
 - `DiagnosticListener`
+- `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`
 - `DiagnosticEvent`
 - `DiagnosticContainerKind`
@@ -1216,9 +1217,21 @@ listener: (event) => {
 
 The listener runs inside Kizuna calls, for example inside `build()` and
 `get()`. Create its logger before `build()`, as above, and do not resolve
-services from the container inside the listener. If the listener throws,
-Kizuna completes its own operation and throws the listener error again in a
-microtask. In Node.js, an uncaught error ends the process.
+services from the container inside the listener. If the listener throws or
+returns a Promise that rejects, Kizuna completes its own operation unchanged,
+and the error cannot end the process. Kizuna passes the error and its event
+to the optional `onListenerError` handler, a
+`DiagnosticListenerErrorHandler`. Without it, Kizuna discards the error, so a
+listener that fails on every event produces no output and no error. Kizuna
+also discards an error or a rejection of the handler. The handler runs inside
+Kizuna calls too, with the same limits as the listener.
+
+```typescript
+diagnostics: {
+  listener: (event) => transport.send(event),
+  onListenerError: (error, event) => fallbackLog.write(event.code, error),
+},
+```
 
 ### Promise Factory Values
 

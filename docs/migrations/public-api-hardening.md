@@ -36,6 +36,7 @@ It also exports these public types:
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
 - `DiagnosticListener`
+- `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`
 - `DiagnosticEvent`
 - `DiagnosticContainerKind`
