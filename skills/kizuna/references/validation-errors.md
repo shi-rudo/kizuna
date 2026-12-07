@@ -149,6 +149,7 @@ Each error that the public API can throw has an exported class with a literal
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — |
 | `InvalidServiceKeyError` (extends `TypeError`) | `INVALID_SERVICE_KEY` | `key` |
 | `InvalidBuildOptionsError` (extends `TypeError`) | `INVALID_BUILD_OPTIONS` | `option`, `value` |
+| `InvalidRegistrationError` (extends `TypeError`) | `INVALID_REGISTRATION` | `key` |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `key`, `reason` |
 
 `InvalidBuildOptionsError` reports an unsupported `build()` option. Its

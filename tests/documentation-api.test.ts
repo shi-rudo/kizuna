@@ -669,6 +669,7 @@ describe("published feature evidence", () => {
 			"BuilderAlreadyBuiltError",
 			"InvalidServiceKeyError",
 			"InvalidBuildOptionsError",
+			"InvalidRegistrationError",
 			"SingletonBorrowError",
 		];
 		const typeExports = [

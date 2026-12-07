@@ -234,6 +234,24 @@ export class InvalidServiceKeyError extends TypeError {
 	}
 }
 
+/**
+ * Thrown when a registration has no factory function: the factory is missing
+ * or is not a function, or a key array is followed by more than the factory.
+ * TypeScript rejects these calls already; the check protects JavaScript
+ * callers and unsafe casts.
+ */
+export class InvalidRegistrationError extends TypeError {
+	public readonly code = "INVALID_REGISTRATION" as const;
+	/** The key of the rejected registration. */
+	public readonly key: string;
+
+	constructor(key: string, message: string) {
+		super(message);
+		this.name = "InvalidRegistrationError";
+		this.key = key;
+	}
+}
+
 /** `build()` received an option value that it does not support. */
 export class InvalidBuildOptionsError extends TypeError {
 	public readonly code = "INVALID_BUILD_OPTIONS" as const;
