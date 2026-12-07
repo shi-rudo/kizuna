@@ -9,6 +9,7 @@ import {
 	requireSynchronousDispose,
 	type UnawaitedFailureSink,
 } from "../services/async-dispose.js";
+import { captureCleanupStart } from "../services/disposal-order.js";
 import { observePromiseRejection } from "../services/promise-value.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
@@ -152,10 +153,11 @@ export class CachedInstance {
 			return;
 		}
 		this._factory.dispose("async");
+		const start = captureCleanupStart();
 
 		try {
 			if (this._initialized) {
-				await invokeAsyncDispose(this._instance);
+				await invokeAsyncDispose(this._instance, start);
 			} else if (this._creating) {
 				// The factory runs synchronously, so it has returned after one turn.
 				await Promise.resolve();

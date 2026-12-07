@@ -278,6 +278,46 @@ describe("a cleanup hook that calls disposeAsync() of its own container", () => 
 		expect(result).toBe("settled");
 	});
 
+	it("returns at once when the hook of a Promise value calls it before its first await", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("host", async (current) =>
+				disposesItsContainer(current),
+			)
+			.build();
+		await container.get("host");
+
+		const result = await settledWithin(container.disposeAsync(), 100);
+
+		expect(result).toBe("settled");
+	});
+
+	it("returns at once when the hook of a scoped Promise value calls disposeAsync() of its scope", async () => {
+		const container = new ContainerBuilder()
+			.registerScopedFactory("session", async (current) =>
+				disposesItsContainer(current),
+			)
+			.build();
+		const scope = container.startScope();
+		await scope.get("session");
+
+		const result = await settledWithin(scope.disposeAsync(), 100);
+
+		expect(result).toBe("settled");
+	});
+
+	it("never finishes when the hook of a Promise value calls it after an await", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("host", async (current) =>
+				disposesItsContainer(current, true),
+			)
+			.build();
+		await container.get("host");
+
+		const result = await settledWithin(container.disposeAsync(), 100);
+
+		expect(result).toBe("pending");
+	});
+
 	it("still waits when the hook calls disposeAsync() of another running container", async () => {
 		const other = new ContainerBuilder()
 			.registerSingleton("resource", GatedCleanup)

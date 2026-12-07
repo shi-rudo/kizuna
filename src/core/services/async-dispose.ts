@@ -122,11 +122,15 @@ export function requireSynchronousDispose(
  * resolved value. It prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
  * and `dispose()`.
  *
- * Errors propagate to the caller.
+ * Errors propagate to the caller. `start` runs the synchronous start of the
+ * hook of a Promise value, which begins only after the value settles.
  *
  * @internal
  */
-export async function invokeAsyncDispose(instance: unknown): Promise<void> {
+export async function invokeAsyncDispose(
+	instance: unknown,
+	start?: <T>(begin: () => T) => T,
+): Promise<void> {
 	if (
 		instance === null ||
 		(typeof instance !== "object" && typeof instance !== "function")
@@ -135,7 +139,10 @@ export async function invokeAsyncDispose(instance: unknown): Promise<void> {
 	}
 
 	if (isPromiseLike(instance)) {
-		await invokeAsyncDispose(await instance);
+		const value = await instance;
+		await (start
+			? start(() => invokeAsyncDispose(value))
+			: invokeAsyncDispose(value));
 		return;
 	}
 

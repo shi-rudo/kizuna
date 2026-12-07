@@ -287,6 +287,34 @@ export function isStartingCleanup(owner: unknown): boolean {
 	return ownersStartingCleanup.includes(owner);
 }
 
+/** Runs the synchronous start of a cleanup hook. @internal */
+export type CleanupStart = <T>(start: () => T) => T;
+
+/** Runs `start` while `owner` counts as an owner whose cleanup starts. */
+function startCleanupOf<T>(owner: unknown, start: () => T): T {
+	ownersStartingCleanup.push(owner);
+	try {
+		return start();
+	} finally {
+		ownersStartingCleanup.pop();
+	}
+}
+
+/**
+ * Returns a function that runs a later hook start for the owner whose cleanup
+ * starts right now. A lifecycle calls it at the synchronous start of its
+ * cleanup. The hook of a Promise value starts only after the value settles,
+ * outside of that start, and the returned function marks the owner again for
+ * the synchronous part of that hook. A `disposeAsync()` call from there then
+ * returns at once, as it does for the hook of a plain value.
+ *
+ * @internal
+ */
+export function captureCleanupStart(): CleanupStart {
+	const owner = ownersStartingCleanup[ownersStartingCleanup.length - 1];
+	return (start) => startCleanupOf(owner, start);
+}
+
 /**
  * Disposes the owned services along the plan. Root groups start in parallel.
  * A group starts after all of its consumer groups settle. A group without
@@ -367,13 +395,7 @@ async function disposeOne<TService extends { disposeAsync(): Promise<void> }>(
 	service: TService,
 	failures: DisposalAttempt<TService>[],
 ): Promise<void> {
-	let cleanup: Promise<void>;
-	ownersStartingCleanup.push(owner);
-	try {
-		cleanup = service.disposeAsync();
-	} finally {
-		ownersStartingCleanup.pop();
-	}
+	const cleanup = startCleanupOf(owner, () => service.disposeAsync());
 	try {
 		await cleanup;
 	} catch (error) {

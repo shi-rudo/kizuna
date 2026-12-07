@@ -85,9 +85,9 @@ The reasons:
   threshold for all runtime code applies to it too.
 - The thresholds of a pattern apply to all files of the pattern together.
 
-The values were measured on 2026-12-07:
+The values were measured on 2026-12-08:
 
-- All runtime code: 97.4 % statements, 92.1 % branches, 100 % functions,
+- All runtime code: 97.4 % statements, 91.9 % branches, 100 % functions,
   97.3 % lines
 - `src/core/scopes/**`: 100 % for each measure
 - `src/core/services/**`: 96.6 % statements, 86.0 % branches, 99.1 %
@@ -98,12 +98,12 @@ The values were measured on 2026-12-07:
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-12-07, after the listener error handler:
+The values were measured on 2026-12-08, after the cleanup start for Promise values:
 
-- Root entry, minified ESM, gzip: 9.91 KiB, budget 10 KiB
-- Shipped `dist/index.mjs`, gzip: 22.5 KiB, budget 27 KiB
-- Packed tarball: 214.0 KiB, budget 256 KiB
-- Unpacked package: 972.3 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 9.98 KiB, budget 10 KiB
+- Shipped `dist/index.mjs`, gzip: 22.7 KiB, budget 27 KiB
+- Packed tarball: 215.4 KiB, budget 256 KiB
+- Unpacked package: 977.2 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of
