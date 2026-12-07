@@ -219,23 +219,25 @@ factory body, so list each fixed lookup key after the factory:
 
 ```typescript
 .registerSingletonFactory(
-  'bookingService',
-  (container) =>
-    new BookingService(
-      container.get('bookingRepository'),
-      container.get('paymentGateway'),
-    ),
-  'bookingRepository',
   'paymentGateway',
+  (container) =>
+    container.get('settings').provider === 'card'
+      ? container.get('cardGateway')
+      : container.get('invoiceGateway'),
+  'settings',
 )
 ```
+
+Here `settings` is the only fixed key. The gateway keys depend on a value at
+runtime, so validation and cleanup order cannot see them.
 
 A lookup that is not in this list stays invisible to graph validation and
 cleanup order.
 
-A scoped or transient factory receives the container or scope that resolves
-the service. A singleton factory receives the singleton resolver of the root
-container. It receives the same resolver from the root container and from each
+A factory in the container form receives a container. A scoped or transient
+factory receives the container or scope that resolves the service. A singleton
+factory receives the singleton resolver of the root container. A factory with
+a key array receives values that the same container resolves. It receives the same resolver from the root container and from each
 scope, whichever of them resolves the singleton first.
 
 The singleton resolver resolves singleton and transient services. It rejects a

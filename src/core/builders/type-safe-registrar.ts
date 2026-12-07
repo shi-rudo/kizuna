@@ -42,6 +42,14 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 	): void {
 		// A key array first means that the factory receives the resolved values.
 		const injects = Array.isArray(factory);
+		if (
+			injects &&
+			(dependencies.length !== 1 || typeof dependencies[0] !== "function")
+		) {
+			throw new TypeError(
+				`Service '${this.serviceName}' needs one factory function after its dependency keys`,
+			);
+		}
 		this.dependencies = this.validateDependencies(
 			injects ? factory : dependencies,
 		);

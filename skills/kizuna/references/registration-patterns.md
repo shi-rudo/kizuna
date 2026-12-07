@@ -99,9 +99,12 @@ instead. List each fixed lookup key after it:
 ```typescript
 .registerSingletonFactory('database', (container) => {
   const config = container.get('config');
-  return new DatabaseConnection(config.dbUrl);
+  return container.get(config.replica ? 'replicaConnection' : 'primaryConnection');
 }, 'config')
 ```
+
+Only `config` is a fixed key. The connection key depends on a value at
+runtime.
 
 An undeclared container lookup stays invisible to validation and cleanup
 order.

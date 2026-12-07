@@ -101,7 +101,7 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-08, after the injected factory dependencies:
 
-- Root entry, minified ESM, gzip: 10.00 KiB, budget 11 KiB
+- Root entry, minified ESM, gzip: 10.05 KiB, budget 11 KiB
 - Shipped `dist/index.mjs`, gzip: 22.5 KiB, budget 27 KiB
 - Packed tarball: 218.0 KiB, budget 256 KiB
 - Unpacked package: 995.2 KiB, budget 1165 KiB

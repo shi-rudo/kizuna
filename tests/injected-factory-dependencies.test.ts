@@ -247,3 +247,38 @@ describe("factory with injected dependencies", () => {
 		);
 	});
 });
+
+describe("factory with injected dependencies, called from JavaScript", () => {
+	// Plain JavaScript callers can mix the two forms. A cast stands in for them.
+	const untyped = () =>
+		new ContainerBuilder() as unknown as Record<
+			string,
+			(...args: unknown[]) => unknown
+		>;
+
+	it("rejects a key after the factory at registration", () => {
+		const builder = untyped();
+
+		const register = () =>
+			builder.registerSingletonFactory("service", ["a"], () => ({}), "b");
+
+		expect(register).toThrow(TypeError);
+	});
+
+	it("rejects a value that is not a function at registration", () => {
+		const builder = untyped();
+
+		const register = () =>
+			builder.registerSingletonFactory("service", ["a"], "b");
+
+		expect(register).toThrow(TypeError);
+	});
+
+	it("rejects a key array without a factory at registration", () => {
+		const builder = untyped();
+
+		const register = () => builder.registerSingletonFactory("service", ["a"]);
+
+		expect(register).toThrow(TypeError);
+	});
+});
