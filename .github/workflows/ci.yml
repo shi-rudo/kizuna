@@ -77,3 +77,50 @@ jobs:
       - name: Run benchmark smoke test
         if: matrix.node-version == '24.x'
         run: pnpm benchmark
+
+  test-bun:
+    # Runs the test suite and the built package on Bun, on amd64 and arm64.
+    runs-on: ${{ matrix.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        # pnpm and the build tools run on Node.js. The tests run on Bun.
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run tests on Bun
+        # The Vitest workers run on Bun, so the code under test runs on Bun.
+        # A runtime support test fails when the suite runs on another runtime.
+        env:
+          KIZUNA_TEST_RUNTIME: bun
+        run: pnpm test:bun
+
+      - name: Check the built package on Bun
+        run: |
+          bun tests/fixtures/package-lifecycle.mjs
+          bun tests/fixtures/package-validation.mjs
+          bun tests/fixtures/package-interop.mjs

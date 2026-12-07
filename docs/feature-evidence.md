@@ -28,7 +28,7 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | A domain container can borrow selected root-owned singletons without cleanup ownership. | [Borrowing tests](../tests/borrowed-singleton.test.ts) and [domain ownership tests](../tests/example-container-ownership.test.ts) | Kizuna does not enforce domain boundaries or cross-domain communication rules. |
 | Test containers can replace service contracts without `any`. | [Documentation contract test](../tests/documentation-api.test.ts) | This check requires strict TypeScript and cannot protect JavaScript or unsafe casts. |
 | The published package has no runtime dependency entries. | [Package contract test](../tests/documentation-api.test.ts) | The package still has development and peer dependencies. |
-| CI covers Node.js, a packed Vite consumer build, and workerd through Miniflare. | [CI workflow](../.github/workflows/ci.yml), [package E2E workflow](../.github/workflows/e2e.yml), and [workerd tests](../tests/edge-compat.test.ts) | CI does not run a browser, Vercel Edge, Deno, Bun, or Node.js before 22.12. |
+| CI covers Node.js, Bun, a packed Vite consumer build, and workerd through Miniflare. | [CI workflow](../.github/workflows/ci.yml), [package E2E workflow](../.github/workflows/e2e.yml), [built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), and [workerd tests](../tests/edge-compat.test.ts) | CI does not run a browser, Vercel Edge, Deno, a Bun version other than `1.4.4`, or Node.js before 22.12. The Bun job runs on Linux only. |
 | An optional listener receives typed diagnostic events, including cleanup failures that no caller waits for. | [Diagnostics tests](../tests/diagnostics.test.ts) and [diagnostics type tests](../tests/diagnostics.test-d.ts) | Events carry no durations, a cache hit produces no event, `DISPOSABLE_TRANSIENT` does not wait for a Promise value, and Kizuna never writes events to the console. |
 | A consumer bundle that imports only `interfaceToken` keeps none of the container, resolution, diagnostics, validation, or borrowing code. | [Tree-shaking test](../tests/tree-shaking.test.ts), [package E2E workflow](../.github/workflows/e2e.yml), and [tree-shaking check](../tests/fixtures/check-tree-shaking.mjs) | The test uses the Vite version that the repository pins, and the E2E workflow uses the current Vite release. Both build one partial import. Another bundler or another import can keep more code. |
 | The package stays within the [size budgets](#package-size). | [Package contents tests](../tests/package-contents.test.ts) | The budgets measure the Kizuna package. A consumer bundle also contains application code, and the tarball size can vary with the npm version. |
@@ -49,6 +49,15 @@ both in sync:
 On Node.js `24.x`, the test step runs `pnpm coverage` instead of `pnpm test`.
 It runs the same suite and fails when the coverage of `src` falls below a
 [coverage threshold](#coverage-thresholds).
+
+A Bun CI job runs `pnpm test:bun` on Bun `1.4.4`, on Linux amd64 and Linux
+arm64. Vitest runs its workers on Bun, so the code under test runs on Bun. The
+[runtime support test](../tests/runtime-support.test.ts) fails when the job
+runs the suite on another runtime or another Bun version. The job then runs the
+[built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), the
+packed validation check, and the ESM and CommonJS check on Bun. These checks
+import `dist` through the package exports. Node.js installs the dependencies
+and builds the package in this job. The job does not measure coverage.
 
 A separate CI job runs `pnpm check` once on Node.js `24.x`. It fails when
 formatting, import order, or lint rules report an error. Unused imports and

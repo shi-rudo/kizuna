@@ -40,6 +40,11 @@ function ciMatrixVersions(): string[] {
 	return matrix.split(",").map((value) => value.trim());
 }
 
+function ciBunVersion(): string {
+	const ci = read(".github", "workflows", "ci.yml");
+	return /bun-version:\s*(\S+)/.exec(ci)?.[1]?.replace(/['"]/g, "") ?? "";
+}
+
 function testedFloor(): Version {
 	const [floor] = ciMatrixVersions().map(lowestVersion).sort(compareVersions);
 	if (!floor) {
@@ -77,6 +82,32 @@ describe("Node.js support", () => {
 			ciMatrixVersions()
 				.filter((version) => !text.includes(`\`${version}\``))
 				.map((version) => `${name}: ${version}`),
+		);
+
+		expect(missing).toEqual([]);
+	});
+});
+
+describe("Bun support", () => {
+	it("pins one exact Bun version in CI", () => {
+		expect(ciBunVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+	});
+
+	it("runs the suite on the pinned Bun version when CI asks for Bun", () => {
+		// The Bun CI job sets KIZUNA_TEST_RUNTIME=bun. Without it, the test only
+		// compares the runtime with itself, so it passes on Node.js and on a
+		// local Bun version.
+		const bunVersion = process.versions.bun;
+		const expected =
+			process.env.KIZUNA_TEST_RUNTIME === "bun" ? ciBunVersion() : bunVersion;
+
+		expect(bunVersion).toBe(expected);
+	});
+
+	it("names the tested Bun version in the README and the evidence matrix", () => {
+		const version = `\`${ciBunVersion()}\``;
+		const missing = ["README.md", "docs/feature-evidence.md"].filter(
+			(name) => !read(name).includes(version),
 		);
 
 		expect(missing).toEqual([]);
