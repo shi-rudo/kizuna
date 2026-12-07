@@ -24,7 +24,7 @@ new ContainerBuilder()
 - Created on first `get()`, cached forever.
 - Shared across all scopes — `container.get('logger') === scope.get('logger')`.
 - When the **root container** is disposed, `SingletonLifecycle.dispose()` calls `instance.dispose()` if the instance has that method. The singleton is then permanently marked as disposed.
-- **Child scope disposal does NOT dispose singletons** — `ServiceWrapper` sets `ownsLifecycle = false` for shared singleton lifecycles, preventing child scopes from triggering singleton cleanup.
+- **Child scope disposal does NOT dispose singletons** — a scope uses the service wrapper of the root for a singleton and does not record it for disposal, so `dispose()` and `disposeAsync()` of a scope cannot clean up a singleton.
 - After disposal, `get()` throws `"Cannot resolve from a disposed singleton lifecycle"`.
 
 ```typescript
@@ -89,6 +89,8 @@ new ContainerBuilder()
 ```
 
 `validate()` reports this as a captive dependency issue (singleton depending on scoped) — run it before `build()`.
+
+Kizuna also rejects the lookup during resolution. A singleton factory receives the singleton resolver of the root container, not the scope that asks for the singleton. That resolver throws a `CaptiveDependencyError` for a scoped key, also for a lookup that the factory does not declare and for a lookup after the creation of the singleton.
 
 **Rule:** A service should only depend on services with equal or longer lifetimes.
 

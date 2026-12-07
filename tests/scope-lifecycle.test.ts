@@ -106,6 +106,41 @@ describe("Scope disposal", () => {
 		expect(events).toEqual(["shared"]);
 	});
 
+	it("lets the root, not the scope, dispose a singleton in disposeAsync()", async () => {
+		const disposed: string[] = [];
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose]() {
+					disposed.push("pool");
+				},
+			}))
+			.build();
+		const scope = root.startScope();
+		const pool = scope.get("pool");
+
+		await scope.disposeAsync();
+
+		expect(disposed).toEqual([]);
+		expect(root.get("pool")).toBe(pool);
+	});
+
+	it("lets the root, not the scope, dispose a singleton of a multi-registration key in disposeAsync()", async () => {
+		const disposed: string[] = [];
+		const root = new ContainerBuilder()
+			.addSingletonFactory("pools", () => ({
+				async [Symbol.asyncDispose]() {
+					disposed.push("pool");
+				},
+			}))
+			.build();
+		const scope = root.startScope();
+		scope.getAll("pools");
+
+		await scope.disposeAsync();
+
+		expect(disposed).toEqual([]);
+	});
+
 	it("keeps the declared order through a registration that the scope never created", () => {
 		const events: string[] = [];
 		const container = new ContainerBuilder()

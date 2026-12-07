@@ -187,6 +187,31 @@ const maxRetries = container.get('MaxRetries'); // Type: number ✨
 const validator = container.get('Validator');   // Type: validation functions object ✨
 ```
 
+A scoped or transient factory receives the container or scope that resolves
+the service. A singleton factory receives the singleton resolver of the root
+container. It receives the same resolver from the root container and from each
+scope, whichever of them resolves the singleton first.
+
+The singleton resolver resolves singleton and transient services. It rejects a
+scoped service with a `CaptiveDependencyError`. This rule also applies when the
+singleton keeps the resolver and uses it later, after an `await`, through
+`ServiceContainerToken`, and through a transient service that the singleton
+resolves. Its `startScope()`, `dispose()`, and `disposeAsync()` methods act on
+the root container.
+
+```typescript
+const container = new ContainerBuilder()
+  .registerScopedFactory('RequestContext', () => new RequestContext())
+  .registerSingletonFactory('OrderService', (container) =>
+    // Throws CaptiveDependencyError: a singleton cannot hold a scoped value.
+    new OrderService(container.get('RequestContext')),
+  )
+  .build();
+```
+
+A singleton that needs a scoped value for one operation starts a scope for
+that operation, or it receives the value as a method parameter.
+
 ### 🔄 **All Lifecycles Supported**
 
 Every registration pattern supports all three lifecycles:
@@ -350,6 +375,15 @@ Kizuna derives `path` from `pathSegments`.
 Use `build({ validation: 'deferred' })` only for a dynamic graph. This option
 disables build-time graph validation. Actual lookup failures then occur during
 resolution.
+
+Two rules also hold during resolution, in both validation modes and for
+lookups that a factory does not declare:
+
+- A singleton cannot resolve a scoped service. The resolution throws a
+  `CaptiveDependencyError`.
+- A service cannot resolve itself again while Kizuna creates it, also not
+  through another container of the same root. The resolution throws a
+  `CircularDependencyError` before the factory runs a second time.
 
 ### 🎯 **Constructor Dependency Checks**
 
@@ -852,6 +886,7 @@ The package root exports these runtime values:
 - `interfaceToken`
 - `ServiceContainerToken`
 - `CircularDependencyError`
+- `CaptiveDependencyError`
 - `ContainerValidationError`
 - `DisposalError`
 - `ServiceNotRegisteredError`
@@ -1032,6 +1067,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `RegistrationKindError` | `REGISTRATION_KIND_MISMATCH` | `key`, `registrationKind` | `get()` receives an `add*()` key, or `getAll()` receives a `register*()` key |
 | `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `key`, `cause` | a factory, a constructor, or a dependency fails during resolution |
 | `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `chain` | resolution enters a key that it is already resolving |
+| `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` | a singleton resolves a scoped service through its resolver |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — | code uses a container or scope after its disposal started |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` | one or more cleanup operations fail |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` | `build()` finds an invalid graph |
@@ -1075,7 +1111,9 @@ that requests a singleton of a disposed root container, it throws a
 
 If a singleton or scoped factory disposes its own container or scope, Kizuna
 does not return the value that the factory creates. It cleans up the value and
-throws a `ContainerDisposedError`:
+throws a `ContainerDisposedError`. The container of a singleton factory is the
+singleton resolver of the root container, so a singleton factory that disposes
+it disposes the root container, also when a scope asked for the singleton:
 
 - After `dispose()`, the value uses its synchronous cleanup. A cleanup failure
   becomes the `cause`. An asynchronous cleanup or a Promise value produces the
@@ -1154,8 +1192,10 @@ its code. The event object itself carries the structured fields.
 - `SERVICE_CREATED` reports each value that a lifecycle created. A cache hit
   reports nothing. `path` is the resolution chain, for example
   `['userService', 'database']`. `container` names the container that
-  resolved the value, not its owner: a singleton that a scope resolves first
-  reports `scope` and still belongs to the root container.
+  resolved the value. A singleton always reports `root`, also when a scope
+  asks for it first: the root container creates and owns each singleton. The
+  `path` of a singleton starts at the first singleton in the chain. It does
+  not contain the scoped or transient service that asked for that singleton.
 - If `SCOPE_STARTED` events keep outnumbering `CONTAINER_DISPOSED` events
   for `container: 'scope'`, the application does not dispose some scopes. The
   events carry no scope identity, so they show that scopes leak, not which

@@ -4,6 +4,7 @@ import type {
 	DiagnosticsReporter,
 } from "../core/diagnostics.js";
 import {
+	CaptiveDependencyError,
 	CircularDependencyError,
 	ContainerDisposedError,
 	DisposalError,
@@ -65,23 +66,6 @@ const resolveService = (
 ): unknown => service.resolve(container);
 
 /**
- * Resolves the services of one multi-registration key through a container
- * into a new array that the caller owns. A loop into an array of the final
- * length was about 15 % faster than `map()` with a closure in the benchmarks.
- * Reusing one array saved no further time.
- */
-const resolveGroup = (
-	group: readonly ServiceWrapper[],
-	container: Container<ServiceRegistry>,
-): unknown[] => {
-	const values = new Array<unknown>(group.length);
-	for (let index = 0; index < group.length; index++) {
-		values[index] = group[index].resolve(container);
-	}
-	return values;
-};
-
-/**
  * How a container relates to its root, where it reports diagnostic events,
  * and how many async cleanups it runs at once. Scopes inherit the reporter
  * and the limit of their root.
@@ -91,6 +75,10 @@ export interface ContainerContext {
 	readonly kind: DiagnosticContainerKind;
 	readonly diagnostics: DiagnosticsReporter;
 	readonly maxAsyncDisposalConcurrency: number;
+	/** The singleton resolver of the root. A scope receives it from its root. */
+	readonly singletons?: Container<ServiceRegistry>;
+	/** The root container that a singleton resolver resolves for. */
+	readonly owner?: Container<ServiceRegistry>;
 }
 
 /**
@@ -100,6 +88,13 @@ export interface ContainerContext {
  * creates a scope with the same registrations. A container takes the service
  * of a registration from its {@link ServiceOwnership} on the first resolution
  * and keeps it for later lookups.
+ *
+ * A root also creates its singleton resolver, a third kind of container. The
+ * root and all of its scopes resolve every singleton through it, so a
+ * singleton factory receives the same resolver from each of them. The resolver
+ * resolves singleton and transient services and rejects a scoped service with
+ * a {@link CaptiveDependencyError}, also when a singleton keeps the resolver
+ * and uses it later. It owns nothing: its lifecycle methods act on the root.
  *
  * @template TRegistry - The service registry type mapping string keys to service types
  */
@@ -119,6 +114,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	private readonly kind: DiagnosticContainerKind;
 	private readonly diagnostics: DiagnosticsReporter;
 	private readonly maxAsyncDisposalConcurrency: number;
+	/** The resolver of all singletons. A singleton resolver is its own. */
+	private readonly singletons: Container<ServiceRegistry>;
+	/** Set only for a singleton resolver: the root that it resolves for. */
+	private readonly owner: Container<ServiceRegistry> | undefined;
 	private _disposed = false;
 	/**
 	 * The running `disposeAsync()` cleanup. A concurrent call waits for it and
@@ -154,6 +153,14 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.kind = context.kind;
 		this.diagnostics = context.diagnostics;
 		this.maxAsyncDisposalConcurrency = context.maxAsyncDisposalConcurrency;
+		this.owner = context.owner;
+		this.singletons = context.owner
+			? this
+			: (context.singletons ??
+				new Container<ServiceRegistry>(catalog, ownership, {
+					...context,
+					owner: this,
+				}));
 	}
 
 	/** Creates the root container of a catalog. */
@@ -245,13 +252,101 @@ export class Container<TRegistry extends ServiceRegistry>
 		);
 	}
 
-	/** Resolves a key with one registration and wraps resolution failures. */
+	/**
+	 * Resolves a key with one registration and wraps resolution failures. A
+	 * singleton resolves through the singleton resolver of the root.
+	 */
 	private resolveSingle(key: string, service: ServiceWrapper): unknown {
 		try {
-			return this._resolution.track(key, resolveService, service, this);
+			return (
+				service.getLifetime() === "singleton" ? this.singletons : this
+			).track(key, service);
 		} catch (error) {
 			throw this.resolutionFailure(key, error);
 		}
+	}
+
+	/**
+	 * Runs one resolution step on the stack of this container. One stack holds
+	 * every singleton that is being created, so a second resolution of such a
+	 * singleton is a cycle, whichever container asks for it.
+	 * @throws {CaptiveDependencyError} If a singleton resolver meets a scoped service
+	 */
+	private track(key: string, service: ServiceWrapper): unknown {
+		if (this.owner && service.getLifetime() === "scoped") {
+			throw new CaptiveDependencyError([...this._resolution.path, key]);
+		}
+		return this._resolution.track(key, resolveService, service, this);
+	}
+
+	/**
+	 * Resolves the services of one multi-registration key into a new array that
+	 * the caller owns. A singleton resolves through the singleton resolver. A
+	 * loop into an array of the final length was about 15 % faster than `map()`
+	 * with a closure in the benchmarks. Reusing one array saved no further time.
+	 */
+	private static resolveMembers(
+		group: readonly ServiceWrapper[],
+		container: Container<ServiceRegistry>,
+	): unknown[] {
+		const values = new Array<unknown>(group.length);
+		for (let index = 0; index < group.length; index++) {
+			const service = group[index];
+			values[index] =
+				container.owner || service.getLifetime() !== "singleton"
+					? service.resolve(container)
+					: Container.resolveSingletonMember(service, container.singletons);
+		}
+		return values;
+	}
+
+	/**
+	 * Resolves a multi-registration key whose services are all singletons for a
+	 * root or a scope. The key goes on the stack of the singleton resolver once
+	 * for the whole key, so a singleton under the key that resolves the key
+	 * again is a cycle. One step for the key costs less than one step for each
+	 * service in the benchmarks.
+	 */
+	private static resolveSingletonKey(
+		group: readonly ServiceWrapper[],
+		container: Container<ServiceRegistry>,
+	): unknown[] {
+		const singletons = container.singletons;
+		return singletons._resolution.track(
+			group[0].getName(),
+			Container.resolveMembers,
+			group,
+			singletons,
+		);
+	}
+
+	/**
+	 * Resolves a singleton under a multi-registration key that also holds a
+	 * scoped or transient service. For a root or a scope, the key goes on the
+	 * stack of the singleton resolver only while this singleton is resolved, so
+	 * a singleton under the key that resolves the key again is a cycle. A scoped
+	 * or transient service under the key is not on that stack: it can resolve
+	 * the key again in another scope, and a singleton that it resolves gets a
+	 * path without the key. The singleton resolver itself already has the key
+	 * on its stack and does not call this method.
+	 */
+	private static resolveSingletonMember(
+		service: ServiceWrapper,
+		singletons: Container<ServiceRegistry>,
+	): unknown {
+		return singletons._resolution.track(
+			service.getName(),
+			Container.resolveWith,
+			service,
+			singletons,
+		);
+	}
+
+	private static resolveWith(
+		service: ServiceWrapper,
+		container: Container<ServiceRegistry>,
+	): unknown {
+		return service.resolve(container);
 	}
 
 	/** Takes the service of a key with one registration on its first use. */
@@ -296,6 +391,7 @@ export class Container<TRegistry extends ServiceRegistry>
 				kind: "scope",
 				diagnostics: this.diagnostics,
 				maxAsyncDisposalConcurrency: this.maxAsyncDisposalConcurrency,
+				singletons: this.singletons,
 			},
 		);
 		this.diagnostics.scopeStarted();
@@ -362,6 +458,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * contains the original failures.
 	 */
 	dispose(): void {
+		if (this.owner) {
+			this.owner.dispose();
+			return;
+		}
 		if (this._disposed) {
 			return;
 		}
@@ -399,6 +499,9 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * Such a hook waits for itself, and the disposal never finishes (ADR-014).
 	 */
 	async disposeAsync(): Promise<void> {
+		if (this.owner) {
+			return this.owner.disposeAsync();
+		}
 		if (this._asyncDisposal && !isStartingCleanup(this.ownership)) {
 			return this._asyncDisposal;
 		}
@@ -486,8 +589,13 @@ export class Container<TRegistry extends ServiceRegistry>
 		}
 	}
 
+	/** True once this container, or the root of a singleton resolver, is disposed. */
+	private get isDisposed(): boolean {
+		return (this.owner ?? this)._disposed;
+	}
+
 	private ensureNotDisposed(): void {
-		if (this._disposed) {
+		if (this.isDisposed) {
 			throw new ContainerDisposedError();
 		}
 	}
@@ -497,7 +605,24 @@ export class Container<TRegistry extends ServiceRegistry>
 		resolvers: readonly ServiceWrapper[],
 	): any[] {
 		try {
-			return this._resolution.track(typeName, resolveGroup, resolvers, this);
+			if (this.owner) {
+				for (const service of resolvers) {
+					if (service.getLifetime() === "scoped") {
+						throw new CaptiveDependencyError([
+							...this._resolution.path,
+							typeName,
+						]);
+					}
+				}
+			}
+			return this._resolution.track(
+				typeName,
+				!this.owner && this.catalog.singletonKeys.has(typeName)
+					? Container.resolveSingletonKey
+					: Container.resolveMembers,
+				resolvers,
+				this,
+			);
 		} catch (error) {
 			throw this.resolutionFailure(typeName, error, "multi");
 		}
@@ -505,7 +630,7 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	/**
 	 * Returns the error to throw for a failed resolution of a key. A cycle error
-	 * keeps its chain unwrapped. A disposal error stays unwrapped only when this
+	 * and a captive dependency error keep their chain unwrapped. A disposal error stays unwrapped only when this
 	 * container itself is disposed; otherwise the caller needs the key of the
 	 * service that met another disposed container.
 	 */
@@ -516,7 +641,8 @@ export class Container<TRegistry extends ServiceRegistry>
 	): unknown {
 		const passesThrough =
 			error instanceof CircularDependencyError ||
-			(error instanceof ContainerDisposedError && this._disposed);
+			error instanceof CaptiveDependencyError ||
+			(error instanceof ContainerDisposedError && this.isDisposed);
 		return passesThrough
 			? error
 			: new ServiceResolutionError(key, error, registrationKind);

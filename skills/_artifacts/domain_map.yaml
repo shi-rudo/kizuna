@@ -311,8 +311,8 @@ skills:
           singleton dispose works correctly: it calls instance.dispose() if the
           instance has that method, then permanently marks the lifecycle as disposed.
           Child scope disposal does NOT trigger singleton cleanup — only the root
-          container dispose does this, because ServiceWrapper sets ownsLifecycle=false
-          for shared singleton lifecycles. Agents referencing older docs may still
+          container dispose does this, because a scope uses the service wrapper
+          of the root for a singleton and does not record it for disposal. Agents referencing older docs may still
           tell users to manually close singleton resources before container.dispose().
         wrong_pattern: |
           const container = builder.build();

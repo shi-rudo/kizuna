@@ -541,6 +541,23 @@ describe("debug events", () => {
 		]);
 	});
 
+	it("starts the path of a singleton that a scoped member of a key with a singleton resolves at the singleton", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.addSingletonFactory("handlers", () => ({}))
+			.addScopedFactory("handlers", (c) => ({ logger: c.get("logger") }))
+			.build({ diagnostics: { listener, level: "debug" } });
+
+		container.startScope().getAll("handlers");
+
+		expect(
+			eventsWithCode(events, "SERVICE_CREATED").filter(
+				(event) => event.serviceKey === "logger",
+			),
+		).toEqual([expect.objectContaining({ path: ["logger"] })]);
+	});
+
 	it("reports SERVICE_CREATED in the scope that resolved the value", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()
@@ -565,31 +582,5 @@ describe("debug events", () => {
 		captureError(() => container.get("broken"));
 
 		expect(eventsWithCode(events, "SERVICE_CREATED")).toEqual([]);
-	});
-
-	it("reports one creation when a dependency creates the same singleton through another container", () => {
-		const { events, listener } = recorder();
-		let nested = false;
-		const root = new ContainerBuilder()
-			.registerTransientFactory("connection", () => {
-				if (!nested) {
-					nested = true;
-					root.get("repository");
-				}
-				return new Logger();
-			})
-			.registerSingleton("repository", Consumer, "connection")
-			.build({ diagnostics: { listener, level: "debug" } });
-		const scope = root.startScope();
-
-		scope.get("repository");
-
-		const repositoryCreations = eventsWithCode(
-			events,
-			"SERVICE_CREATED",
-		).filter(
-			(event) => "serviceKey" in event && event.serviceKey === "repository",
-		);
-		expect(repositoryCreations).toHaveLength(1);
 	});
 });

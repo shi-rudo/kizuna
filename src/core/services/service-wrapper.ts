@@ -44,7 +44,6 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	private _constructorFn?: new (
 		...args: any[]
 	) => any;
-	private _ownsLifecycle: boolean;
 	private readonly _lifetime: ServiceLifetime;
 	private readonly _valueOwnership: ServiceValueOwnership;
 
@@ -53,13 +52,11 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		lifecycle: ServiceLifecycle,
 		dependencies: string[],
 		constructorFn?: new (...args: any[]) => any,
-		ownsLifecycle = true,
 	) {
 		this._name = name;
 		this._lifecycle = lifecycle;
 		this._dependencies = Object.freeze([...dependencies]); // Immutable copy
 		this._constructorFn = constructorFn;
-		this._ownsLifecycle = ownsLifecycle;
 		this._lifetime = lifecycle.lifetime;
 		this._valueOwnership = lifecycle.valueOwnership;
 	}
@@ -115,8 +112,11 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	}
 
 	/**
-	 * Creates the wrapper of this service for a scope.
-	 * @returns A new ServiceWrapper instance for the scope
+	 * Returns the wrapper that a scope uses for this service. A lifecycle that
+	 * all scopes share, a singleton or a borrowed singleton, keeps this wrapper:
+	 * the root owns it. Every other lifecycle gets a new wrapper that the scope
+	 * owns.
+	 * @returns This wrapper, or a new ServiceWrapper instance for the scope
 	 * @throws {ContainerDisposedError} If the container of this wrapper is disposed
 	 */
 	createScope(): ServiceWrapper {
@@ -124,25 +124,23 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 			throw new ContainerDisposedError();
 		}
 
-		const scopedLifecycle = this._lifecycle.createScope();
-		const isShared = scopedLifecycle === this._lifecycle;
-
-		return new ServiceWrapper(
-			this._name,
-			scopedLifecycle,
-			[...this._dependencies],
-			this._constructorFn,
-			!isShared,
-		);
+		const lifecycle = this._lifecycle.createScope();
+		return lifecycle === this._lifecycle
+			? this
+			: new ServiceWrapper(
+					this._name,
+					lifecycle,
+					[...this._dependencies],
+					this._constructorFn,
+				);
 	}
 
 	/**
-	 * Stops new resolutions of an owned lifecycle before the container starts
-	 * its cleanup. A cleanup failure that no caller waits for goes to
-	 * `diagnostics`.
+	 * Stops new resolutions of the lifecycle before the container starts its
+	 * cleanup. A cleanup failure that no caller waits for goes to `diagnostics`.
 	 */
 	close(mode: DisposalMode, diagnostics: DiagnosticsReporter): void {
-		if (this._lifecycle && this._ownsLifecycle) {
+		if (this._lifecycle) {
 			const operation: DisposalOperation =
 				mode === "async" ? "disposeAsync" : "dispose";
 			this._lifecycle.close(
@@ -156,7 +154,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * Disposes the resolver and its lifecycle.
 	 */
 	dispose(): void {
-		if (this._lifecycle && this._ownsLifecycle) {
+		if (this._lifecycle) {
 			const lifecycle = this._lifecycle;
 			this._lifecycle = null;
 			lifecycle.dispose();
@@ -167,7 +165,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * Asynchronously disposes the resolver and awaits its lifecycle's async dispose.
 	 */
 	async disposeAsync(): Promise<void> {
-		if (this._lifecycle && this._ownsLifecycle) {
+		if (this._lifecycle) {
 			const lifecycle = this._lifecycle;
 			this._lifecycle = null;
 			await lifecycle.disposeAsync();
@@ -192,10 +190,6 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 
 	/** Returns true only when this wrapper owns one local singleton value. */
 	ownsSingletonValue(): boolean {
-		return (
-			this._ownsLifecycle &&
-			this._lifetime === "singleton" &&
-			this._valueOwnership === "owned"
-		);
+		return this._lifetime === "singleton" && this._valueOwnership === "owned";
 	}
 }

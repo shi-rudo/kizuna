@@ -5,6 +5,7 @@ describe("public package API", () => {
 	it("exports only the stable runtime surface", () => {
 		expect(Object.keys(PublicApi).sort()).toEqual([
 			"BuilderAlreadyBuiltError",
+			"CaptiveDependencyError",
 			"CircularDependencyError",
 			"ContainerBuilder",
 			"ContainerDisposedError",
