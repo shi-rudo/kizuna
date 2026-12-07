@@ -934,11 +934,12 @@ export class ContainerBuilder<
 	): ContainerBuilder<TRegistry & Record<K, TRegistered>> {
 		this.ensureNotBuilt();
 
+		// The key comes first, so an invalid key is reported as such.
+		this.validateServiceName(key);
 		const registrar = new TypeSafeRegistrarImpl<TRegistry, T>(key);
 		configurator(registrar);
 
 		const serviceWrapper = registrar.build(lifecycle);
-		this.validateServiceName(key);
 		this.registerService(key, serviceWrapper);
 
 		// Return this instance with updated type (cast)
@@ -959,6 +960,7 @@ export class ContainerBuilder<
 	): ContainerBuilder<AddToRegistry<TRegistry, K, T>> {
 		this.ensureNotBuilt();
 
+		this.validateMultiServiceName(key);
 		const registrar = new TypeSafeRegistrarImpl<TRegistry, T>(key);
 		registrar.useType(serviceType, ...dependencies);
 		const serviceWrapper = registrar.build(lifecycle);
@@ -979,6 +981,7 @@ export class ContainerBuilder<
 	): ContainerBuilder<any> {
 		this.ensureNotBuilt();
 
+		this.validateMultiServiceName(key);
 		const registrar = new TypeSafeRegistrarImpl<TRegistry, unknown>(key);
 		registrar.useFactory(factory, ...dependencies);
 		const serviceWrapper = registrar.build(lifecycle);

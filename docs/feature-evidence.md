@@ -111,10 +111,10 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-08, after the registration error class:
 
-- Root entry, minified ESM, gzip: 10.21 KiB, budget 11 KiB
-- Shipped `dist/index.mjs`, gzip: 23.0 KiB, budget 27 KiB
-- Packed tarball: 221.9 KiB, budget 256 KiB
-- Unpacked package: 1011.2 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 10.22 KiB, budget 11 KiB
+- Shipped `dist/index.mjs`, gzip: 23.1 KiB, budget 27 KiB
+- Packed tarball: 222.3 KiB, budget 256 KiB
+- Unpacked package: 1014.0 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of

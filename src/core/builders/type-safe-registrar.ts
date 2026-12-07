@@ -30,6 +30,12 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 		constructorType: TCtor,
 		...dependencies: string[]
 	): void {
+		if (typeof constructorType !== "function") {
+			throw new InvalidRegistrationError(
+				this.serviceName,
+				`Service '${this.serviceName}' needs a class`,
+			);
+		}
 		this.useFactory(
 			dependencies,
 			(...args: any[]) => new constructorType(...args),

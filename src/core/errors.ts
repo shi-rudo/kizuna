@@ -236,7 +236,8 @@ export class InvalidServiceKeyError extends TypeError {
 
 /**
  * Thrown when a registration has no factory function: the factory is missing
- * or is not a function, or a key array is followed by more than the factory.
+ * or is not a function, a constructor registration has no class, or a key
+ * array is followed by more than the factory.
  * TypeScript rejects these calls already; the check protects JavaScript
  * callers and unsafe casts.
  */
