@@ -286,9 +286,10 @@ describe("a cleanup hook that calls disposeAsync() of its own container", () => 
 			.build();
 		await container.get("host");
 
-		const result = await settledWithin(container.disposeAsync(), 100);
-
+		const disposal = container.disposeAsync();
+		const result = await settledWithin(disposal, 100);
 		expect(result).toBe("settled");
+		await expect(disposal).resolves.toBeUndefined();
 	});
 
 	it("returns at once when the hook of a scoped Promise value calls disposeAsync() of its scope", async () => {
@@ -300,9 +301,10 @@ describe("a cleanup hook that calls disposeAsync() of its own container", () => 
 		const scope = container.startScope();
 		await scope.get("session");
 
-		const result = await settledWithin(scope.disposeAsync(), 100);
-
+		const disposal = scope.disposeAsync();
+		const result = await settledWithin(disposal, 100);
 		expect(result).toBe("settled");
+		await expect(disposal).resolves.toBeUndefined();
 	});
 
 	it("returns at once when the hook of a value that a factory returned after it disposed the container calls it", async () => {
@@ -318,6 +320,7 @@ describe("a cleanup hook that calls disposeAsync() of its own container", () => 
 		const result = await settledWithin(disposal, 100);
 
 		expect(result).toBe("settled");
+		await expect(disposal).resolves.toBeUndefined();
 	});
 
 	it("returns at once when the hook of such a late value waits for a free cleanup slot", async () => {
@@ -337,22 +340,39 @@ describe("a cleanup hook that calls disposeAsync() of its own container", () => 
 		const result = await settledWithin(disposal, 100);
 
 		expect(result).toBe("settled");
+		await expect(disposal).resolves.toBeUndefined();
 	});
 
-	it("returns at once when the hook of a scoped Promise value calls disposeAsync() of the root that disposes its scope", async () => {
-		const container = new ContainerBuilder()
-			.registerScopedFactory("session", async () =>
-				disposesItsContainer(container),
-			)
-			.registerSingletonFactory("host", () => disposesItsContainer(scope))
+	it("still waits for another container whose hook only started this disposal", async () => {
+		let seenFinished: boolean | undefined;
+		let laterDisposal: Promise<void> = Promise.resolve();
+		const later = new ContainerBuilder()
+			.registerSingletonFactory("late", async () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					await starter.disposeAsync();
+					seenFinished = resource.finished;
+				},
+			}))
 			.build();
-		const scope = container.startScope();
-		await scope.get("session");
-		container.get("host");
+		await later.get("late");
+		const starter = new ContainerBuilder()
+			.registerSingleton("resource", GatedCleanup)
+			.registerSingletonFactory("starter", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					laterDisposal = later.disposeAsync();
+				},
+			}))
+			.build();
+		const resource = starter.get("resource");
+		starter.get("starter");
+		const starterDisposal = starter.disposeAsync();
 
-		const result = await settledWithin(container.disposeAsync(), 100);
+		await flushMicrotasks();
+		resource.finish();
+		await starterDisposal;
+		await laterDisposal;
 
-		expect(result).toBe("settled");
+		expect(seenFinished).toBe(true);
 	});
 
 	it("never finishes when the hook of a Promise value calls it after an await", async () => {

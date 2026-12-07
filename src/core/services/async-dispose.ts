@@ -118,7 +118,8 @@ export function requireSynchronousDispose(
 /**
  * Invokes a service instance's async dispose hook if present.
  *
- * The caller waits for a Promise value first. This function prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
+ * The caller waits for a Promise value first: this function treats a Promise
+ * like a value without a hook. It prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
  * and `dispose()`.
  *
  * Errors propagate to the caller.

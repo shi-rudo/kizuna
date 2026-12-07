@@ -100,7 +100,7 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-08, after the cleanup start for Promise values:
 
-- Root entry, minified ESM, gzip: 9.98 KiB, budget 10 KiB
+- Root entry, minified ESM, gzip: 9.97 KiB, budget 10 KiB
 - Shipped `dist/index.mjs`, gzip: 22.7 KiB, budget 27 KiB
 - Packed tarball: 215.7 KiB, budget 256 KiB
 - Unpacked package: 977.6 KiB, budget 1165 KiB

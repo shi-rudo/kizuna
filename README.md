@@ -632,7 +632,9 @@ has finished is a no-op.
 A cleanup hook can call `disposeAsync()` of its own container or scope before
 its first `await`. That call resolves at once. This also applies to the hook of
 a Promise value: Kizuna starts that hook after the Promise settles, and the
-rule counts from that start. After an `await`, the hook must
+rule counts from that start. The rule covers the container or scope that owns
+the hook, not another container whose disposal waits for this one. After an
+`await`, the hook must
 not wait for `disposeAsync()` of its own container or scope. Such a hook waits
 for itself, and the disposal never finishes.
 

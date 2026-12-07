@@ -290,32 +290,34 @@ export function isStartingCleanup(owner: unknown): boolean {
 /** Runs the synchronous start of a cleanup hook. @internal */
 export type CleanupStart = <T>(start: () => T) => T;
 
-/** Runs `start` while `owners` count as owners whose cleanup starts. */
-function startCleanupOf<T>(owners: readonly unknown[], start: () => T): T {
-	const depth = ownersStartingCleanup.length;
-	ownersStartingCleanup.push(...owners);
+/** Runs `start` while `owner` counts as an owner whose cleanup starts. */
+function startCleanupOf<T>(owner: unknown, start: () => T): T {
+	ownersStartingCleanup.push(owner);
 	try {
 		return start();
 	} finally {
-		ownersStartingCleanup.length = depth;
+		ownersStartingCleanup.pop();
 	}
 }
 
 /**
- * Returns a function that runs a later hook start for the owners whose
- * cleanup starts right now, the outer owners of a nested disposal included.
- * A lifecycle calls it at the synchronous start of its cleanup. Some hooks
- * start later: the hook of a Promise value after the value settles, and the
- * hook of a value that a factory returned after the close. The returned
- * function marks the owners again for the synchronous part of such a hook. A
- * `disposeAsync()` call from there then returns at once, as it does for the
- * hook of a plain value.
+ * Returns a function that runs a later hook start for the owner whose cleanup
+ * starts right now. A lifecycle calls it at the synchronous start of its
+ * cleanup. Some hooks start later: the hook of a Promise value after the
+ * value settles, and the hook of a value that a factory returned after the
+ * close. The returned function marks the owner again for the synchronous part
+ * of such a hook. A `disposeAsync()` call from there then returns at once, as
+ * it does for the hook of a plain value.
+ *
+ * Only the owner of the lifecycle counts. An outer owner of a nested disposal
+ * does not: Kizuna cannot tell whether its hook waits for this disposal, and
+ * a call that returned at once would report an unfinished cleanup as done.
  *
  * @internal
  */
 export function captureCleanupStart(): CleanupStart {
-	const owners = [...ownersStartingCleanup];
-	return (start) => startCleanupOf(owners, start);
+	const owner = ownersStartingCleanup[ownersStartingCleanup.length - 1];
+	return (start) => startCleanupOf(owner, start);
 }
 
 /**
@@ -398,7 +400,7 @@ async function disposeOne<TService extends { disposeAsync(): Promise<void> }>(
 	service: TService,
 	failures: DisposalAttempt<TService>[],
 ): Promise<void> {
-	const cleanup = startCleanupOf([owner], () => service.disposeAsync());
+	const cleanup = startCleanupOf(owner, () => service.disposeAsync());
 	try {
 		await cleanup;
 	} catch (error) {
