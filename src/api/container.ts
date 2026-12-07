@@ -33,6 +33,7 @@ import {
 	reportValueCreated,
 	resolveDependency,
 	type ServiceWrapper,
+	trackCreation,
 } from "../core/services/service-wrapper.js";
 import {
 	type BorrowableSingletonSource,
@@ -112,6 +113,12 @@ export class Container<TRegistry extends ServiceRegistry>
 	private readonly services: ReadonlyMap<string, ServiceWrapper>;
 	/** The services of keys with multiple registrations, held like `services`. */
 	private readonly groups: ReadonlyMap<string, readonly ServiceWrapper[]>;
+	/**
+	 * The cached values that the root and its containers are creating. It is
+	 * the array of the catalog, read once here, so a resolution step outside a
+	 * creation costs one length check.
+	 */
+	private readonly creating: readonly unknown[];
 	private readonly kind: DiagnosticContainerKind;
 	private readonly diagnostics: DiagnosticsReporter;
 	private readonly maxAsyncDisposalConcurrency: number;
@@ -156,6 +163,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.ownership = ownership;
 		this.services = ownership.services;
 		this.groups = ownership.groups;
+		this.creating = catalog.creating;
 		this.kind = context.kind;
 		this.diagnostics = context.diagnostics;
 		this.maxAsyncDisposalConcurrency = context.maxAsyncDisposalConcurrency;
@@ -260,10 +268,23 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/**
+	 * Runs the creation of a cached value. Each key that the creation resolves
+	 * on the root or on one of its containers becomes a dependency of the value.
+	 * @internal
+	 */
+	[trackCreation](observed: Set<string>, create: () => void): void {
+		this.catalog.track(observed, create);
+	}
+
+	/**
 	 * Resolves a key with one registration and wraps resolution failures. A
-	 * singleton resolves through the singleton resolver of the root.
+	 * singleton resolves through the singleton resolver of the root. During
+	 * the creation of a cached value, the key becomes a dependency of the value.
 	 */
 	private resolveSingle(key: string, service: ServiceWrapper): unknown {
+		if (this.creating.length > 0) {
+			this.catalog.observe(key);
+		}
 		try {
 			this.ensureRootOpen();
 			return (
@@ -635,6 +656,9 @@ export class Container<TRegistry extends ServiceRegistry>
 		typeName: string,
 		resolvers: readonly ServiceWrapper[],
 	): any[] {
+		if (this.creating.length > 0) {
+			this.catalog.observe(typeName);
+		}
 		try {
 			this.ensureRootOpen();
 			if (this.owner) {

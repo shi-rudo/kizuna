@@ -246,14 +246,15 @@ describe("dependency-aware disposal order", () => {
 		container.get("consumer");
 		container.dispose();
 
+		// The constructor creates the first dependency first, so it goes last.
 		expect(events).toEqual([
 			"consumer",
-			"first-dependency",
 			"second-dependency",
+			"first-dependency",
 		]);
 	});
 
-	it("uses registration order for unrelated services", () => {
+	it("disposes the unrelated service created last first", () => {
 		const events: string[] = [];
 
 		class First {
@@ -280,12 +281,12 @@ describe("dependency-aware disposal order", () => {
 			.addSingleton("third-services", Third)
 			.build();
 
-		container.getAll("first-services");
 		container.get("second");
 		container.getAll("third-services");
+		container.getAll("first-services");
 		container.dispose();
 
-		expect(events).toEqual(["first", "second", "third"]);
+		expect(events).toEqual(["first", "third", "second"]);
 	});
 
 	it("preserves dependency order in a child scope", () => {

@@ -49,9 +49,10 @@ describe("disposal errors", () => {
 			}))
 			.build();
 
-		container.get("first");
-		container.get("good");
+		// The value created last is disposed first.
 		container.get("second");
+		container.get("good");
+		container.get("first");
 
 		const error = captureThrown(() => container.dispose());
 

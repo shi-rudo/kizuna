@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted.
+Accepted. Revised on 2026-12-08: the graph also holds the keys that the
+creation of a value resolved, and sync disposal disposes the value that was
+created last first inside a layer. See the revision below.
 
 ## Context
 
@@ -20,7 +22,7 @@ A dependency key can identify one service or a multi-registration group. The gra
 
 The container puts circular components into one group. It then processes the graph in consumer-first layers.
 
-Sync disposal invokes each layer in registration order. Async disposal starts the root groups in parallel.
+Sync disposal invokes the services of each layer in reverse creation order (see the revision below). Async disposal starts the root groups in parallel.
 
 Async disposal starts each dependency group after all its consumer groups settle. Unrelated graph branches do not block one another.
 
@@ -28,20 +30,68 @@ The build option `maxAsyncDisposalConcurrency` limits how many cleanup hooks run
 
 Without the option, every ready hook starts at once, as before the option existed. A default limit would make the shutdown of a container with many slow hooks take longer, and platforms such as Kubernetes stop a process after a fixed grace period. An application that owns many async resources chooses its limit against that period.
 
-Sync disposal keeps registration order within each layer. The container keeps one order across single registrations and multi-registrations.
+The container keeps one order across single registrations and multi-registrations.
 
 Async order between independent branches depends on completion timing. If cleanup order is required, applications must declare a dependency.
 
 Factory registrations can declare dependency keys after the factory. These keys add edges to the disposal graph.
 
-An undeclared container lookup does not add an edge. Applications must declare fixed lookups that control cleanup order.
+## Revision 2026-12-08: observed lookups
+
+Before this revision, only declared keys added edges. A factory that looked up
+a dependency without declaring it got no edge. Registration order then decided.
+`dispose()` could close a pool before the outbox that flushes to it, and
+`disposeAsync()` started both cleanups at once. Applications often use
+undeclared lookups. One application had 123 of them and no declared edge.
+
+The container now records observed edges. While a singleton or scoped value is
+created, each key that its factory or constructor resolves is a dependency of
+its registration. This includes the keys that a transient service resolves
+while it is created inside that creation. The edge is the same for every value
+of the registration, so a lookup in one scope also orders the services of other
+scopes.
+
+The root, its scopes, and its singleton resolver share one list of the values
+that are being created. A scoped value that looks up a singleton therefore
+gets an edge although the two resolve on different containers. The edge
+matters for the root, which owns both values when the root itself resolves the
+scoped service. A scope never disposes a singleton, so the edge does not delay
+the disposal of a scope.
+
+Only a creation records an edge. A cached value resolves nothing, so a warm
+resolution step costs one length check of the shared list.
+
+The plan uses declared and observed edges. Independent services stay parallel
+in `disposeAsync()`, and only real dependencies wait. A cycle that only observed
+edges form becomes one group, as a declared cycle does. The catalog keeps the
+plan and builds it again only after a creation observed a new key. After the
+root released its registrations, the plan stays as it is.
+
+Inside a sync layer, the service whose value finished its creation last is
+disposed first. A later value can use an earlier one in a way that no edge
+shows. Before this revision, registration order decided. The layers come from
+the shared plan, so a scope uses the same layers as its root and the creation
+order of its own values. Uncreated services go last in their layer. The async
+start order of independent groups does not change: the root groups start in
+registration order, and the other groups start in the order in which they
+become ready.
+
+Kizuna cannot observe two kinds of lookup:
+
+- A lookup after an `await` in an async factory. The creation ends when the
+  factory returns its Promise.
+- A lookup after the creation, for example by a singleton that keeps its
+  container and resolves a service later.
+
+For these lookups, declare the key after the factory, or let the constructor
+receive the dependency.
 
 ## Consequences
 
 - Consumer cleanup can use a declared dependency until the consumer cleanup completes.
 - Independent cleanup stays parallel in the async path, up to the concurrency limit.
 - Multi-registration dependencies use the same order as single registrations.
-- A cycle cannot have a valid internal disposal order. Services in the cycle start in registration order.
-- The graph plan takes `O((V + E) log V)` time and `O(V + E)` memory.
-- A built container computes the plan once. The root and its scopes share it. A container skips the registrations that it does not own, but an edge through such a registration still orders the services around it.
+- A cycle cannot have a valid internal disposal order. Sync disposal orders the services of a cycle by reverse creation order. Async disposal starts them together.
+- The graph plan takes `O((V + E) log V)` time and `O(V + E)` memory. `E` counts declared and observed edges.
+- A built container computes the plan on first use and again after a new observed edge. The root and its scopes share it. A container skips the registrations that it does not own, but an edge through such a registration still orders the services around it.
 - Declared factory dependencies use the same cleanup order as constructor dependencies.

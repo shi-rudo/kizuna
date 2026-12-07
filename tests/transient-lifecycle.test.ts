@@ -77,6 +77,7 @@ describe("transient lifecycle", () => {
 
 		const error = captureError(() =>
 			lifecycle.getInstance({
+				creating: (_, create) => create(),
 				factoryArguments,
 				valueCreated: () => undefined,
 			}),
@@ -93,6 +94,7 @@ describe("transient lifecycle", () => {
 
 		const error = captureError(() =>
 			lifecycle.getInstance({
+				creating: (_, create) => create(),
 				factoryArguments: () => {
 					lifecycle.close("sync");
 					return [];

@@ -92,7 +92,7 @@ export class RootOwnership implements ServiceOwnership, RootState {
 	}
 
 	disposalSequence(): readonly number[] {
-		return this.catalog.disposalSequence();
+		return this.catalog.disposalSequence(this.catalog.order.keys(), this);
 	}
 
 	disposalPlan(): DisposalPlan {
@@ -166,12 +166,9 @@ export class ScopeOwnership implements ServiceOwnership {
 		}
 	}
 
-	/** Sorts only the created services by their place in the shared order. */
+	/** Orders only the created services, by the layers of the shared plan. */
 	disposalSequence(): readonly number[] {
-		const ranks = this.catalog.disposalRanks();
-		return [...this.created.keys()].sort(
-			(left, right) => ranks[left] - ranks[right],
-		);
+		return this.catalog.disposalSequence(this.created.keys(), this);
 	}
 
 	/**

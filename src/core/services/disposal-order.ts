@@ -4,7 +4,10 @@ import { findStronglyConnectedComponents } from "./strongly-connected-components
 /** The facts of one registration that decide its place in the disposal order. */
 export interface DisposalNode {
 	getName(): string;
+	/** The declared dependency keys. */
 	getDependencies(): readonly string[];
+	/** The keys that the creation of a value resolved. */
+	readonly observed: Iterable<string>;
 }
 
 /** One circular or acyclic unit in the disposal graph. */
@@ -45,33 +48,26 @@ export interface DisposalOwner<TService> {
 }
 
 /**
- * Creates the stable sync disposal order in consumer-before-dependency layers.
- *
- * Services in one layer have no ordering constraint between them. They follow
- * registration order. A dependency is not present until a later layer. A
- * circular component forms one group because no valid order exists inside it.
+ * Returns the consumer-first layer of each registration index. A group is in
+ * the layer after its last consumer group, so a dependency is never in the
+ * layer of a consumer. All services of a circular group share one layer.
  */
-export function createDisposalSequence(plan: DisposalPlan): readonly number[] {
+export function createDisposalLayers(plan: DisposalPlan): readonly number[] {
 	const remainingConsumerGroups = plan.groups.map(
 		(group) => group.consumerGroupCount,
 	);
-	let ready = [...plan.rootGroups];
-	const sequence: number[] = [];
+	const layers: number[] = [];
+	let ready = plan.rootGroups;
 
-	while (ready.length > 0) {
-		ready.sort(byRegistration(plan.groups));
-
-		for (const groupIndex of ready) {
-			for (const index of plan.groups[groupIndex].members) {
-				sequence.push(index);
-			}
-		}
-
+	for (let layer = 0; ready.length > 0; layer++) {
 		const next: number[] = [];
 		for (const groupIndex of ready) {
-			for (const dependencyGroup of plan.groups[groupIndex].dependencyGroups) {
-				remainingConsumerGroups[dependencyGroup]--;
-				if (remainingConsumerGroups[dependencyGroup] === 0) {
+			const group = plan.groups[groupIndex];
+			for (const index of group.members) {
+				layers[index] = layer;
+			}
+			for (const dependencyGroup of group.dependencyGroups) {
+				if (--remainingConsumerGroups[dependencyGroup] === 0) {
 					next.push(dependencyGroup);
 				}
 			}
@@ -79,7 +75,24 @@ export function createDisposalSequence(plan: DisposalPlan): readonly number[] {
 		ready = next;
 	}
 
-	return sequence;
+	return layers;
+}
+
+/**
+ * Creates the sync disposal order of the given registration indices: layer by
+ * layer, consumers first. Services in one layer have no ordering constraint
+ * between them. The service whose value finished creation last goes first, as
+ * a later value can use an earlier one in a way that the graph does not show.
+ */
+export function createDisposalSequence(
+	indices: Iterable<number>,
+	layers: readonly number[],
+	created: (index: number) => number,
+): readonly number[] {
+	return [...indices].sort(
+		(left, right) =>
+			layers[left] - layers[right] || created(right) - created(left),
+	);
 }
 
 /** Creates the disposal graph over registration indices. */
@@ -106,7 +119,7 @@ export function createDisposalPlan(
 
 	registrationOrder.forEach((node, consumerIndex) => {
 		const dependencyIndices = new Set<number>();
-		for (const dependencyKey of node.getDependencies()) {
+		for (const dependencyKey of [...node.getDependencies(), ...node.observed]) {
 			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
 				dependencyIndices.add(dependencyIndex);
 			}

@@ -25,11 +25,22 @@ export const reportValueCreated: unique symbol = Symbol(
 	"kizuna.reportValueCreated",
 );
 
+/**
+ * Runs the creation of a cached value and records each key that the creation
+ * resolves in the observed dependencies of its service.
+ * @internal
+ */
+export const trackCreation: unique symbol = Symbol("kizuna.trackCreation");
+
 /** The container that resolves a service: its dependencies and its creations. */
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
+	[trackCreation](observed: Set<string>, create: () => void): void;
 }
+
+/** Counts finished creations of cached values, so a later value has a higher number. */
+let creations = 0;
 
 /**
  * Wraps a service with its scope, dependencies, and lifecycle management.
@@ -44,13 +55,26 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	private readonly _injects: boolean;
 	private readonly _lifetime: ServiceLifetime;
 	private readonly _valueOwnership: ServiceValueOwnership;
+	/**
+	 * The keys that the creation of a value resolved, also through transient
+	 * services. The wrappers of scopes share the set of the root wrapper, so
+	 * the disposal plan holds the lookups of all values of a registration.
+	 */
+	readonly observed: Set<string>;
+	/**
+	 * The number of the creation that finished last, or 0 before the first.
+	 * In one disposal layer, the higher number is disposed first.
+	 */
+	created = 0;
 
 	constructor(
 		name: string,
 		lifecycle: ServiceLifecycle,
 		dependencies: string[],
 		injects = false,
+		observed = new Set<string>(),
 	) {
+		this.observed = observed;
 		this._name = name;
 		this._lifecycle = lifecycle;
 		this._dependencies = Object.freeze([...dependencies]); // Immutable copy
@@ -73,6 +97,12 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		}
 
 		return this._lifecycle.getInstance(this, container);
+	}
+
+	/** Runs the creation of a cached value and records when it finishes. */
+	creating(container: ServiceResolver, create: () => void): void {
+		container[trackCreation](this.observed, create);
+		this.created = ++creations;
 	}
 
 	/**
@@ -131,6 +161,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 					lifecycle,
 					[...this._dependencies],
 					this._injects,
+					this.observed,
 				);
 	}
 

@@ -29,6 +29,11 @@ export type ValidationMode = (typeof validationModes)[number];
  * no request object.
  */
 export interface InstanceSource<TResolver> {
+	/**
+	 * Runs the creation of a cached value. The resolver records each key that
+	 * `create` resolves as a dependency of this source (ADR-011).
+	 */
+	creating(resolver: TResolver, create: () => void): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
 }

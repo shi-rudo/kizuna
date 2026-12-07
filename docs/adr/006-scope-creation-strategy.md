@@ -124,11 +124,12 @@ Scope disposal does not clean shared singleton values. The root owner cleans
 these values. A borrower never cleans a borrowed singleton.
 
 The disposal order follows ADR-011 over the full catalog. The catalog computes
-the disposal plan and the sync order once. An edge through a registration that
-the scope did not create still orders the services around it.
+the disposal plan and its layers on first use and again after a creation
+observed a new key. An edge through a registration that the scope did not
+create still orders the services around it.
 
-Sync disposal sorts the services that the scope created by their place in the
-shared order. Async disposal reduces the shared plan to the groups of the
+Sync disposal sorts the services that the scope created by their layer in the
+shared plan, and inside a layer by reverse creation order in the scope. Async disposal reduces the shared plan to the groups of the
 created services. A reduced group depends on each created group that the
 shared plan reaches from it through groups without created services, so the
 order stays exact. A scope that created nothing has nothing to dispose.
