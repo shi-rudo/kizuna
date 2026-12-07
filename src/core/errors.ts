@@ -29,12 +29,16 @@ export class CircularDependencyError extends Error {
  */
 export class CaptiveDependencyError extends Error {
 	public readonly code = "CAPTIVE_DEPENDENCY" as const;
-	/** The resolution chain of the singleton resolver, ending with the scoped key. */
+	/**
+	 * The resolution chain of the singleton resolver, ending with the key that
+	 * has a scoped registration. For a multi-registration key, this key can
+	 * also hold services with other lifetimes.
+	 */
 	public readonly chain: readonly string[];
 
 	constructor(chain: readonly string[]) {
 		super(
-			`A singleton cannot resolve scoped service '${chain[chain.length - 1]}' (captive dependency): ${chain.join(" -> ")}`,
+			`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(" -> ")}`,
 		);
 		this.name = "CaptiveDependencyError";
 		this.chain = chain;

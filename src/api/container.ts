@@ -289,33 +289,64 @@ export class Container<TRegistry extends ServiceRegistry>
 		group: readonly ServiceWrapper[],
 		container: Container<ServiceRegistry>,
 	): unknown[] {
-		const singletons = container.singletons;
 		const values = new Array<unknown>(group.length);
 		for (let index = 0; index < group.length; index++) {
 			const service = group[index];
-			values[index] = service.resolve(
-				service.getLifetime() === "singleton" ? singletons : container,
-			);
+			values[index] =
+				container.owner || service.getLifetime() !== "singleton"
+					? service.resolve(container)
+					: Container.resolveSingletonMember(service, container.singletons);
 		}
 		return values;
 	}
 
 	/**
-	 * Resolves a multi-registration key that holds a singleton for a root or a
-	 * scope. The key also goes on the stack of the singleton resolver, once for
-	 * the whole key, so a singleton under the key that resolves the key again
-	 * is a cycle.
+	 * Resolves a multi-registration key whose services are all singletons for a
+	 * root or a scope. The key goes on the stack of the singleton resolver once
+	 * for the whole key, so a singleton under the key that resolves the key
+	 * again is a cycle. One step for the key costs less than one step for each
+	 * service in the benchmarks.
 	 */
-	private static resolveMembersOfOwnedKey(
+	private static resolveSingletonKey(
 		group: readonly ServiceWrapper[],
 		container: Container<ServiceRegistry>,
 	): unknown[] {
-		return container.singletons._resolution.track(
+		const singletons = container.singletons;
+		return singletons._resolution.track(
 			group[0].getName(),
 			Container.resolveMembers,
 			group,
-			container,
+			singletons,
 		);
+	}
+
+	/**
+	 * Resolves a singleton under a multi-registration key that also holds a
+	 * scoped or transient service. For a root or a scope, the key goes on the
+	 * stack of the singleton resolver only while this singleton is resolved, so
+	 * a singleton under the key that resolves the key again is a cycle. A scoped
+	 * or transient service under the key is not on that stack: it can resolve
+	 * the key again in another scope, and a singleton that it resolves gets a
+	 * path without the key. The singleton resolver itself already has the key
+	 * on its stack and does not call this method.
+	 */
+	private static resolveSingletonMember(
+		service: ServiceWrapper,
+		singletons: Container<ServiceRegistry>,
+	): unknown {
+		return singletons._resolution.track(
+			service.getName(),
+			Container.resolveWith,
+			service,
+			singletons,
+		);
+	}
+
+	private static resolveWith(
+		service: ServiceWrapper,
+		container: Container<ServiceRegistry>,
+	): unknown {
+		return service.resolve(container);
 	}
 
 	/** Takes the service of a key with one registration on its first use. */
@@ -586,9 +617,9 @@ export class Container<TRegistry extends ServiceRegistry>
 			}
 			return this._resolution.track(
 				typeName,
-				this.owner || !this.catalog.keysWithSingletons.has(typeName)
-					? Container.resolveMembers
-					: Container.resolveMembersOfOwnedKey,
+				!this.owner && this.catalog.singletonKeys.has(typeName)
+					? Container.resolveSingletonKey
+					: Container.resolveMembers,
 				resolvers,
 				this,
 			);

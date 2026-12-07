@@ -28,8 +28,8 @@ export class ServiceCatalog {
 	readonly groups: ReadonlyMap<string, readonly ServiceWrapper[]>;
 	/** All root wrappers in registration order. A disposal plan names them by index. */
 	readonly order: readonly ServiceWrapper[];
-	/** The keys with multiple registrations that hold a singleton. */
-	readonly keysWithSingletons: ReadonlySet<string>;
+	/** The keys with multiple registrations whose services are all singletons. */
+	readonly singletonKeys: ReadonlySet<string>;
 	private indices: ReadonlyMap<ServiceWrapper, number> | undefined;
 	private plan: DisposalPlan | undefined;
 	private sequence: readonly number[] | undefined;
@@ -49,10 +49,10 @@ export class ServiceCatalog {
 		this.singles = this.singleMap;
 		this.groups = this.groupMap;
 		this.order = this.registrations;
-		this.keysWithSingletons = new Set(
+		this.singletonKeys = new Set(
 			[...this.groupMap]
 				.filter(([, services]) =>
-					services.some((service) => service.getLifetime() === "singleton"),
+					services.every((service) => service.getLifetime() === "singleton"),
 				)
 				.map(([key]) => key),
 		);

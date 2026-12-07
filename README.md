@@ -1111,7 +1111,9 @@ that requests a singleton of a disposed root container, it throws a
 
 If a singleton or scoped factory disposes its own container or scope, Kizuna
 does not return the value that the factory creates. It cleans up the value and
-throws a `ContainerDisposedError`:
+throws a `ContainerDisposedError`. The container of a singleton factory is the
+singleton resolver of the root container, so a singleton factory that disposes
+it disposes the root container, also when a scope asked for the singleton:
 
 - After `dispose()`, the value uses its synchronous cleanup. A cleanup failure
   becomes the `cause`. An asynchronous cleanup or a Promise value produces the

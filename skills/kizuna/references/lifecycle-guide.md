@@ -24,7 +24,7 @@ new ContainerBuilder()
 - Created on first `get()`, cached forever.
 - Shared across all scopes — `container.get('logger') === scope.get('logger')`.
 - When the **root container** is disposed, `SingletonLifecycle.dispose()` calls `instance.dispose()` if the instance has that method. The singleton is then permanently marked as disposed.
-- **Child scope disposal does NOT dispose singletons** — `ServiceWrapper` sets `ownsLifecycle = false` for shared singleton lifecycles, preventing child scopes from triggering singleton cleanup.
+- **Child scope disposal does NOT dispose singletons** — a scope uses the service wrapper of the root for a singleton and does not record it for disposal, so `dispose()` and `disposeAsync()` of a scope cannot clean up a singleton.
 - After disposal, `get()` throws `"Cannot resolve from a disposed singleton lifecycle"`.
 
 ```typescript

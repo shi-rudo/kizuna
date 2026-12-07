@@ -541,6 +541,23 @@ describe("debug events", () => {
 		]);
 	});
 
+	it("starts the path of a singleton that a scoped member of a key with a singleton resolves at the singleton", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.addSingletonFactory("handlers", () => ({}))
+			.addScopedFactory("handlers", (c) => ({ logger: c.get("logger") }))
+			.build({ diagnostics: { listener, level: "debug" } });
+
+		container.startScope().getAll("handlers");
+
+		expect(
+			eventsWithCode(events, "SERVICE_CREATED").filter(
+				(event) => event.serviceKey === "logger",
+			),
+		).toEqual([expect.objectContaining({ path: ["logger"] })]);
+	});
+
 	it("reports SERVICE_CREATED in the scope that resolved the value", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()

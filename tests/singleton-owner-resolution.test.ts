@@ -312,6 +312,23 @@ describe("a multi-registration key that is resolved again while one of its servi
 		expect(factoryCalls).toBe(1);
 	});
 
+	it("fails as a cycle before a singleton factory runs a second time when the key also holds a transient service", () => {
+		let factoryCalls = 0;
+		const root = new ContainerBuilder()
+			.addSingletonFactory("handlers", (container) => {
+				factoryCalls++;
+				return { others: container.getAll("handlers") };
+			})
+			.addTransientFactory("handlers", () => ({}))
+			.build();
+		const scope = root.startScope();
+
+		const error = captureError(() => scope.getAll("handlers"));
+
+		expect(error).toBeInstanceOf(CircularDependencyError);
+		expect(factoryCalls).toBe(1);
+	});
+
 	it("resolves in another scope when the key holds no singleton", () => {
 		let depth = 0;
 		const root = new ContainerBuilder()
@@ -326,5 +343,22 @@ describe("a multi-registration key that is resolved again while one of its servi
 		const handlers = scope.getAll("handlers");
 
 		expect(handlers[0].nested).toHaveLength(1);
+	});
+
+	it("resolves in another scope when a transient member of a key with a singleton resolves the key again", () => {
+		let depth = 0;
+		const root = new ContainerBuilder()
+			.addSingletonFactory("handlers", () => ({ nested: [] as unknown[] }))
+			.addTransientFactory("handlers", () => {
+				depth++;
+				const nested = depth < 2 ? root.startScope().getAll("handlers") : [];
+				return { nested };
+			})
+			.build();
+		const scope = root.startScope();
+
+		const handlers = scope.getAll("handlers");
+
+		expect(handlers[1].nested).toHaveLength(2);
 	});
 });

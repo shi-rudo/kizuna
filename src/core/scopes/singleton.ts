@@ -161,8 +161,9 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 * and cannot be reused.
 	 *
 	 * **Note:** Child scope disposal does NOT trigger this — only the root container
-	 * disposes singletons. This is because `createScope()` returns `this`, and
-	 * `ServiceWrapper` sets `ownsLifecycle = false` for shared lifecycles.
+	 * disposes singletons. This is because `createScope()` returns `this`, so a
+	 * scope uses the service wrapper of the root and does not record it for
+	 * disposal.
 	 */
 	public dispose(): void {
 		this._cache.dispose();

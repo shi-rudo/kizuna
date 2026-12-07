@@ -48,8 +48,13 @@ The singleton resolver owns nothing. `startScope()` starts a scope of the root.
 One resolution stack, the stack of the singleton resolver, holds each
 singleton that Kizuna creates. A second resolution of such a singleton is a
 `CircularDependencyError`, whichever container asks for it. The factory does
-not run a second time. A multi-registration key that holds a singleton also
-goes on this stack while a root or a scope resolves the key.
+not run a second time. A multi-registration key also goes on this stack while
+a root or a scope resolves a singleton under the key. When all services of the
+key are singletons, the key stays on the stack for the whole key, which costs
+less. When the key also holds a scoped or transient service, the key is on the
+stack only while a singleton under it is resolved. A scoped or transient
+service under the key can then resolve the key again in another scope without
+a false cycle.
 
 ## Consequences
 
