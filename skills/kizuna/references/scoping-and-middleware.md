@@ -326,7 +326,7 @@ import { kizunaContainer } from './lib/kizuna-container';
 @Injectable()
 export class KizunaShutdown implements OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
-    // A scope cannot create new services once the root starts its disposal.
+    // A scope cannot resolve services once the root starts its disposal.
     await kizunaContainer.disposeAsync();
   }
 }

@@ -76,6 +76,58 @@ describe("Scope independence", () => {
 		);
 	});
 
+	it("rejects a scoped service that the scope resolved before, once the root is disposed", () => {
+		const container = new ContainerBuilder()
+			.registerScoped("request", RequestContext)
+			.build();
+		const scope = container.startScope();
+		scope.get("request");
+		container.dispose();
+
+		const error = captureError(() => scope.get("request"));
+
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect(error).toMatchObject({ key: "request" });
+		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+	});
+
+	it("rejects a multi-registration key that the scope resolved before, as soon as root disposeAsync() starts", async () => {
+		const container = new ContainerBuilder()
+			.addScoped("handlers", RequestContext)
+			.build();
+		const scope = container.startScope();
+		scope.getAll("handlers");
+		const disposal = container.disposeAsync();
+
+		const error = captureError(() => scope.getAll("handlers"));
+		await disposal;
+
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+	});
+
+	it("still disposes its own services after the root is disposed", () => {
+		let disposed = false;
+		const container = new ContainerBuilder()
+			.registerScopedFactory("request", () => ({
+				dispose() {
+					disposed = true;
+				},
+			}))
+			.build();
+		const scope = container.startScope();
+		scope.get("request");
+		container.dispose();
+
+		scope.dispose();
+
+		expect(disposed).toBe(true);
+	});
+
 	it("resolves a scoped service for the first time after its parent scope is disposed", () => {
 		const container = new ContainerBuilder()
 			.registerScoped("request", RequestContext)

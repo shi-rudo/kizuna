@@ -557,9 +557,10 @@ before its root container. With borrowed singletons, use this shutdown order:
 3. The source root container
 
 Dispose the root container only after the running requests have finished. Once
-the root starts its disposal, a scope cannot create a service that it has not
-resolved yet. The scope then throws a `ServiceResolutionError` whose cause is a
-`ContainerDisposedError`. At shutdown, stop accepting new requests and wait
+the root starts its disposal, a scope cannot resolve a service anymore, also a
+service that it has resolved before. Such a service can hold a singleton that
+the root disposes. The scope then throws a `ServiceResolutionError` whose cause
+is a `ContainerDisposedError`. The scope can still dispose its services. At shutdown, stop accepting new requests and wait
 until the running requests have disposed their scopes. Then dispose the root
 container.
 

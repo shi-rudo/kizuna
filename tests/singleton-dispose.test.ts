@@ -121,23 +121,6 @@ describe("Post-dispose behavior", () => {
 		expect(() => container.getAll("service")).toThrow(/disposed container/);
 	});
 
-	it("should keep child scope functional after parent dispose", () => {
-		const container = new ContainerBuilder()
-			.registerSingleton("singleton", NonDisposableService)
-			.registerScoped("scoped", DisposableService)
-			.build();
-
-		const scope = container.startScope();
-		// Resolve before parent dispose to initialize
-		const scopedBefore = scope.get("scoped");
-
-		container.dispose();
-
-		// Child scope is independent — its own Container with _disposed=false
-		expect(() => scope.get("scoped")).not.toThrow();
-		expect(scope.get("scoped")).toBe(scopedBefore); // Same scoped instance
-	});
-
 	it("should resolve the root provider through its identity token", () => {
 		const container = new ContainerBuilder()
 			.registerSingleton("service", NonDisposableService)

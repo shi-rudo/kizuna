@@ -43,9 +43,11 @@ export interface ServiceOwnership extends DisposalOwner<ServiceWrapper> {
 	forNewScope(): ServiceOwnership;
 	/** Drops the services after disposal. */
 	release(): void;
+	/** The state of the root. A scope stops resolving once the root closes. */
+	readonly root: RootState;
 }
 
-/** Whether the root still lets its scopes create services. */
+/** Whether the root still lets its scopes create and resolve services. */
 interface RootState {
 	readonly isClosed: boolean;
 }
@@ -60,6 +62,7 @@ export class RootOwnership implements ServiceOwnership, RootState {
 	readonly services: ReadonlyMap<string, ServiceWrapper>;
 	readonly groups: ReadonlyMap<string, readonly ServiceWrapper[]>;
 	private closed = false;
+	readonly root: RootState = this;
 
 	constructor(private readonly catalog: ServiceCatalog) {
 		this.services = catalog.singles;
@@ -127,7 +130,7 @@ export class ScopeOwnership implements ServiceOwnership {
 
 	constructor(
 		private readonly catalog: ServiceCatalog,
-		private readonly root: RootState,
+		readonly root: RootState,
 	) {}
 
 	obtainSingle(key: string): ServiceWrapper | undefined {
