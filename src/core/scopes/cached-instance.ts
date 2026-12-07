@@ -9,6 +9,10 @@ import {
 	requireSynchronousDispose,
 	type UnawaitedFailureSink,
 } from "../services/async-dispose.js";
+import {
+	type CleanupStart,
+	captureCleanupStart,
+} from "../services/disposal-order.js";
 import { observePromiseRejection } from "../services/promise-value.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
@@ -35,10 +39,11 @@ export class CachedInstance {
 	 */
 	private _creating = false;
 	/**
-	 * Asynchronous cleanup of a value that the factory returned after the
-	 * close. `disposeAsync()` waits for it before dependencies are disposed.
+	 * A plain value that the factory returned after an asynchronous close.
+	 * `disposeAsync()` of this lifecycle cleans it up before dependencies are
+	 * disposed, so its hook starts like the hook of a cached value.
 	 */
-	private _lateCleanup: Promise<void> | undefined;
+	private _lateValue: { readonly value: unknown } | undefined;
 	/** Receives the failure of a cleanup that no caller waits for. */
 	private _reportUnawaitedFailure: UnawaitedFailureSink =
 		ignoreUnawaitedFailure;
@@ -145,23 +150,25 @@ export class CachedInstance {
 	 * Awaits the cleanup hook of a created value. For a Promise value, it waits
 	 * for the value and invokes that value's cleanup hook. If the factory of
 	 * this lifecycle is still running, it first lets the factory return and
-	 * then waits for the cleanup of that late value.
+	 * then cleans up that late value. Each hook starts through the cleanup
+	 * start of this call, also after a wait.
 	 */
 	public async disposeAsync(): Promise<void> {
 		if (this._factory.isDisposed) {
 			return;
 		}
 		this._factory.dispose("async");
+		const start = captureCleanupStart();
 
 		try {
 			if (this._initialized) {
-				await invokeAsyncDispose(this._instance);
+				await cleanUp(this._instance, start);
 			} else if (this._creating) {
 				// The factory runs synchronously, so it has returned after one turn.
 				await Promise.resolve();
 			}
-			if (this._lateCleanup) {
-				await this._lateCleanup;
+			if (this._lateValue) {
+				await cleanUp(this._lateValue.value, start);
 			}
 		} finally {
 			this.clear();
@@ -173,8 +180,8 @@ export class CachedInstance {
 	 * and returns the error for the resolution.
 	 *
 	 * After `dispose()`, the value runs its synchronous cleanup, and a failure
-	 * becomes the cause. After `disposeAsync()`, the value runs its asynchronous
-	 * cleanup, and `disposeAsync()` of this lifecycle waits for it before its
+	 * becomes the cause. After `disposeAsync()`, `disposeAsync()` of this
+	 * lifecycle runs the asynchronous cleanup of the value before its
 	 * dependencies are disposed. A Promise value is the exception: an `async`
 	 * factory that calls `disposeAsync()` before its first `await` can then
 	 * wait for it, so its cleanup starts without a waiter and a later failure
@@ -190,10 +197,7 @@ export class CachedInstance {
 					this._reportUnawaitedFailure,
 				);
 			} else {
-				const cleanup = invokeAsyncDispose(value);
-				// Mark a rejection as handled now; disposeAsync() still awaits it.
-				void cleanup.catch(() => undefined);
-				this._lateCleanup = cleanup;
+				this._lateValue = { value };
 			}
 			return this._factory.disposedError();
 		}
@@ -212,6 +216,15 @@ export class CachedInstance {
 	private clear(): void {
 		this._instance = undefined;
 		this._initialized = false;
-		this._lateCleanup = undefined;
+		this._lateValue = undefined;
 	}
+}
+
+/**
+ * Waits for a Promise value, then starts the cleanup hook of the value through
+ * `start`.
+ */
+async function cleanUp(value: unknown, start: CleanupStart): Promise<void> {
+	const settled = isPromiseLike(value) ? await value : value;
+	await start(() => invokeAsyncDispose(settled));
 }

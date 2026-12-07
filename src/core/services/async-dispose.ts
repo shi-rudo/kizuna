@@ -118,8 +118,8 @@ export function requireSynchronousDispose(
 /**
  * Invokes a service instance's async dispose hook if present.
  *
- * This function waits if the instance is a Promise. It then cleans the
- * resolved value. It prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
+ * The caller waits for a Promise value first: this function treats a Promise
+ * like a value without a hook. It prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
  * and `dispose()`.
  *
  * Errors propagate to the caller.
@@ -131,11 +131,6 @@ export async function invokeAsyncDispose(instance: unknown): Promise<void> {
 		instance === null ||
 		(typeof instance !== "object" && typeof instance !== "function")
 	) {
-		return;
-	}
-
-	if (isPromiseLike(instance)) {
-		await invokeAsyncDispose(await instance);
 		return;
 	}
 

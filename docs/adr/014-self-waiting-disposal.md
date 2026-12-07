@@ -48,6 +48,21 @@ Kizuna detects the one form that it can see. A cleanup hook can call
 `disposeAsync()` of its own container while Kizuna starts the hook, before the
 first `await` of the hook. Kizuna resolves this call at once (ADR-012).
 
+Revision 2026-12-08: two hooks start outside of the start of the lifecycle
+cleanup: the hook of a Promise value, after the Promise settles, and the hook
+of a value that a factory returned after it disposed its own container.
+Before, Kizuna did not detect a call from these hooks, and the disposal never
+finished. A lifecycle now remembers its owner when its cleanup starts and
+marks that owner again while such a hook starts. The cleanup of a late value
+now runs in the turn of its lifecycle, not at once. The call resolves at once,
+as for the hook of a plain value.
+
+Only the owner of the lifecycle counts, not an outer container of a nested
+disposal. Kizuna cannot tell whether the hook of the outer container waits for
+the nested disposal. If it counted the outer container, a hook that only
+started the nested disposal would let a call return before the outer cleanup
+finished.
+
 ## Consequences
 
 - The README describes both patterns and their correction in the section
