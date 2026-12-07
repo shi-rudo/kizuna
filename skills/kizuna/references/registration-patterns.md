@@ -70,7 +70,8 @@ Use this only when you want the container to return an interface type. If the re
 
 ## Factory registration
 
-Factories receive a `ServiceContainer<TRegistry>` with full type inference on `container.get()`.
+Put the dependency keys before the factory. The factory receives the resolved
+values in key order. TypeScript gets each parameter type from its key.
 
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';
@@ -81,17 +82,32 @@ const container = new ContainerBuilder()
     dbUrl: process.env.DATABASE_URL ?? 'postgres://localhost/dev',
     debug: process.env.NODE_ENV !== 'production',
   }))
-  .registerSingletonFactory('database', (container) => {
-    const config = container.get('config');
-    const logger = container.get('logger');
+  .registerSingletonFactory('database', ['config', 'logger'], (config, logger) => {
     logger.log(`Connecting to ${config.dbUrl}`);
     return new DatabaseConnection(config.dbUrl);
-  }, 'config', 'logger')
+  })
   .build();
 ```
 
-The final keys declare the factory lookups. Validation and cleanup order use
-these graph edges. An undeclared container lookup stays invisible.
+The keys are declared dependencies, like constructor dependencies. Validation
+and cleanup order use them. A multi-registration key gives an array. Every
+`register*Factory()` and `add*Factory()` method accepts this form.
+
+A factory that picks a key at runtime receives a `ServiceContainer<TRegistry>`
+instead. List each fixed lookup key after it:
+
+```typescript
+.registerSingletonFactory('database', (container) => {
+  const config = container.get('config');
+  return container.get(config.replica ? 'replicaConnection' : 'primaryConnection');
+}, 'config')
+```
+
+Only `config` is a fixed key. The connection key depends on a value at
+runtime.
+
+An undeclared container lookup stays invisible to validation and cleanup
+order.
 
 ## Borrowed singleton
 

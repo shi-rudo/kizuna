@@ -22,10 +22,10 @@
  *   .registerSingletonInterface(Database, DatabaseService, 'Logger')
  *
  *   // Factory-based
- *   .registerSingletonFactory('Config', (container) => {
- *     const logger = container.get('Logger'); // Type: ConsoleLogger
+ *   .registerSingletonFactory('Config', ['Logger'], (logger) => {
+ *     // logger has the type ConsoleLogger
  *     return { env: 'production', debug: false };
- *   }, 'Logger')
+ *   })
  *   .build();
  *
  * const userService = container.get('UserService'); // Type: UserService ✅

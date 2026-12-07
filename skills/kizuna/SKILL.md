@@ -83,7 +83,7 @@ await container.disposeAsync(); // At application shutdown.
 | --- | --- |
 | A class with constructor dependencies | `registerSingleton(key, Class, ...dependencyKeys)`, also `registerScoped` and `registerTransient` |
 | Resolve an abstraction | `interfaceToken<T>()('key')` with `registerSingletonInterface(token, Class, ...dependencyKeys)`, also the scoped and transient variants |
-| Runtime logic, configuration, or primitives | `registerSingletonFactory(key, (container) => value, ...lookupKeys)`, also the scoped and transient variants |
+| Runtime logic, configuration, or primitives | `registerSingletonFactory(key, [dependencyKeys], (...values) => value)`, also the scoped and transient variants |
 | Several implementations under one key | `addSingleton()`, `addScoped()`, `addTransient()`, or an `add*Factory()` method, resolved with `getAll(key)` |
 | A singleton that another root container owns | `borrowSingletonFrom(source, key)` |
 
@@ -103,8 +103,10 @@ each value, including a borrowed singleton.
   overload accepts only a class.
 - Do not add decorators. `@Injectable` and `@Inject` do not exist.
 - Prefer constructor registration. Use a factory only when construction needs
-  runtime logic. After the factory, list every key that it looks up. Kizuna
-  does not inspect the factory body.
+  runtime logic. Put its dependency keys in an array before the factory, so
+  the factory receives the values. A factory that receives the container must
+  list every key that it looks up after the factory. Kizuna does not inspect
+  the factory body.
 - Use an interface registration only to widen the resolved type to an
   abstraction.
 - Use one pattern per key: `register*()` or `add*()`. `get()` resolves only

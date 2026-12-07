@@ -17,6 +17,7 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | Singleton, scoped, and transient lifecycles have distinct cache behavior. | [Lifecycle tests](../tests/container-builder.test.ts) | Kizuna does not export a custom lifecycle extension point. |
 | Multi-registration preserves registration order and lifecycle behavior. | [Multi-registration tests](../tests/multi-registration.test.ts), [strict resolution tests](../tests/strict-multi-resolution.test.ts) | `getAll()` resolves only `add*()` keys and `get()` only single registrations; the wrong method fails at compile time and at runtime. |
 | Build validation reports missing keys, cycles, and captive dependencies with stable issue codes and registration-aware paths. | [Structured validation tests](../tests/structured-validation.test.ts), [validation type tests](../tests/validation-api.test-d.ts), [factory validation tests](../tests/factory-dependency-validation.test.ts), and [multi-registration validation tests](../tests/multi-registration-validation.test.ts) | Deferred builds and undeclared factory lookups bypass static graph validation. |
+| A factory can receive the values of its dependency keys instead of the container. The keys are declared dependencies for validation and cleanup order, and TypeScript types each parameter from its key. | [Injected factory dependency tests](../tests/injected-factory-dependencies.test.ts) and [injected factory dependency type tests](../tests/injected-factory-dependencies.test-d.ts) | A factory in the locator form still hides each lookup that it does not declare. A failed call in the new form reports its TypeScript error against the locator overload. |
 | Every error that the public API can throw has an exported class with a literal code. | [Error contract tests](../tests/error-contracts.test.ts) and [error contract type tests](../tests/error-contracts.test-d.ts) | Internal invariant errors that the public API cannot reach stay generic. |
 | A dependency key must be a non-empty string. | [Dependency-key validation tests](../tests/dependency-key-validation.test.ts) | TypeScript rejects most invalid keys before runtime. The runtime rule protects JavaScript and unsafe casts. |
 | Validation workspace allocation grows linearly for many singleton roots and independent cycles. | [Graph scale tests](../tests/registration-graph-scale.test.ts) and [graph benchmarks](../benchmarks/registration-graph.bench.ts) | Issue paths and the issue count can still grow with the declared graph. |
@@ -98,12 +99,12 @@ The values were measured on 2026-12-08:
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-12-08, after the disposal-in-progress error:
+The values were measured on 2026-12-08, after the injected factory dependencies:
 
-- Root entry, minified ESM, gzip: 10.11 KiB, budget 11 KiB
+- Root entry, minified ESM, gzip: 10.19 KiB, budget 11 KiB
 - Shipped `dist/index.mjs`, gzip: 22.9 KiB, budget 27 KiB
-- Packed tarball: 217.1 KiB, budget 256 KiB
-- Unpacked package: 983.4 KiB, budget 1165 KiB
+- Packed tarball: 220.2 KiB, budget 256 KiB
+- Unpacked package: 1004.1 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of
