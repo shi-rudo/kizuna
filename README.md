@@ -158,17 +158,16 @@ For complex initialization, conditional logic, or primitive values:
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
   
-  // Factory returning objects
-  .registerSingletonFactory('Config', (container) => {
-    const logger = container.get('Logger'); // Type: Logger ✨
-    logger.log('Loading configuration...');
+  // Factory returning objects. It receives the Logger service.
+  .registerSingletonFactory('Config', ['Logger'], (logger) => {
+    logger.log('Loading configuration...'); // logger: Logger ✨
     
     return {
       environment: process.env.NODE_ENV || 'development',
       database: { url: 'postgresql://localhost:5432/app' },
       features: { analytics: true }
     };
-  }, 'Logger')
+  })
   
   // Factory returning primitives
   .registerSingletonFactory('MaxRetries', () => 3)
@@ -186,6 +185,53 @@ const config = container.get('Config');     // Type: inferred from factory retur
 const maxRetries = container.get('MaxRetries'); // Type: number ✨
 const validator = container.get('Validator');   // Type: validation functions object ✨
 ```
+
+#### Factory dependencies
+
+Put the dependency keys before the factory. This is the recommended form. The
+factory receives the resolved values in the same order. It does not receive
+the container.
+
+```typescript
+const container = new ContainerBuilder()
+  .registerSingleton('bookingRepository', BookingRepository)
+  .registerSingleton('paymentGateway', PaymentGateway)
+  .registerSingletonFactory(
+    'bookingService',
+    ['bookingRepository', 'paymentGateway'],
+    (repository, gateway) => new BookingService(repository, gateway),
+  )
+  .build();
+```
+
+TypeScript gets each parameter type from its key. An unknown key or a wrong
+parameter type does not compile. A multi-registration key gives an array of
+its services. A Promise factory dependency gives its Promise.
+
+The keys are declared dependencies, the same as constructor dependencies.
+`validate()` and `build()` report a missing key, a cycle, and a captive
+dependency. Cleanup order also uses the keys. The form works for every
+`register*Factory()` and `add*Factory()` method.
+
+A factory can also receive the container and look up its dependencies. Use
+this form when the factory picks a key at runtime. Kizuna does not inspect the
+factory body, so list each fixed lookup key after the factory:
+
+```typescript
+.registerSingletonFactory(
+  'bookingService',
+  (container) =>
+    new BookingService(
+      container.get('bookingRepository'),
+      container.get('paymentGateway'),
+    ),
+  'bookingRepository',
+  'paymentGateway',
+)
+```
+
+A lookup that is not in this list stays invisible to graph validation and
+cleanup order.
 
 A scoped or transient factory receives the container or scope that resolves
 the service. A singleton factory receives the singleton resolver of the root
@@ -304,7 +350,7 @@ const validators = container.getAll('validators'); // New instances each time
 - If one entry fails, `getAll()` throws and returns no services. It does not clean up the transient values of the earlier entries (see Disposal).
 - `get()` resolves only keys from `register*()` and interface tokens. It rejects a multi-registration key at compile time and at runtime, and names `getAll()` in the error.
 - `getAll()` rejects a single registration in the same way and names `get()`.
-- A constructor dependency on a multi-registration key receives all services as an array. A factory calls `getAll()`.
+- A constructor or factory dependency on a multi-registration key receives all services as an array. A factory that receives the container calls `getAll()`.
 
 ```typescript
 class EventBus {
@@ -315,7 +361,7 @@ const container = new ContainerBuilder()
   .addSingleton('handlers', HandlerA)
   .addSingleton('handlers', HandlerB)
   .registerSingleton('bus', EventBus, 'handlers') // receives [HandlerA, HandlerB]
-  .registerSingletonFactory('count', (container) => container.getAll('handlers').length, 'handlers')
+  .registerSingletonFactory('count', ['handlers'], (handlers) => handlers.length)
   .build();
 ```
 
@@ -589,14 +635,15 @@ starts its cleanup only after its consumers. A low limit makes shutdown take
 longer when many hooks are slow, so keep it within the time that your platform
 allows for a shutdown.
 
-Factory registrations can declare dependency keys after the factory. These
-keys define validation edges and cleanup order.
+The dependency keys of a factory registration define validation edges and
+cleanup order. Put them before a factory that receives the values, or after a
+factory that receives the container.
 
 ```typescript
 .registerSingletonFactory(
   'UserRepository',
-  (container) => new UserRepository(container.get('DatabasePool')),
-  'DatabasePool',
+  ['DatabasePool'],
+  (pool) => new UserRepository(pool),
 )
 ```
 
@@ -965,20 +1012,23 @@ The main class for configuring your dependency injection container.
 // Singleton lifecycle
 .registerSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
 .registerSingletonInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerSingletonFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerSingletonFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 
 // Scoped lifecycle (one instance per scope)
 .registerScoped<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
 .registerScopedInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerScopedFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerScopedFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 
 // Transient lifecycle (new instance every time)
 .registerTransient<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
 .registerTransientInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerTransientFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerTransientFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 ```
 
-`LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, and `DependencyKeys` are internal types. The builder infers them from each call.
+`LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, `DependencyKeys`, and `InjectedValues` are internal types. The builder infers them from each call. `InjectedValues` maps each key in `TKeys` to the value that a constructor dependency on that key receives.
 
 #### Multi-Registration Methods
 
@@ -987,8 +1037,11 @@ The main class for configuring your dependency injection container.
 .addSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
 .addScoped<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
 .addTransient<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.addSingletonFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .addSingletonFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
+.addScopedFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .addScopedFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
+.addTransientFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .addTransientFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 ```
 

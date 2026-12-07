@@ -108,6 +108,18 @@ type DependencyKeys<TRegistry, TParameters extends readonly unknown[]> = {
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 
+/** Values that a factory receives for its keys, in key order. */
+type InjectedValues<TRegistry, TKeys extends readonly unknown[]> = {
+	-readonly [I in keyof TKeys]: ResolvedDependency<
+		TRegistry[TKeys[I] & keyof TRegistry]
+	>;
+};
+
+/** Factory that receives the resolved values of its keys instead of a container. */
+type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
+	...values: InjectedValues<TRegistry, TKeys>
+) => T;
+
 /**
  * ContainerBuilder provides a unified, fully type-safe API for dependency injection.
  * Combines all registration patterns with complete type safety and IDE autocompletion.
@@ -139,10 +151,10 @@ type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
  *   .registerScopedInterface(Cache, RedisCache, 'Logger')
  *
  *   // Factory-based registration
- *   .registerSingletonFactory('Config', (container) => {
- *     const logger = container.get('Logger'); // Type: ConsoleLogger
+ *   .registerSingletonFactory('Config', ['Logger'], (logger) => {
+ *     // logger has the type ConsoleLogger
  *     return { env: 'production', debug: false };
- *   }, 'Logger')
+ *   })
  *   .registerScopedFactory('RequestId', () => crypto.randomUUID())
  *
  *   .build();
@@ -451,6 +463,30 @@ export class ContainerBuilder<
 	// =================
 
 	/**
+	 * Registers a service with singleton lifetime using a factory that receives the
+	 * resolved values of its dependency keys.
+	 *
+	 * The keys are declared dependencies. Validation and disposal order use
+	 * them like constructor dependencies.
+	 *
+	 * @template K - The string key for the service
+	 * @template TKeys - The dependency keys (inferred from the key array)
+	 * @template T - The service type (inferred from factory return)
+	 * @param key - The string key used to identify the service
+	 * @param dependencies - Existing keys whose values the factory receives
+	 * @param factory - Factory function that receives the values in key order
+	 * @returns A new ContainerBuilder with the updated registry type
+	 */
+	registerSingletonFactory<
+		K extends string,
+		const TKeys extends readonly FactoryDependencyKey<TRegistry>[],
+		T,
+	>(
+		key: LiteralServiceKey<K>,
+		dependencies: TKeys,
+		factory: InjectedFactory<TRegistry, TKeys, T>,
+	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
+	/**
 	 * Registers a service using a factory function with singleton lifetime.
 	 *
 	 * @template K - The string key for the service
@@ -464,17 +500,42 @@ export class ContainerBuilder<
 		key: LiteralServiceKey<K>,
 		factory: Factory<TRegistry, T>,
 		...dependencies: FactoryDependencyKey<TRegistry>[]
-	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>> {
-		const configurator = (registrar: TypeSafeRegistrar<TRegistry, T>) => {
+	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
+	registerSingletonFactory(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		...dependencies: unknown[]
+	): ContainerBuilder<any> {
+		const configurator = (registrar: TypeSafeRegistrar<TRegistry, unknown>) => {
 			registrar.useFactory(factory, ...dependencies);
 		};
-		return this.registerTypeSafe<K, T, ObservedFactoryValue<T>>(
-			key,
-			configurator,
-			new SingletonLifecycle(),
-		);
+		return this.registerTypeSafe(key, configurator, new SingletonLifecycle());
 	}
 
+	/**
+	 * Registers a service with scoped lifetime using a factory that receives the
+	 * resolved values of its dependency keys.
+	 *
+	 * The keys are declared dependencies. Validation and disposal order use
+	 * them like constructor dependencies.
+	 *
+	 * @template K - The string key for the service
+	 * @template TKeys - The dependency keys (inferred from the key array)
+	 * @template T - The service type (inferred from factory return)
+	 * @param key - The string key used to identify the service
+	 * @param dependencies - Existing keys whose values the factory receives
+	 * @param factory - Factory function that receives the values in key order
+	 * @returns A new ContainerBuilder with the updated registry type
+	 */
+	registerScopedFactory<
+		K extends string,
+		const TKeys extends readonly FactoryDependencyKey<TRegistry>[],
+		T,
+	>(
+		key: LiteralServiceKey<K>,
+		dependencies: TKeys,
+		factory: InjectedFactory<TRegistry, TKeys, T>,
+	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
 	/**
 	 * Registers a service using a factory function with scoped lifetime.
 	 *
@@ -489,17 +550,42 @@ export class ContainerBuilder<
 		key: LiteralServiceKey<K>,
 		factory: Factory<TRegistry, T>,
 		...dependencies: FactoryDependencyKey<TRegistry>[]
-	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>> {
-		const configurator = (registrar: TypeSafeRegistrar<TRegistry, T>) => {
+	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
+	registerScopedFactory(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		...dependencies: unknown[]
+	): ContainerBuilder<any> {
+		const configurator = (registrar: TypeSafeRegistrar<TRegistry, unknown>) => {
 			registrar.useFactory(factory, ...dependencies);
 		};
-		return this.registerTypeSafe<K, T, ObservedFactoryValue<T>>(
-			key,
-			configurator,
-			new ScopedLifecycle(),
-		);
+		return this.registerTypeSafe(key, configurator, new ScopedLifecycle());
 	}
 
+	/**
+	 * Registers a service with transient lifetime using a factory that receives the
+	 * resolved values of its dependency keys.
+	 *
+	 * The keys are declared dependencies. Validation and disposal order use
+	 * them like constructor dependencies.
+	 *
+	 * @template K - The string key for the service
+	 * @template TKeys - The dependency keys (inferred from the key array)
+	 * @template T - The service type (inferred from factory return)
+	 * @param key - The string key used to identify the service
+	 * @param dependencies - Existing keys whose values the factory receives
+	 * @param factory - Factory function that receives the values in key order
+	 * @returns A new ContainerBuilder with the updated registry type
+	 */
+	registerTransientFactory<
+		K extends string,
+		const TKeys extends readonly FactoryDependencyKey<TRegistry>[],
+		T,
+	>(
+		key: LiteralServiceKey<K>,
+		dependencies: TKeys,
+		factory: InjectedFactory<TRegistry, TKeys, T>,
+	): ContainerBuilder<TRegistry & Record<K, T>>;
 	/**
 	 * Registers a service using a factory function with transient lifetime.
 	 *
@@ -514,8 +600,13 @@ export class ContainerBuilder<
 		key: LiteralServiceKey<K>,
 		factory: Factory<TRegistry, T>,
 		...dependencies: FactoryDependencyKey<TRegistry>[]
-	): ContainerBuilder<TRegistry & Record<K, T>> {
-		const configurator = (registrar: TypeSafeRegistrar<TRegistry, T>) => {
+	): ContainerBuilder<TRegistry & Record<K, T>>;
+	registerTransientFactory(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		...dependencies: unknown[]
+	): ContainerBuilder<any> {
+		const configurator = (registrar: TypeSafeRegistrar<TRegistry, unknown>) => {
 			registrar.useFactory(factory, ...dependencies);
 		};
 		return this.registerTypeSafe(key, configurator, new TransientLifecycle());
@@ -613,6 +704,30 @@ export class ContainerBuilder<
 	}
 
 	/**
+	 * Appends a factory-based singleton under a multi-registration key. The
+	 * factory receives the resolved values of its dependency keys.
+	 *
+	 * The keys are declared dependencies. Validation and disposal order use
+	 * them like constructor dependencies.
+	 *
+	 * @template K - The string key for the service
+	 * @template TKeys - The dependency keys (inferred from the key array)
+	 * @template T - The service type (inferred from factory return)
+	 * @param key - The shared key for this group of services
+	 * @param dependencies - Existing keys whose values the factory receives
+	 * @param factory - Factory function that receives the values in key order
+	 * @returns A new ContainerBuilder with the updated registry type
+	 */
+	addSingletonFactory<
+		K extends string,
+		const TKeys extends readonly FactoryDependencyKey<TRegistry>[],
+		T,
+	>(
+		key: LiteralServiceKey<K>,
+		dependencies: TKeys,
+		factory: InjectedFactory<TRegistry, TKeys, T>,
+	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
+	/**
 	 * Appends a factory-based singleton under a multi-registration key.
 	 * Multiple services can be registered under the same key and resolved together via `getAll()`.
 	 * Cannot be mixed with `register*()` for the same key.
@@ -628,8 +743,13 @@ export class ContainerBuilder<
 		key: LiteralServiceKey<K>,
 		factory: Factory<TRegistry, T>,
 		...dependencies: FactoryDependencyKey<TRegistry>[]
-	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>> {
-		return this.addFactoryTypeSafe<K, T, ObservedFactoryValue<T>>(
+	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
+	addSingletonFactory(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		...dependencies: unknown[]
+	): ContainerBuilder<any> {
+		return this.addFactoryTypeSafe(
 			key,
 			factory,
 			dependencies,
@@ -637,6 +757,30 @@ export class ContainerBuilder<
 		);
 	}
 
+	/**
+	 * Appends a factory-based scoped service under a multi-registration key. The
+	 * factory receives the resolved values of its dependency keys.
+	 *
+	 * The keys are declared dependencies. Validation and disposal order use
+	 * them like constructor dependencies.
+	 *
+	 * @template K - The string key for the service
+	 * @template TKeys - The dependency keys (inferred from the key array)
+	 * @template T - The service type (inferred from factory return)
+	 * @param key - The shared key for this group of services
+	 * @param dependencies - Existing keys whose values the factory receives
+	 * @param factory - Factory function that receives the values in key order
+	 * @returns A new ContainerBuilder with the updated registry type
+	 */
+	addScopedFactory<
+		K extends string,
+		const TKeys extends readonly FactoryDependencyKey<TRegistry>[],
+		T,
+	>(
+		key: LiteralServiceKey<K>,
+		dependencies: TKeys,
+		factory: InjectedFactory<TRegistry, TKeys, T>,
+	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
 	/**
 	 * Appends a factory-based scoped service under a multi-registration key.
 	 * Multiple services can be registered under the same key and resolved together via `getAll()`.
@@ -653,8 +797,13 @@ export class ContainerBuilder<
 		key: LiteralServiceKey<K>,
 		factory: Factory<TRegistry, T>,
 		...dependencies: FactoryDependencyKey<TRegistry>[]
-	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>> {
-		return this.addFactoryTypeSafe<K, T, ObservedFactoryValue<T>>(
+	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
+	addScopedFactory(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		...dependencies: unknown[]
+	): ContainerBuilder<any> {
+		return this.addFactoryTypeSafe(
 			key,
 			factory,
 			dependencies,
@@ -662,6 +811,30 @@ export class ContainerBuilder<
 		);
 	}
 
+	/**
+	 * Appends a factory-based transient service under a multi-registration key. The
+	 * factory receives the resolved values of its dependency keys.
+	 *
+	 * The keys are declared dependencies. Validation and disposal order use
+	 * them like constructor dependencies.
+	 *
+	 * @template K - The string key for the service
+	 * @template TKeys - The dependency keys (inferred from the key array)
+	 * @template T - The service type (inferred from factory return)
+	 * @param key - The shared key for this group of services
+	 * @param dependencies - Existing keys whose values the factory receives
+	 * @param factory - Factory function that receives the values in key order
+	 * @returns A new ContainerBuilder with the updated registry type
+	 */
+	addTransientFactory<
+		K extends string,
+		const TKeys extends readonly FactoryDependencyKey<TRegistry>[],
+		T,
+	>(
+		key: LiteralServiceKey<K>,
+		dependencies: TKeys,
+		factory: InjectedFactory<TRegistry, TKeys, T>,
+	): ContainerBuilder<AddToRegistry<TRegistry, K, T>>;
 	/**
 	 * Appends a factory-based transient service under a multi-registration key.
 	 * Multiple services can be registered under the same key and resolved together via `getAll()`.
@@ -678,8 +851,13 @@ export class ContainerBuilder<
 		key: LiteralServiceKey<K>,
 		factory: Factory<TRegistry, T>,
 		...dependencies: FactoryDependencyKey<TRegistry>[]
-	): ContainerBuilder<AddToRegistry<TRegistry, K, T>> {
-		return this.addFactoryTypeSafe<K, T>(
+	): ContainerBuilder<AddToRegistry<TRegistry, K, T>>;
+	addTransientFactory(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		...dependencies: unknown[]
+	): ContainerBuilder<any> {
+		return this.addFactoryTypeSafe(
 			key,
 			factory,
 			dependencies,
@@ -793,21 +971,19 @@ export class ContainerBuilder<
 	 * Internal helper for factory-based multi-registration.
 	 * @private
 	 */
-	private addFactoryTypeSafe<K extends string, T, TRegistered = T>(
-		key: K,
-		factory: Factory<TRegistry, T>,
-		dependencies: string[],
+	private addFactoryTypeSafe(
+		key: string,
+		factory: Factory<TRegistry, unknown> | readonly string[],
+		dependencies: unknown[],
 		lifecycle: ConfigurableServiceLifecycle,
-	): ContainerBuilder<AddToRegistry<TRegistry, K, TRegistered>> {
+	): ContainerBuilder<any> {
 		this.ensureNotBuilt();
 
-		const registrar = new TypeSafeRegistrarImpl<TRegistry, T>(key);
+		const registrar = new TypeSafeRegistrarImpl<TRegistry, unknown>(key);
 		registrar.useFactory(factory, ...dependencies);
 		const serviceWrapper = registrar.build(lifecycle);
 		this.addMultiService(key, serviceWrapper);
 
-		return this as unknown as ContainerBuilder<
-			AddToRegistry<TRegistry, K, TRegistered>
-		>;
+		return this;
 	}
 }

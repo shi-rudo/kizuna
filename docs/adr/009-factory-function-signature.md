@@ -75,5 +75,8 @@ validation edges and cleanup order. TypeScript rejects unknown keys.
 An undeclared container lookup stays invisible to the graph. Declare each fixed
 lookup that affects a lifetime rule or cleanup order.
 
+A second form puts a key array before the factory. The factory then receives
+the resolved values instead of the container (ADR-016).
+
 The package does not promise custom lifecycle strategies or asynchronous
 service resolution.

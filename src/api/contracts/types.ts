@@ -31,6 +31,8 @@ import type { ServiceContainer } from "./interfaces.js";
  *
  * Registration methods accept optional dependency keys after this function.
  * These keys add validation and disposal edges without changing this argument.
+ * A registration can instead pass a key array before the factory. That factory
+ * receives the resolved values of the keys and not this container.
  *
  * @internal This helper supports the builder implementation. It is not part of
  * the package-root API. Consumers should let registration methods infer it.
@@ -153,8 +155,16 @@ export interface TypeSafeRegistrar<TRegistry extends ServiceRegistry, T> {
 
 	/**
 	 * Use a factory function to create the service.
-	 * @param factory - Factory function that creates the service
-	 * @param dependencies - Keys that the factory resolves through its locator
+	 *
+	 * With a factory first, the factory receives the container, and the
+	 * optional keys after it only add validation and disposal edges. With a key
+	 * array first, the factory that follows receives the resolved values of the
+	 * keys in the same order.
+	 * @param factory - Factory function, or the keys whose values it receives
+	 * @param dependencies - Declared keys, or the factory after a key array
 	 */
-	useFactory(factory: Factory<TRegistry, T>, ...dependencies: string[]): void;
+	useFactory(
+		factory: Factory<TRegistry, T> | readonly string[],
+		...dependencies: unknown[]
+	): void;
 }

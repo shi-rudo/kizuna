@@ -41,9 +41,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	private readonly _name: string;
 	private _lifecycle: ServiceLifecycle | null;
 	private _dependencies: readonly string[];
-	private _constructorFn?: new (
-		...args: any[]
-	) => any;
+	private readonly _injects: boolean;
 	private readonly _lifetime: ServiceLifetime;
 	private readonly _valueOwnership: ServiceValueOwnership;
 
@@ -51,12 +49,12 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		name: string,
 		lifecycle: ServiceLifecycle,
 		dependencies: string[],
-		constructorFn?: new (...args: any[]) => any,
+		injects = false,
 	) {
 		this._name = name;
 		this._lifecycle = lifecycle;
 		this._dependencies = Object.freeze([...dependencies]); // Immutable copy
-		this._constructorFn = constructorFn;
+		this._injects = injects;
 		this._lifetime = lifecycle.lifetime;
 		this._valueOwnership = lifecycle.valueOwnership;
 	}
@@ -78,11 +76,12 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	}
 
 	/**
-	 * Returns the container for a factory registration, or the resolved
-	 * dependencies for a constructor.
+	 * Returns the container for a factory that resolves its own dependencies,
+	 * or the resolved dependencies for a constructor or a factory that receives
+	 * them.
 	 */
 	factoryArguments(container: ServiceResolver): readonly unknown[] {
-		if (!this._constructorFn) {
+		if (!this._injects) {
 			return [container];
 		}
 		return this._dependencies.map((dependency) =>
@@ -131,7 +130,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 					this._name,
 					lifecycle,
 					[...this._dependencies],
-					this._constructorFn,
+					this._injects,
 				);
 	}
 

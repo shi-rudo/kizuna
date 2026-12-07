@@ -114,8 +114,8 @@ Correct:
 ```
 
 Constructor registration is shorter and gives Kizuna the dependency list.
-Kizuna does not inspect a factory body. Only trailing dependency keys add
-factory lookups to `validate()`.
+Kizuna does not inspect a factory body. Only the declared keys of a factory
+add its dependencies to `validate()`.
 
 Source: maintainer interview
 
@@ -246,13 +246,15 @@ new ContainerBuilder()
   .registerSingleton('database', DatabaseConnection)
   .registerSingletonFactory(
     'userService',
-    (container) => new UserService(container.get('database')),
-    'database',
+    ['database'],
+    (database) => new UserService(database),
   )
 ```
 
-The final key adds the factory lookup to graph validation and cleanup order.
-Kizuna does not inspect the factory body.
+The key array adds the dependency to graph validation and cleanup order. The
+factory receives the value, not the container. Kizuna does not inspect the
+factory body. A factory that receives the container must list each lookup key
+after the factory.
 
 Source: factory registration methods in `container-builder.ts`
 

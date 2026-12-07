@@ -20,9 +20,7 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 	private readonly serviceName: string;
 	private factory?: (...args: any[]) => any;
 	private dependencies: string[] = [];
-	private constructorFn?: new (
-		...args: any[]
-	) => T;
+	private injects = false;
 
 	constructor(serviceName: string) {
 		this.serviceName = serviceName;
@@ -32,16 +30,25 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 		constructorType: TCtor,
 		...dependencies: string[]
 	): void {
-		const validatedDependencies = this.validateDependencies(dependencies);
-		this.constructorFn = constructorType;
-		this.dependencies = validatedDependencies;
-		this.factory = (...args: any[]) => new constructorType(...args);
+		this.useFactory(
+			dependencies,
+			(...args: any[]) => new constructorType(...args),
+		);
 	}
 
-	useFactory(factory: Factory<TRegistry, T>, ...dependencies: string[]): void {
-		const validatedDependencies = this.validateDependencies(dependencies);
-		this.factory = factory;
-		this.dependencies = validatedDependencies;
+	useFactory(
+		factory: Factory<TRegistry, T> | readonly string[],
+		...dependencies: unknown[]
+	): void {
+		// A key array first means that the factory receives the resolved values.
+		const injects = Array.isArray(factory);
+		this.dependencies = this.validateDependencies(
+			injects ? factory : dependencies,
+		);
+		this.factory = (injects ? dependencies[0] : factory) as (
+			...args: any[]
+		) => any;
+		this.injects = injects;
 	}
 
 	build(lifecycleManager: ConfigurableServiceLifecycle): ServiceWrapper {
@@ -56,7 +63,7 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 			this.serviceName,
 			lifecycleManager,
 			this.dependencies,
-			this.constructorFn,
+			this.injects,
 		);
 	}
 
