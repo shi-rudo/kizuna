@@ -112,7 +112,7 @@ feature change does not raise it.
 
 On 2026-12-08, a maintainer raised this budget from 10 KiB to 11 KiB. The
 fixes for disposal order, factory dependencies, and shutdown after
-`1.0.0-rc.12` need more code than the 20 bytes that were left.
+`1.0.0-rc.12` need more code than the 26 bytes that were left.
 
 The other three budgets are 25 % above the values of 2026-11-16. Most of these
 values are source maps, comments, the README, and the agent skill. These
