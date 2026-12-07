@@ -158,6 +158,24 @@ export class ContainerDisposedError extends Error {
 }
 
 /**
+ * Thrown when `dispose()` runs while `disposeAsync()` of the same container
+ * still cleans up. The synchronous call cannot wait for that cleanup, so it
+ * cannot report it as finished. Await the running `disposeAsync()` call
+ * instead. A cleanup hook that calls `dispose()` before its first `await`
+ * gets no error.
+ */
+export class DisposalInProgressError extends Error {
+	public readonly code = "DISPOSAL_IN_PROGRESS" as const;
+
+	constructor() {
+		super(
+			"Cannot dispose synchronously while disposeAsync() is still running. Await the running disposeAsync() call instead.",
+		);
+		this.name = "DisposalInProgressError";
+	}
+}
+
+/**
  * Thrown when a registration reuses a key. A `register*()` key accepts one
  * registration, and `register*()` and `add*()` cannot share a key.
  */

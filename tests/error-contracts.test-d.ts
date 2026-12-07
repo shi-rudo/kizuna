@@ -6,6 +6,7 @@ import type {
 	ContainerDisposedError,
 	ContainerValidationError,
 	DisposalError,
+	DisposalInProgressError,
 	InvalidBuildOptionsError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,
@@ -52,6 +53,9 @@ test("every error class exposes a literal code", () => {
 		CaptiveDependencyError["code"]
 	>().toEqualTypeOf<"CAPTIVE_DEPENDENCY">();
 	expectTypeOf<DisposalError["code"]>().toEqualTypeOf<"DISPOSAL_FAILED">();
+	expectTypeOf<
+		DisposalInProgressError["code"]
+	>().toEqualTypeOf<"DISPOSAL_IN_PROGRESS">();
 	expectTypeOf<
 		ContainerValidationError["code"]
 	>().toEqualTypeOf<"CONTAINER_VALIDATION_FAILED">();

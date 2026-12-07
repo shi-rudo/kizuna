@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ContainerBuilder } from "../src/api/container-builder";
-import { ContainerDisposedError, DisposalError } from "../src/core/errors";
+import {
+	ContainerDisposedError,
+	DisposalError,
+	DisposalInProgressError,
+} from "../src/core/errors";
 
 class AsyncDisposableService {
 	disposed = false;
@@ -538,5 +542,83 @@ describe("Symbol.dispose / Symbol.asyncDispose on container", () => {
 		}
 
 		expect(svc.disposed).toBe(true);
+	});
+});
+
+const thrownBy = (action: () => unknown): unknown => {
+	try {
+		action();
+	} catch (error) {
+		return error;
+	}
+	return undefined;
+};
+
+describe("dispose() while disposeAsync() runs", () => {
+	it("throws DISPOSAL_IN_PROGRESS while the cleanup still runs", async () => {
+		const container = new ContainerBuilder()
+			.registerSingleton("resource", GatedCleanup)
+			.build();
+		const resource = container.get("resource");
+		const running = container.disposeAsync();
+
+		const error = thrownBy(() => container.dispose());
+
+		expect(error).toBeInstanceOf(DisposalInProgressError);
+		expect(error).toMatchObject({ code: "DISPOSAL_IN_PROGRESS" });
+		expect(resource.finished).toBe(false);
+		resource.finish();
+		await running;
+	});
+
+	it("throws DISPOSAL_IN_PROGRESS for a scope whose cleanup still runs", async () => {
+		const container = new ContainerBuilder()
+			.registerScoped("resource", GatedCleanup)
+			.build();
+		const scope = container.startScope();
+		const resource = scope.get("resource");
+		const running = scope.disposeAsync();
+
+		const error = thrownBy(() => scope.dispose());
+
+		expect(error).toMatchObject({ code: "DISPOSAL_IN_PROGRESS" });
+		resource.finish();
+		await running;
+	});
+
+	it("returns when a cleanup hook in a dependency group calls it before its first await", async () => {
+		let error: unknown = "not called";
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("host", (current) => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					error = thrownBy(() => current.dispose());
+				},
+			}))
+			.registerSingletonFactory(
+				"consumer",
+				(current) => {
+					current.get("host");
+					return { async [Symbol.asyncDispose](): Promise<void> {} };
+				},
+				"host",
+			)
+			.build();
+		container.get("consumer");
+
+		await container.disposeAsync();
+
+		expect(error).toBeUndefined();
+	});
+
+	it("stays a no-op after the cleanup settled", async () => {
+		const container = new ContainerBuilder()
+			.registerSingleton("service", SymbolAsyncDisposableService)
+			.build();
+		container.get("service");
+		await container.disposeAsync();
+
+		const error = thrownBy(() => container.dispose());
+
+		expect(error).toBeUndefined();
 	});
 });

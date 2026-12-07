@@ -11,6 +11,7 @@ describe("public package API", () => {
 			"ContainerDisposedError",
 			"ContainerValidationError",
 			"DisposalError",
+			"DisposalInProgressError",
 			"InvalidBuildOptionsError",
 			"InvalidServiceKeyError",
 			"RegistrationConflictError",
