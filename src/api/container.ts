@@ -279,17 +279,19 @@ export class Container<TRegistry extends ServiceRegistry>
 	/**
 	 * Resolves a key with one registration and wraps resolution failures. A
 	 * singleton resolves through the singleton resolver of the root. During
-	 * the creation of a cached value, the key becomes a dependency of the value.
+	 * the creation of a cached value, a key that resolves becomes a dependency
+	 * of the value. A failed lookup adds nothing: a factory can catch it.
 	 */
 	private resolveSingle(key: string, service: ServiceWrapper): unknown {
-		if (this.creating.length > 0) {
-			this.catalog.observe(key);
-		}
 		try {
 			this.ensureRootOpen();
-			return (
+			const value = (
 				service.getLifetime() === "singleton" ? this.singletons : this
 			).track(key, service);
+			if (this.creating.length > 0) {
+				this.catalog.observe(key);
+			}
+			return value;
 		} catch (error) {
 			throw this.resolutionFailure(key, error);
 		}
@@ -656,9 +658,6 @@ export class Container<TRegistry extends ServiceRegistry>
 		typeName: string,
 		resolvers: readonly ServiceWrapper[],
 	): any[] {
-		if (this.creating.length > 0) {
-			this.catalog.observe(typeName);
-		}
 		try {
 			this.ensureRootOpen();
 			if (this.owner) {
@@ -671,7 +670,7 @@ export class Container<TRegistry extends ServiceRegistry>
 					}
 				}
 			}
-			return this._resolution.track(
+			const values = this._resolution.track(
 				typeName,
 				!this.owner && this.catalog.singletonKeys.has(typeName)
 					? Container.resolveSingletonKey
@@ -679,6 +678,10 @@ export class Container<TRegistry extends ServiceRegistry>
 				resolvers,
 				this,
 			);
+			if (this.creating.length > 0) {
+				this.catalog.observe(typeName);
+			}
+			return values;
 		} catch (error) {
 			throw this.resolutionFailure(typeName, error, "multi");
 		}

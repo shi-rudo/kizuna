@@ -375,6 +375,37 @@ describe("disposal order from observed lookups", () => {
 	});
 });
 
+describe("a lookup that fails during a creation", () => {
+	it("adds no edge, so a declared order stays intact", async () => {
+		const events: string[] = [];
+		const session = gatedResource("session", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("store", (current) => {
+				try {
+					current.get("session");
+				} catch {
+					// An optional lookup: a singleton cannot hold a scoped service.
+				}
+				return {
+					async dispose(): Promise<void> {
+						events.push("store:start");
+					},
+				};
+			})
+			.registerScopedFactory("session", ["store"], () => session.value)
+			.build({ validation: "deferred" });
+		container.get("session");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		const startedBeforeSessionEnded = [...events];
+		session.finish();
+		await disposal;
+
+		expect(startedBeforeSessionEnded).toEqual(["session:start"]);
+	});
+});
+
 describe("tie-break inside a disposal layer", () => {
 	it("disposes the value that finished creation last first", () => {
 		const events: string[] = [];

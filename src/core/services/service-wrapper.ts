@@ -72,7 +72,8 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		lifecycle: ServiceLifecycle,
 		dependencies: string[],
 		injects = false,
-		observed = new Set<string>(),
+		// The declared keys are known edges, so their lookups drop no plan.
+		observed = new Set<string>(dependencies),
 	) {
 		this.observed = observed;
 		this._name = name;
