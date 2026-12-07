@@ -5,6 +5,7 @@ const approvedNode24Revisions: Record<string, string> = {
 	"actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
 	"actions/setup-node": "820762786026740c76f36085b0efc47a31fe5020",
 	"changesets/action": "a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d",
+	"oven-sh/setup-bun": "0c5077e51419868618aeaa5fe8019c62421857d6",
 	"pnpm/action-setup": "0977fd99725f1db4007ccb2928dbb4e90d06cc86",
 };
 
