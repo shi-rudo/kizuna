@@ -1,7 +1,7 @@
 // Runs the built package through a container lifecycle: build, resolve,
 // scopes, sync disposal, and async disposal with async cleanup hooks.
-// CI runs this file on Bun. It uses no runtime-specific API, so Node.js can
-// run it too.
+// CI runs this file on Bun. It uses no runtime-specific API, so Node.js 24 or
+// later can run it too. It uses `await using`, which Node.js 22 cannot parse.
 import { ContainerBuilder, ContainerDisposedError } from "@shirudo/kizuna";
 
 const cleaned = [];

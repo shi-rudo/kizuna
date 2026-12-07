@@ -55,8 +55,9 @@ arm64. Vitest runs its workers on Bun, so the code under test runs on Bun. The
 [runtime support test](../tests/runtime-support.test.ts) fails when the job
 runs the suite on another runtime or another Bun version. The job then runs the
 [built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), the
-packed validation check, and the ESM and CommonJS check on Bun. These checks
-import `dist` through the package exports. Node.js installs the dependencies
+validation check, and the ESM and CommonJS check on Bun. These checks import
+`dist` from the checkout through the package exports. Only the E2E workflow
+checks a packed tarball, on Node.js. Node.js installs the dependencies
 and builds the package in this job. The job does not measure coverage.
 
 A separate CI job runs `pnpm check` once on Node.js `24.x`. It fails when

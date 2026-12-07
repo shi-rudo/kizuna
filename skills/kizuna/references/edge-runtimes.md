@@ -3,8 +3,9 @@
 The automated edge suite runs the built ESM bundle in workerd through
 Miniflare. It does not enable `nodejs_compat`.
 
-CI does not deploy Kizuna to Vercel Edge. It also does not run a browser or
-Deno runtime test. Run Kizuna in each untested target runtime.
+CI tests Bun `1.4.4` on Linux amd64 and arm64 only. It does not deploy Kizuna
+to Vercel Edge. It also does not run a browser or Deno runtime test. Run Kizuna
+in each untested target runtime, and in other Bun versions or platforms.
 
 The repository does not enforce a compressed-size budget. Read the
 [feature evidence matrix](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
