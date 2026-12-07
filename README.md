@@ -631,7 +631,10 @@ has finished is a no-op. A `dispose()` call while `disposeAsync()` still runs
 throws a `DisposalInProgressError`: the synchronous call cannot wait for that
 cleanup, so it cannot report it as finished. Await the running
 `disposeAsync()` call instead. A cleanup hook that calls `dispose()` before its
-first `await` gets no error.
+first `await` gets no error. After that `await`, the call fails the disposal
+with this error in its `DisposalError`. A cleanup hook of the same container
+belongs to the running cleanup and needs no disposal call. Do not await
+`disposeAsync()` there either: the hook would wait for itself.
 
 A cleanup hook can call `disposeAsync()` of its own container or scope before
 its first `await`. That call resolves at once. This also applies to the hook of

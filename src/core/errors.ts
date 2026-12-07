@@ -162,14 +162,15 @@ export class ContainerDisposedError extends Error {
  * still cleans up. The synchronous call cannot wait for that cleanup, so it
  * cannot report it as finished. Await the running `disposeAsync()` call
  * instead. A cleanup hook that calls `dispose()` before its first `await`
- * gets no error.
+ * gets no error. After that `await`, the call fails the disposal: the hook
+ * belongs to the running cleanup and needs no disposal call.
  */
 export class DisposalInProgressError extends Error {
 	public readonly code = "DISPOSAL_IN_PROGRESS" as const;
 
 	constructor() {
 		super(
-			"Cannot dispose synchronously while disposeAsync() is still running. Await the running disposeAsync() call instead.",
+			"Cannot dispose synchronously while disposeAsync() is still running. Await the running disposeAsync() call instead. A cleanup hook of the same container needs no disposal call.",
 		);
 		this.name = "DisposalInProgressError";
 	}

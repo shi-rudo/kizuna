@@ -100,7 +100,7 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-08, after the disposal-in-progress error:
 
-- Root entry, minified ESM, gzip: 10.07 KiB, budget 11 KiB
+- Root entry, minified ESM, gzip: 10.11 KiB, budget 11 KiB
 - Shipped `dist/index.mjs`, gzip: 22.9 KiB, budget 27 KiB
 - Packed tarball: 217.1 KiB, budget 256 KiB
 - Unpacked package: 983.4 KiB, budget 1165 KiB

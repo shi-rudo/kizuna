@@ -581,7 +581,7 @@ describe("dispose() while disposeAsync() runs", () => {
 
 		const error = thrownBy(() => scope.dispose());
 
-		expect(error).toMatchObject({ code: "DISPOSAL_IN_PROGRESS" });
+		expect(error).toBeInstanceOf(DisposalInProgressError);
 		resource.finish();
 		await running;
 	});
@@ -608,6 +608,66 @@ describe("dispose() while disposeAsync() runs", () => {
 		await container.disposeAsync();
 
 		expect(error).toBeUndefined();
+	});
+
+	it("returns when the hook of a Promise value calls it before its first await", async () => {
+		let error: unknown = "not called";
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("host", async (current) => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					error = thrownBy(() => current.dispose());
+				},
+			}))
+			.build();
+		await container.get("host");
+
+		await container.disposeAsync();
+
+		expect(error).toBeUndefined();
+	});
+
+	it("fails the disposal when a cleanup hook calls it after an await", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("host", (current) => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					await Promise.resolve();
+					current.dispose();
+				},
+			}))
+			.build();
+		container.get("host");
+
+		const error = await container.disposeAsync().then(
+			() => undefined,
+			(failure: unknown) => failure,
+		);
+
+		expect(error).toBeInstanceOf(DisposalError);
+		expect((error as DisposalError).errors).toEqual([
+			expect.any(DisposalInProgressError),
+		]);
+	});
+
+	it("returns when a listener calls it for the event of the finished cleanup", async () => {
+		const errors: unknown[] = [];
+		const container: { dispose(): void; disposeAsync(): Promise<void> } =
+			new ContainerBuilder()
+				.registerSingleton("service", SymbolAsyncDisposableService)
+				.build({
+					diagnostics: {
+						level: "debug",
+						listener: (event) => {
+							if (event.code === "CONTAINER_DISPOSED") {
+								container.dispose();
+							}
+						},
+						onListenerError: (error) => errors.push(error),
+					},
+				});
+
+		await container.disposeAsync();
+
+		expect(errors).toEqual([]);
 	});
 
 	it("stays a no-op after the cleanup settled", async () => {

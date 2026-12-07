@@ -126,6 +126,11 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * later call is a no-op.
 	 */
 	private _asyncDisposal: Promise<void> | undefined;
+	/**
+	 * True while `disposeAsync()` cleans up, until the owned services are
+	 * released. The disposal report after that is not cleanup anymore.
+	 */
+	private _cleaning = false;
 
 	get [Symbol.toStringTag]():
 		| "KizunaRootServiceContainer"
@@ -469,7 +474,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			return;
 		}
 		if (this._disposed) {
-			if (this._asyncDisposal && !isStartingCleanup(this.ownership)) {
+			if (this._cleaning && !isStartingCleanup(this.ownership)) {
 				throw new DisposalInProgressError();
 			}
 			return;
@@ -529,6 +534,7 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	/** Closes the owned lifecycles, then awaits their asynchronous cleanup. */
 	private async disposeOwnedServicesAsync(): Promise<void> {
+		this._cleaning = true;
 		this.closeOwnedLifecycles("async");
 
 		let failures: readonly DisposalFailure[] = [];
@@ -543,6 +549,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			);
 		} finally {
 			this.ownership.release();
+			this._cleaning = false;
 		}
 
 		this.finishDisposal("async", failures);
