@@ -6,3 +6,5 @@ Resolve `disposeAsync()` at once when the cleanup hook of a Promise value calls 
 
 - The README promised that a cleanup hook can call `disposeAsync()` of its own container or scope before its first `await`. For the hook of a value that an `async` factory created, the call waited for itself, and the disposal never finished.
 - Kizuna starts the hook of a Promise value after the Promise settles. The call from that start now resolves at once, as for the hook of a plain value. After an `await`, a hook still must not wait for `disposeAsync()` of its own container.
+- The same applies to the hook of a value that a factory returned after it called `disposeAsync()` of its own container. Kizuna now cleans up such a value in the turn of its registration, not at once, also when `maxAsyncDisposalConcurrency` delays that turn.
+- A hook that starts in a nested disposal, for example the hook of a scoped Promise value while a root hook disposes the scope, may also call `disposeAsync()` of the outer container.

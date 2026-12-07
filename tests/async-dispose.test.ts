@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ContainerBuilder } from "../src/api/container-builder";
-import { DisposalError } from "../src/core/errors";
+import { ContainerDisposedError, DisposalError } from "../src/core/errors";
 
 class AsyncDisposableService {
 	disposed = false;
@@ -301,6 +301,56 @@ describe("a cleanup hook that calls disposeAsync() of its own container", () => 
 		await scope.get("session");
 
 		const result = await settledWithin(scope.disposeAsync(), 100);
+
+		expect(result).toBe("settled");
+	});
+
+	it("returns at once when the hook of a value that a factory returned after it disposed the container calls it", async () => {
+		let disposal: Promise<void> = Promise.resolve();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("host", (current) => {
+				disposal = current.disposeAsync();
+				return disposesItsContainer(current);
+			})
+			.build();
+		expect(() => container.get("host")).toThrow(ContainerDisposedError);
+
+		const result = await settledWithin(disposal, 100);
+
+		expect(result).toBe("settled");
+	});
+
+	it("returns at once when the hook of such a late value waits for a free cleanup slot", async () => {
+		let disposal: Promise<void> = Promise.resolve();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("first", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {},
+			}))
+			.registerSingletonFactory("host", (current) => {
+				disposal = current.disposeAsync();
+				return disposesItsContainer(current);
+			})
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("first");
+		expect(() => container.get("host")).toThrow(ContainerDisposedError);
+
+		const result = await settledWithin(disposal, 100);
+
+		expect(result).toBe("settled");
+	});
+
+	it("returns at once when the hook of a scoped Promise value calls disposeAsync() of the root that disposes its scope", async () => {
+		const container = new ContainerBuilder()
+			.registerScopedFactory("session", async () =>
+				disposesItsContainer(container),
+			)
+			.registerSingletonFactory("host", () => disposesItsContainer(scope))
+			.build();
+		const scope = container.startScope();
+		await scope.get("session");
+		container.get("host");
+
+		const result = await settledWithin(container.disposeAsync(), 100);
 
 		expect(result).toBe("settled");
 	});

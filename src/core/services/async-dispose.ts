@@ -118,31 +118,18 @@ export function requireSynchronousDispose(
 /**
  * Invokes a service instance's async dispose hook if present.
  *
- * This function waits if the instance is a Promise. It then cleans the
- * resolved value. It prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
+ * The caller waits for a Promise value first. This function prefers `[Symbol.asyncDispose]` over `[Symbol.dispose]`
  * and `dispose()`.
  *
- * Errors propagate to the caller. `start` runs the synchronous start of the
- * hook of a Promise value, which begins only after the value settles.
+ * Errors propagate to the caller.
  *
  * @internal
  */
-export async function invokeAsyncDispose(
-	instance: unknown,
-	start?: <T>(begin: () => T) => T,
-): Promise<void> {
+export async function invokeAsyncDispose(instance: unknown): Promise<void> {
 	if (
 		instance === null ||
 		(typeof instance !== "object" && typeof instance !== "function")
 	) {
-		return;
-	}
-
-	if (isPromiseLike(instance)) {
-		const value = await instance;
-		await (start
-			? start(() => invokeAsyncDispose(value))
-			: invokeAsyncDispose(value));
 		return;
 	}
 
