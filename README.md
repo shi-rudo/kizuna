@@ -627,7 +627,14 @@ The container clears its internal state before it reports errors. Later calls
 to `get()`, `getAll()`, or `startScope()` fail. A `disposeAsync()` call while
 the cleanup still runs waits for it and receives the same result: it resolves,
 or it rejects with the same `DisposalError`. A disposal call after the cleanup
-has finished is a no-op.
+has finished is a no-op. A `dispose()` call while `disposeAsync()` still runs
+throws a `DisposalInProgressError`: the synchronous call cannot wait for that
+cleanup, so it cannot report it as finished. Await the running
+`disposeAsync()` call instead. A cleanup hook that calls `dispose()` before its
+first `await` gets no error. After that `await`, the call fails the disposal
+with this error in its `DisposalError`. A cleanup hook of the same container
+belongs to the running cleanup and needs no disposal call. Do not await
+`disposeAsync()` there either: the hook would wait for itself.
 
 A cleanup hook can call `disposeAsync()` of its own container or scope before
 its first `await`. That call resolves at once. This also applies to the hook of
@@ -897,6 +904,7 @@ The package root exports these runtime values:
 - `RegistrationKindError`
 - `ServiceResolutionError`
 - `ContainerDisposedError`
+- `DisposalInProgressError`
 - `RegistrationConflictError`
 - `BuilderAlreadyBuiltError`
 - `InvalidServiceKeyError`
@@ -1075,6 +1083,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` | a singleton resolves a scoped service through its resolver |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — | code uses a container or scope after its disposal started |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` | one or more cleanup operations fail |
+| `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — | `dispose()` runs while `disposeAsync()` of the same container still cleans up |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` | `build()` finds an invalid graph |
 | `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `key`, `existingKind`, `requestedKind` | a registration reuses a key |
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — | code registers a service after `build()` |

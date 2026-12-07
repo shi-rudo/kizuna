@@ -57,6 +57,7 @@ export {
 	BuilderAlreadyBuiltError,
 	CaptiveDependencyError,
 	ContainerDisposedError,
+	DisposalInProgressError,
 	InvalidBuildOptionsError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,

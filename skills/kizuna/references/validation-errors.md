@@ -143,6 +143,7 @@ Each error that the public API can throw has an exported class with a literal
 | `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` |
+| `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` |
 | `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `key`, `existingKind`, `requestedKind` |
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — |

@@ -664,6 +664,7 @@ describe("published feature evidence", () => {
 			"RegistrationKindError",
 			"ServiceResolutionError",
 			"ContainerDisposedError",
+			"DisposalInProgressError",
 			"RegistrationConflictError",
 			"BuilderAlreadyBuiltError",
 			"InvalidServiceKeyError",

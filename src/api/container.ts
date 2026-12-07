@@ -9,6 +9,7 @@ import {
 	ContainerDisposedError,
 	DisposalError,
 	type DisposalFailure,
+	DisposalInProgressError,
 	type DisposalOperation,
 	InvalidServiceKeyError,
 	type RegistrationKind,
@@ -125,6 +126,11 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * later call is a no-op.
 	 */
 	private _asyncDisposal: Promise<void> | undefined;
+	/**
+	 * True while `disposeAsync()` cleans up, until the owned services are
+	 * released. The disposal report after that is not cleanup anymore.
+	 */
+	private _cleaning = false;
 
 	get [Symbol.toStringTag]():
 		| "KizunaRootServiceContainer"
@@ -456,6 +462,11 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * Disposes all owned services. Cleanup failures do not stop later cleanup.
 	 * After all cleanup completes, this method throws one `DisposalError` that
 	 * contains the original failures.
+	 *
+	 * A call after the disposal settled is a no-op. A call while
+	 * `disposeAsync()` still runs throws a `DisposalInProgressError`, because
+	 * it cannot wait for that cleanup. A cleanup hook that calls this method
+	 * before its first `await` gets no error.
 	 */
 	dispose(): void {
 		if (this.owner) {
@@ -463,6 +474,9 @@ export class Container<TRegistry extends ServiceRegistry>
 			return;
 		}
 		if (this._disposed) {
+			if (this._cleaning && !isStartingCleanup(this.ownership)) {
+				throw new DisposalInProgressError();
+			}
 			return;
 		}
 		this._disposed = true;
@@ -520,6 +534,7 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	/** Closes the owned lifecycles, then awaits their asynchronous cleanup. */
 	private async disposeOwnedServicesAsync(): Promise<void> {
+		this._cleaning = true;
 		this.closeOwnedLifecycles("async");
 
 		let failures: readonly DisposalFailure[] = [];
@@ -534,6 +549,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			);
 		} finally {
 			this.ownership.release();
+			this._cleaning = false;
 		}
 
 		this.finishDisposal("async", failures);

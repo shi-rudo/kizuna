@@ -17,6 +17,7 @@ The package root now exports these runtime values:
 - `RegistrationKindError`
 - `ServiceResolutionError`
 - `ContainerDisposedError`
+- `DisposalInProgressError`
 - `RegistrationConflictError`
 - `BuilderAlreadyBuiltError`
 - `InvalidServiceKeyError`
