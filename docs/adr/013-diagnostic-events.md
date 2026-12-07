@@ -85,9 +85,14 @@ The rules:
   resolved the value.
 - Scopes use the listener and level of their root container.
 - If the listener throws, Kizuna completes its own operation unchanged and
-  rethrows the listener error with `queueMicrotask`, like
-  `node:diagnostics_channel`. The error stays visible and cannot change the
-  result of a Kizuna call.
+  passes the error and its event to the optional `onListenerError` handler.
+  Without the handler, and when the handler throws as well, Kizuna discards
+  the error. Diagnostics must not make the application unavailable.
+
+  Revision 2026-12-07: before, Kizuna threw the listener error again with
+  `queueMicrotask`. In Node.js and Bun, that uncaught error ended the process,
+  so a failing log transport stopped the application. The error handler keeps
+  the error observable through a channel that the host chooses.
 - The listener runs inside Kizuna calls. Its logger must exist before
   `build()`, and the listener must not resolve services from the container.
   A logger that the container creates would receive events before it exists.

@@ -87,7 +87,7 @@ The reasons:
 
 The values were measured on 2026-12-07:
 
-- All runtime code: 97.3 % statements, 91.9 % branches, 99.7 % functions,
+- All runtime code: 97.3 % statements, 92.0 % branches, 99.7 % functions,
   97.3 % lines
 - `src/core/scopes/**`: 100 % for each measure
 - `src/core/services/**`: 96.6 % statements, 86.0 % branches, 99.1 %
@@ -98,12 +98,12 @@ The values were measured on 2026-12-07:
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-12-07, after the singleton resolver:
+The values were measured on 2026-12-07, after the listener error handler:
 
-- Root entry, minified ESM, gzip: 9.82 KiB, budget 10 KiB
-- Shipped `dist/index.mjs`, gzip: 22.4 KiB, budget 27 KiB
-- Packed tarball: 211.9 KiB, budget 256 KiB
-- Unpacked package: 963.9 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 9.87 KiB, budget 10 KiB
+- Shipped `dist/index.mjs`, gzip: 22.5 KiB, budget 27 KiB
+- Packed tarball: 213.2 KiB, budget 256 KiB
+- Unpacked package: 969.0 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of

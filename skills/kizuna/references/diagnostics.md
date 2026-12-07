@@ -99,6 +99,8 @@ listener: (event) => {
 - The listener runs inside Kizuna calls, for example inside `build()` and
   `get()`. Create its logger before `build()`, and do not resolve services
   from the container inside the listener.
-- If the listener throws, Kizuna completes its own operation and throws the
-  listener error again in a microtask. In Node.js, an uncaught error ends the
-  process.
+- If the listener throws, Kizuna completes its own operation unchanged. The
+  error goes to the optional `diagnostics.onListenerError(error, event)`
+  handler (type `DiagnosticListenerErrorHandler`). Without it, Kizuna discards
+  the error, so a failing logger cannot end the process. Kizuna also discards
+  an error that the handler throws.

@@ -177,12 +177,9 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 		expect(events).toEqual([]);
 	});
 
-	it("rethrows a listener error in a microtask and keeps the disposal result", async () => {
+	it("passes a listener error with its event to onListenerError and keeps the disposal result", async () => {
 		const listenerFailure = new Error("listener failed");
-		const scheduled: (() => void)[] = [];
-		vi.spyOn(globalThis, "queueMicrotask").mockImplementation((callback) => {
-			scheduled.push(callback);
-		});
+		const reported: [unknown, DiagnosticEvent][] = [];
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("queue", () =>
 				failingAsyncCleanup(new Error("flush failed")),
@@ -192,6 +189,7 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 					listener: () => {
 						throw listenerFailure;
 					},
+					onListenerError: (error, event) => reported.push([error, event]),
 				},
 			});
 		container.get("queue");
@@ -200,8 +198,55 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 		await settle();
 
 		expect(disposalError).toBeInstanceOf(DisposalError);
-		expect(scheduled).toHaveLength(1);
-		expect(() => scheduled[0]?.()).toThrow(listenerFailure);
+		expect(reported).toEqual([
+			[
+				listenerFailure,
+				expect.objectContaining({ code: "UNAWAITED_CLEANUP_FAILED" }),
+			],
+		]);
+	});
+
+	it("schedules no error when the listener throws and onListenerError is missing", async () => {
+		const scheduled = vi.spyOn(globalThis, "queueMicrotask");
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: () => {
+						throw new Error("logger transport down");
+					},
+				},
+			});
+
+		const logger = container.get("logger");
+		await settle();
+
+		expect(logger).toBeInstanceOf(Logger);
+		expect(scheduled).not.toHaveBeenCalled();
+	});
+
+	it("ignores an error of onListenerError", async () => {
+		const scheduled = vi.spyOn(globalThis, "queueMicrotask");
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: () => {
+						throw new Error("logger transport down");
+					},
+					onListenerError: () => {
+						throw new Error("error handler down");
+					},
+				},
+			});
+
+		const logger = container.get("logger");
+		await settle();
+
+		expect(logger).toBeInstanceOf(Logger);
+		expect(scheduled).not.toHaveBeenCalled();
 	});
 });
 
