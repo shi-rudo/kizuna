@@ -117,17 +117,46 @@ export function createDisposalPlan(
 	const edges: number[][] = registrationOrder.map(() => []);
 	const reverseEdges: number[][] = registrationOrder.map(() => []);
 
-	registrationOrder.forEach((node, consumerIndex) => {
-		const dependencyIndices = new Set<number>();
-		for (const dependencyKey of [...node.getDependencies(), ...node.observed]) {
-			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
-				dependencyIndices.add(dependencyIndex);
-			}
-		}
-
-		for (const dependencyIndex of dependencyIndices) {
+	const addEdge = (consumerIndex: number, dependencyIndex: number): void => {
+		if (!edges[consumerIndex].includes(dependencyIndex)) {
 			edges[consumerIndex].push(dependencyIndex);
 			reverseEdges[dependencyIndex].push(consumerIndex);
+		}
+	};
+	/** True if `from` reaches `to` along the edges added so far. */
+	const reaches = (from: number, to: number): boolean => {
+		const seen = new Set([from]);
+		const pending = [from];
+		for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+			if (node === to) {
+				return true;
+			}
+			for (const next of edges[node]) {
+				if (!seen.has(next)) {
+					seen.add(next);
+					pending.push(next);
+				}
+			}
+		}
+		return false;
+	};
+
+	// Declared edges come first. An observed edge that would close a cycle is
+	// dropped, so a lookup cannot undo a declared order or merge two groups.
+	registrationOrder.forEach((node, consumerIndex) => {
+		for (const dependencyKey of node.getDependencies()) {
+			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
+				addEdge(consumerIndex, dependencyIndex);
+			}
+		}
+	});
+	registrationOrder.forEach((node, consumerIndex) => {
+		for (const dependencyKey of node.observed) {
+			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
+				if (!reaches(dependencyIndex, consumerIndex)) {
+					addEdge(consumerIndex, dependencyIndex);
+				}
+			}
 		}
 	});
 

@@ -406,6 +406,86 @@ describe("a lookup that fails during a creation", () => {
 	});
 });
 
+describe("lookups of a step that fails", () => {
+	it("adds no edge for a lookup of a transient service that throws", async () => {
+		const events: string[] = [];
+		const store = gatedResource("store", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("x", () => recorded("x", events))
+			.registerTransientFactory("helper", (current) => {
+				current.get("x");
+				throw new Error("helper failed");
+			})
+			.registerSingletonFactory("store", (current) => {
+				try {
+					current.get("helper");
+				} catch {
+					// The store works without the helper.
+				}
+				return store.value;
+			})
+			.build();
+		container.get("store");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		const startedWhileStoreRuns = [...events];
+		store.finish();
+		await disposal;
+
+		expect(startedWhileStoreRuns).toContain("x");
+	});
+
+	it("adds no edge for a lookup of a creation that throws", async () => {
+		const events: string[] = [];
+		const first = gatedResource("first", events);
+		let attempts = 0;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("other", () => recorded("other", events))
+			.registerSingletonFactory("first", (current) => {
+				attempts++;
+				if (attempts === 1) {
+					current.get("other");
+					throw new Error("first attempt failed");
+				}
+				return first.value;
+			})
+			.build();
+		expect(() => container.get("first")).toThrow();
+		container.get("first");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		const startedWhileFirstRuns = [...events];
+		first.finish();
+		await disposal;
+
+		expect(startedWhileFirstRuns).toContain("other");
+	});
+});
+
+describe("a lookup against a declared edge", () => {
+	it("keeps the declared order", () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("second", (current) => {
+				current.get("first");
+				return recorded("second", events);
+			})
+			.registerSingletonFactory(
+				"first",
+				() => recorded("first", events),
+				"second",
+			)
+			.build({ validation: "deferred" });
+		container.get("second");
+
+		container.dispose();
+
+		expect(events).toEqual(["first", "second"]);
+	});
+});
+
 describe("tie-break inside a disposal layer", () => {
 	it("disposes the value that finished creation last first", () => {
 		const events: string[] = [];

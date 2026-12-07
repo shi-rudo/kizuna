@@ -661,7 +661,9 @@ Kizuna cannot see two kinds of lookup:
   container and resolves a service later.
 
 For these lookups, pass the key before the factory, or declare it after the
-factory. Declared keys also define validation edges.
+factory. Declared keys also define validation edges, and they have priority:
+Kizuna drops an observed edge that would close a cycle with them. A lookup
+that fails adds no edge, also when the factory catches its error.
 
 ```typescript
 .registerSingletonFactory(

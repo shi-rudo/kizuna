@@ -58,12 +58,18 @@ matters for the root, which owns both values when the root itself resolves the
 scoped service. A scope never disposes a singleton, so the edge does not delay
 the disposal of a scope.
 
-Only a creation records an edge. A cached value resolves nothing, so a warm
-resolution step costs one length check of the shared list.
+Only a creation records an edge, and only for a lookup that succeeds. Each
+resolution step inside a creation collects its keys first. It passes them on
+when it succeeds, and the creation records them when it succeeds. A factory
+can catch a failed lookup, also the error of a transient service that looked
+up other keys first, and that lookup adds no edge. A cached value resolves
+nothing, so a warm resolution step costs one length check of the shared list.
 
 The plan uses declared and observed edges. Independent services stay parallel
-in `disposeAsync()`, and only real dependencies wait. A cycle that only observed
-edges form becomes one group, as a declared cycle does. The catalog keeps the
+in `disposeAsync()`, and only real dependencies wait. Declared edges come
+first. The plan drops an observed edge that would close a cycle, so a lookup
+cannot undo a declared order or merge two services into one group. A declared
+cycle still becomes one group. The catalog keeps the
 plan and builds it again only after a creation observed a new key. After the
 root released its registrations, the plan stays as it is.
 

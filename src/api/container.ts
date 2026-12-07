@@ -285,13 +285,11 @@ export class Container<TRegistry extends ServiceRegistry>
 	private resolveSingle(key: string, service: ServiceWrapper): unknown {
 		try {
 			this.ensureRootOpen();
-			const value = (
-				service.getLifetime() === "singleton" ? this.singletons : this
-			).track(key, service);
-			if (this.creating.length > 0) {
-				this.catalog.observe(key);
-			}
-			return value;
+			const resolver =
+				service.getLifetime() === "singleton" ? this.singletons : this;
+			return this.creating.length > 0
+				? this.catalog.observe(key, () => resolver.track(key, service))
+				: resolver.track(key, service);
 		} catch (error) {
 			throw this.resolutionFailure(key, error);
 		}
@@ -670,18 +668,15 @@ export class Container<TRegistry extends ServiceRegistry>
 					}
 				}
 			}
-			const values = this._resolution.track(
-				typeName,
+			const resolveMembers =
 				!this.owner && this.catalog.singletonKeys.has(typeName)
 					? Container.resolveSingletonKey
-					: Container.resolveMembers,
-				resolvers,
-				this,
-			);
-			if (this.creating.length > 0) {
-				this.catalog.observe(typeName);
-			}
-			return values;
+					: Container.resolveMembers;
+			return this.creating.length > 0
+				? this.catalog.observe(typeName, () =>
+						this._resolution.track(typeName, resolveMembers, resolvers, this),
+					)
+				: this._resolution.track(typeName, resolveMembers, resolvers, this);
 		} catch (error) {
 			throw this.resolutionFailure(typeName, error, "multi");
 		}

@@ -11,7 +11,8 @@ import type { ServiceWrapper } from "./service-wrapper.js";
 /**
  * The registrations of one built container, with the service wrappers of its
  * root. A root and all of its scopes share the catalog. It copies the
- * collections of the builder and does not change while the root lives.
+ * collections of the builder, and these collections do not change while the
+ * root lives. The disposal plan and the creations that run do change.
  *
  * The disposal plan depends on the keys, the declared dependencies, and the
  * keys that the creation of a value resolved. The catalog computes it on first
@@ -38,9 +39,10 @@ export class ServiceCatalog {
 	private layers: readonly number[] | undefined;
 	private groupOf: readonly number[] | undefined;
 	/**
-	 * The observed dependencies of each cached value that is being created, the
-	 * innermost last. The root, its scopes, and its singleton resolver share
-	 * it, so a lookup on any of them counts for the value that is created.
+	 * The keys that each running creation and each resolution step inside it
+	 * resolved so far, the innermost last. The root, its scopes, and its
+	 * singleton resolver share it, so a lookup on any of them counts for the
+	 * value that is created. A step passes its keys on only when it succeeds.
 	 */
 	readonly creating: Set<string>[] = [];
 
@@ -103,26 +105,48 @@ export class ServiceCatalog {
 		return this.groupOf;
 	}
 
-	/** Runs a creation with `observed` as the dependencies of its value. */
+	/**
+	 * Runs a creation. When it succeeds, the keys that it resolved become
+	 * dependencies in `observed`. A new key drops the computed plan. After the
+	 * release, the plan stays as it is.
+	 */
 	track(observed: Set<string>, create: () => void): void {
-		this.creating.push(observed);
-		try {
-			create();
-		} finally {
-			this.creating.pop();
+		for (const key of this.collect(create)) {
+			if (!observed.has(key) && this.registrations.length > 0) {
+				observed.add(key);
+				this.plan = this.layers = this.groupOf = undefined;
+			}
 		}
 	}
 
 	/**
-	 * Records `key` as a dependency of the value that is being created. A new
-	 * key drops the computed plan. After the release, the plan stays as it is.
+	 * Runs one resolution step of a creation. When it succeeds, its key and the
+	 * keys that it resolved count for the creation around it. A failed step
+	 * adds nothing: a factory can catch its error.
 	 */
-	observe(key: string): void {
-		const observed = this.creating[this.creating.length - 1];
-		if (!observed.has(key) && this.registrations.length > 0) {
-			observed.add(key);
-			this.plan = this.layers = this.groupOf = undefined;
+	observe<T>(key: string, resolve: () => T): T {
+		let value: T | undefined;
+		const keys = this.collect(() => {
+			value = resolve();
+		});
+		const outer = this.creating[this.creating.length - 1];
+		outer.add(key);
+		for (const inner of keys) {
+			outer.add(inner);
 		}
+		return value as T;
+	}
+
+	/** Runs `run` on its own level of the stack and returns the keys it resolved. */
+	private collect(run: () => void): Set<string> {
+		const keys = new Set<string>();
+		this.creating.push(keys);
+		try {
+			run();
+		} finally {
+			this.creating.pop();
+		}
+		return keys;
 	}
 
 	/**
