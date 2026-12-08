@@ -617,8 +617,9 @@ cleanup starts, but the API cannot wait for it. Kizuna then reports a
 
 #### Cleanup order
 
-Kizuna gets cleanup order from declared registration dependencies. It cleans a
-consumer before its dependencies.
+Kizuna gets cleanup order from the dependencies of each registration. It cleans
+a consumer before its dependencies. A dependency is a declared key or a key
+that the creation of a value resolved.
 
 For example, `UserService` can depend on `UserRepository`. The repository can
 depend on `DatabasePool`. Kizuna cleans these values in this order:
@@ -630,6 +631,9 @@ depend on `DatabasePool`. Kizuna cleans these values in this order:
 The async API runs independent graph branches in parallel. Their relative
 completion order is not defined. All services under a multi-registration key
 are part of the graph.
+
+The sync API cleans the graph layer by layer. Inside a layer, it cleans the
+value that was created last first.
 
 By default, every independent asynchronous cleanup hook starts at once. To run
 at most a fixed number at once, also in scopes, set a limit, for example
@@ -644,6 +648,25 @@ The dependency keys of a factory registration define validation edges and
 cleanup order. Put them before a factory that receives the values, or after a
 factory that receives the container.
 
+Kizuna also records each key that a singleton or scoped factory resolves while
+it creates its value, also through a transient service. A factory that calls
+`container.get('DatabasePool')` before it returns therefore gets the same
+cleanup order as a declared dependency. Kizuna records a key only when it
+creates a value, so a resolution outside a creation costs one length check
+more. A lookup counts for the creation that runs at that moment, also when
+other code makes it during that creation.
+
+Kizuna cannot see two kinds of lookup:
+
+- A lookup after an `await` in an `async` factory.
+- A lookup after the creation, for example by a singleton that keeps the
+  container and resolves a service later.
+
+For these lookups, pass the key before the factory, or declare it after the
+factory. Declared keys also define validation edges, and they have priority:
+Kizuna drops an observed edge that would close a cycle with them. A lookup
+that fails adds no edge, also when the factory catches its error.
+
 ```typescript
 .registerSingletonFactory(
   'UserRepository',
@@ -653,7 +676,7 @@ factory that receives the container.
 ```
 
 An undeclared locator lookup stays invisible to graph validation. Declare each
-fixed lookup that affects lifetimes or cleanup order.
+fixed lookup that affects lifetimes.
 
 #### Promise factories
 

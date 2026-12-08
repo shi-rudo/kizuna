@@ -1,7 +1,9 @@
 import {
+	createDisposalLayers,
 	createDisposalPlan,
 	createDisposalSequence,
 	createGroupIndex,
+	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
@@ -9,12 +11,14 @@ import type { ServiceWrapper } from "./service-wrapper.js";
 /**
  * The registrations of one built container, with the service wrappers of its
  * root. A root and all of its scopes share the catalog. It copies the
- * collections of the builder and does not change while the root lives.
+ * collections of the builder, and these collections do not change while the
+ * root lives. The disposal plan and the creations that run do change.
  *
- * The disposal plan depends only on the keys and declared dependencies, so the
- * catalog computes it once on first use. It covers every registration, also
- * one that a scope never created: an edge through it still orders the services
- * around it (ADR-011).
+ * The disposal plan depends on the keys, the declared dependencies, and the
+ * keys that the creation of a value resolved. The catalog computes it on first
+ * use and again only after a creation resolved a new key. It covers every
+ * registration, also one that a scope never created: an edge through it still
+ * orders the services around it (ADR-011).
  *
  * @internal
  */
@@ -32,9 +36,15 @@ export class ServiceCatalog {
 	readonly singletonKeys: ReadonlySet<string>;
 	private indices: ReadonlyMap<ServiceWrapper, number> | undefined;
 	private plan: DisposalPlan | undefined;
-	private sequence: readonly number[] | undefined;
-	private ranks: readonly number[] | undefined;
+	private layers: readonly number[] | undefined;
 	private groupOf: readonly number[] | undefined;
+	/**
+	 * The keys that each running creation and each resolution step inside it
+	 * resolved so far, the innermost last. The root, its scopes, and its
+	 * singleton resolver share it, so a lookup on any of them counts for the
+	 * value that is created. A step passes its keys on only when it succeeds.
+	 */
+	readonly creating: Set<string>[] = [];
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
@@ -76,29 +86,67 @@ export class ServiceCatalog {
 		return this.plan;
 	}
 
-	/** The sync disposal order over all registrations. */
-	disposalSequence(): readonly number[] {
-		this.sequence ??= createDisposalSequence(this.disposalPlan());
-		return this.sequence;
-	}
-
-	/** The position of each registration index in the sync disposal order. */
-	disposalRanks(): readonly number[] {
-		if (!this.ranks) {
-			const sequence = this.disposalSequence();
-			const ranks = new Array<number>(sequence.length);
-			sequence.forEach((index, rank) => {
-				ranks[index] = rank;
-			});
-			this.ranks = ranks;
-		}
-		return this.ranks;
+	/** The sync disposal order of the services that `owner` holds at `indices`. */
+	disposalSequence(
+		indices: Iterable<number>,
+		owner: DisposalOwner<ServiceWrapper>,
+	): readonly number[] {
+		this.layers ??= createDisposalLayers(this.disposalPlan());
+		return createDisposalSequence(
+			indices,
+			this.layers,
+			(index) => owner.ownedAt(index)?.created ?? 0,
+		);
 	}
 
 	/** The group of each registration index in the disposal plan. */
 	disposalGroupOf(): readonly number[] {
 		this.groupOf ??= createGroupIndex(this.disposalPlan());
 		return this.groupOf;
+	}
+
+	/**
+	 * Runs a creation. When it succeeds, the keys that it resolved become
+	 * dependencies in `observed`. A new key drops the computed plan. After the
+	 * release, the plan stays as it is.
+	 */
+	track(observed: Set<string>, create: () => void): void {
+		for (const key of this.collect(create)) {
+			if (!observed.has(key) && this.registrations.length > 0) {
+				observed.add(key);
+				this.plan = this.layers = this.groupOf = undefined;
+			}
+		}
+	}
+
+	/**
+	 * Runs one resolution step of a creation. When it succeeds, its key and the
+	 * keys that it resolved count for the creation around it. A failed step
+	 * adds nothing: a factory can catch its error.
+	 */
+	observe<T>(key: string, resolve: () => T): T {
+		let value: T | undefined;
+		const keys = this.collect(() => {
+			value = resolve();
+		});
+		const outer = this.creating[this.creating.length - 1];
+		outer.add(key);
+		for (const inner of keys) {
+			outer.add(inner);
+		}
+		return value as T;
+	}
+
+	/** Runs `run` on its own level of the stack and returns the keys it resolved. */
+	private collect(run: () => void): Set<string> {
+		const keys = new Set<string>();
+		this.creating.push(keys);
+		try {
+			run();
+		} finally {
+			this.creating.pop();
+		}
+		return keys;
 	}
 
 	/**

@@ -106,8 +106,9 @@ instead. List each fixed lookup key after it:
 Only `config` is a fixed key. The connection key depends on a value at
 runtime.
 
-An undeclared container lookup stays invisible to validation and cleanup
-order.
+An undeclared container lookup stays invisible to validation. Cleanup order
+still sees it if the factory makes it before it returns, but not after an
+`await` or after the creation.
 
 ## Borrowed singleton
 

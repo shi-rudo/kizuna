@@ -257,7 +257,7 @@ describe("Scope disposal", () => {
 		expect(events).toEqual(["a", "d"]);
 	});
 
-	it("disposes independent services in registration order, not in resolution order", () => {
+	it("disposes the independent service created last first, not in registration order", () => {
 		const events: string[] = [];
 		const container = new ContainerBuilder()
 			.registerScopedFactory("first", () => recordingResource(events, "first"))
@@ -266,12 +266,12 @@ describe("Scope disposal", () => {
 			)
 			.build();
 		const scope = container.startScope();
-		scope.get("second");
 		scope.get("first");
+		scope.get("second");
 
 		scope.dispose();
 
-		expect(events).toEqual(["first", "second"]);
+		expect(events).toEqual(["second", "first"]);
 	});
 
 	it("reports async cleanup failures in registration order, not in resolution or completion order", async () => {

@@ -200,11 +200,15 @@ not defined. By default, every independent asynchronous cleanup hook starts at
 once. `build({ maxAsyncDisposalConcurrency: n })` runs at most `n` at once, also
 in scopes.
 
-Sync cleanup keeps registration order inside each disposal layer. All services
-under a multi-registration key are part of the graph.
+Sync cleanup goes layer by layer. Inside a layer, the value that was created
+last goes first. All services under a multi-registration key are part of the
+graph.
 
 Factory methods accept dependency keys before or after the factory. These keys
-define cleanup order. An undeclared container lookup does not add a graph edge.
+define cleanup order. A lookup that a singleton or scoped factory makes while it
+creates its value also adds a graph edge, also through a transient service.
+A lookup after an `await` in an `async` factory, or after the creation, adds
+no edge. Pass such a key before the factory, or declare it after the factory.
 
 ### Promise factory values
 

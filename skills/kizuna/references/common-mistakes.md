@@ -256,7 +256,26 @@ factory receives the value, not the container. Kizuna does not inspect the
 factory body. A factory that receives the container must list each lookup key
 after the factory.
 
-Source: factory registration methods in `container-builder.ts`
+Cleanup order also records a lookup that the factory makes while it creates
+its value. It does not see a lookup after an `await` in an `async` factory, or
+a lookup after the creation, for example through a container that the service
+keeps. Such a dependency can be closed before its consumer. Declare the key, or
+inject the dependency through the constructor:
+
+```typescript
+new ContainerBuilder()
+  .registerSingleton('pool', DatabasePool)
+  .registerSingletonFactory(
+    'outbox',
+    async (container) => {
+      await loadSettings();
+      return new Outbox(container.get('pool')); // after an await
+    },
+    'pool', // keeps the pool open until the outbox is cleaned
+  )
+```
+
+Source: factory registration methods in `container-builder.ts`, ADR-011
 
 ## HIGH Importing internal factory types
 

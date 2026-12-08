@@ -23,7 +23,7 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | Validation workspace allocation grows linearly for many singleton roots and independent cycles. | [Graph scale tests](../tests/registration-graph-scale.test.ts) and [graph benchmarks](../benchmarks/registration-graph.bench.ts) | Issue paths and the issue count can still grow with the declared graph. |
 | A singleton cannot resolve a scoped service, and the result does not depend on which container resolves the singleton first. | [Singleton resolution tests](../tests/singleton-owner-resolution.test.ts) | The check covers lookups through a Kizuna container. A value that a closure, a module variable, or a method parameter gives to a singleton stays outside it. |
 | Child scopes isolate scoped values and share singleton values. | [Scope tests](../tests/container-builder.test.ts) | The root is also a scope, and the root does not track child scopes. |
-| Disposal cleans owned values in dependency-aware order and aggregates errors. | [Disposal order tests](../tests/disposal-order.test.ts), [disposal error tests](../tests/disposal-errors.test.ts), and [failed resolution tests](../tests/failed-resolution.test.ts) | Transient values are untracked, also when a resolution fails, and independent async branches have no completion order. |
+| Disposal cleans owned values in dependency-aware order and aggregates errors. The order uses declared keys and the keys that a creation resolved. | [Disposal order tests](../tests/disposal-order.test.ts), [observed lookup tests](../tests/observed-disposal-order.test.ts), [disposal error tests](../tests/disposal-errors.test.ts), and [failed resolution tests](../tests/failed-resolution.test.ts) | Transient values are untracked, also when a resolution fails, and independent async branches have no completion order. A lookup after an `await` in an `async` factory or after the creation adds no edge. |
 | Singleton and scoped factories can expose stored Promise values. | [Promise factory tests](../tests/async-factory-disposal.test.ts) | Resolution stays synchronous, and the stored observer can have a different identity. |
 | A domain container can borrow selected root-owned singletons without cleanup ownership. | [Borrowing tests](../tests/borrowed-singleton.test.ts) and [domain ownership tests](../tests/example-container-ownership.test.ts) | Kizuna does not enforce domain boundaries or cross-domain communication rules. |
 | Test containers can replace service contracts without `any`. | [Documentation contract test](../tests/documentation-api.test.ts) | This check requires strict TypeScript and cannot protect JavaScript or unsafe casts. |
@@ -98,23 +98,23 @@ The reasons:
 
 The values were measured on 2026-12-08:
 
-- All runtime code: 97.4 % statements, 92.1 % branches, 100 % functions,
-  97.3 % lines
+- All runtime code: 97.5 % statements, 92.5 % branches, 100 % functions,
+  97.4 % lines
 - `src/core/scopes/**`: 100 % for each measure
-- `src/core/services/**`: 96.8 % statements, 85.8 % branches, 100 %
-  functions, 96.7 % lines
+- `src/core/services/**`: 97.1 % statements, 87.2 % branches, 100 %
+  functions, 96.9 % lines
 
 ## Package size
 
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-12-08, after the registration error class:
+The values were measured on 2026-12-08, after the cleanup order started to use observed lookups:
 
-- Root entry, minified ESM, gzip: 10.22 KiB, budget 11 KiB
-- Shipped `dist/index.mjs`, gzip: 23.1 KiB, budget 27 KiB
-- Packed tarball: 222.3 KiB, budget 256 KiB
-- Unpacked package: 1014.0 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 10.56 KiB, budget 11 KiB
+- Shipped `dist/index.mjs`, gzip: 24.2 KiB, budget 27 KiB
+- Packed tarball: 230.7 KiB, budget 256 KiB
+- Unpacked package: 1044.2 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of

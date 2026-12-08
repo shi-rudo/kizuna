@@ -92,13 +92,26 @@ export class CachedInstance {
 	): T {
 		this._factory.assertOpen();
 		if (!this._initialized) {
-			const args = source.factoryArguments(resolver);
-			// Resolving the arguments can close this lifecycle.
-			this.create(this._factory.require(), args);
-			source.valueCreated(resolver, this._instance);
+			this.createFrom(source, resolver);
 		}
 
 		return this._instance as T;
+	}
+
+	/**
+	 * Creates the value through `source.creating()`. The closure lives here and
+	 * not in `getInstance()`, so a cached value allocates nothing.
+	 */
+	private createFrom<TResolver>(
+		source: InstanceSource<TResolver>,
+		resolver: TResolver,
+	): void {
+		source.creating(resolver, () => {
+			const args = source.factoryArguments(resolver);
+			// Resolving the arguments can close this lifecycle.
+			this.create(this._factory.require(), args);
+		});
+		source.valueCreated(resolver, this._instance);
 	}
 
 	private create(factory: ValueFactory, args: readonly unknown[]): void {
