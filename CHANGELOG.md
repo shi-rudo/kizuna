@@ -1,5 +1,89 @@
 # Changelog
 
+## 1.0.0-rc.13
+
+### Major Changes
+
+- 9b92d0c: Throw `DisposalInProgressError` when `dispose()` runs while `disposeAsync()` still cleans up.
+
+  - Before, such a `dispose()` call returned without an error. The caller could assume that all cleanup had finished, although `disposeAsync()` still ran.
+  - Now it throws the new `DisposalInProgressError` (code `DISPOSAL_IN_PROGRESS`). Await the running `disposeAsync()` call instead.
+  - A cleanup hook that calls `dispose()` before its first `await` gets no error. After that `await`, the call now fails the disposal: `disposeAsync()` rejects with a `DisposalError` that contains this error. Before, the call did nothing. A cleanup hook of the same container needs no disposal call.
+  - A `dispose()` call after the cleanup finished stays a no-op, also from a diagnostics listener for `CONTAINER_DISPOSED`.
+
+- 2c264ab: A scope stops resolving once its root starts its disposal, also for the services that it resolved before.
+
+  - Before, such a scope only stopped creating new services. It still returned the scoped and transient values that it had created, although they could hold a singleton that the root had already disposed.
+  - Now every `get()` and `getAll()` of a key in such a scope fails with a `ServiceResolutionError` whose cause is a `ContainerDisposedError`, as a first resolution already did. `startScope()` and `get(ServiceContainerToken)` of the scope throw the `ContainerDisposedError` itself.
+  - The scope can still dispose its services with `dispose()` or `disposeAsync()`. At shutdown, let the running requests dispose their scopes before you dispose the root container.
+
+- f075679: Resolve each singleton through the root container, and reject a scoped service in a singleton.
+
+  - A singleton factory now receives the singleton resolver of the root container. Before, it received the container or scope that asked for the singleton first. A scope that resolved a singleton first then gave its own scoped values to the singleton, and the singleton kept them for all later scopes.
+  - The singleton resolver rejects a scoped service with the new `CaptiveDependencyError` (code `CAPTIVE_DEPENDENCY`, field `chain`). The rule applies in both validation modes, for lookups that a factory does not declare, for a lookup after an `await`, through `ServiceContainerToken`, through a transient service that the singleton resolves, and when the singleton keeps the resolver and uses it later.
+  - A singleton can start a scope for one operation with `startScope()` of its resolver, or it can receive the scoped value as a method parameter.
+  - A factory that resolves its own singleton again, also through another container of the same root, now gets a `CircularDependencyError` before the factory runs a second time. Before, the factory could run twice, and the root kept only one of the two values.
+  - `dispose()` and `disposeAsync()` on the parameter of a singleton factory now dispose the root container. Before, they disposed the scope that asked for the singleton first.
+  - A scope no longer holds a service wrapper for a singleton. The disposal of a scope cannot close or clean a singleton.
+  - `SERVICE_CREATED` reports `container: 'root'` for each singleton.
+
+### Minor Changes
+
+- f956111: Keep the process alive when the diagnostics listener throws.
+
+  - Before, Kizuna threw a listener error again in a microtask. In Node.js and Bun, this uncaught error ended the process, so a failing log transport stopped the application.
+  - Now Kizuna passes the error and its event to the new optional `diagnostics.onListenerError(error, event)` handler (type `DiagnosticListenerErrorHandler`). The same applies to the rejection of a Promise that the listener returns. Kizuna also discards an error or a rejection of the handler.
+  - Without the handler, Kizuna discards the error. Before, a listener error was visible as an uncaught error; now it is silent. Set `onListenerError` to keep it observable. The handler runs inside Kizuna calls with the same limits as the listener.
+  - `build()` rejects an `onListenerError` that is not a function with `InvalidBuildOptionsError` (option `diagnostics.onListenerError`).
+
+- 788a158: Let `disposeAsync()` stop waiting when an abort signal aborts: `disposeAsync({ signal })`, with the new option type `DisposeAsyncOptions`.
+
+  - Before, a factory Promise or a cleanup hook that never settled kept `disposeAsync()` waiting forever, so a shutdown could hang.
+  - When the signal aborts, `disposeAsync()` gives each cleanup one more task to settle, then stops waiting for each cleanup and factory Promise that has not settled. Each of them becomes a failure with `signal.reason` in the `DisposalError`. A service with nothing left to clean up is no failure. The disposal goes on with the other services, and `maxAsyncDisposalConcurrency` still holds; a cleanup that still waits for a slot never starts and is a failure too.
+  - After an abort, the order of consumers before dependencies no longer holds, and a cleanup that the disposal stopped waiting for can still run after `disposeAsync()` settled. The extra task is a 0 ms timer, so tests with fake timers advance the timers.
+  - A cleanup that fails after the abort goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`.
+  - A later call while the disposal runs can pass its own signal; it stops only its own wait and rejects with its `signal.reason`. Scopes and the singleton resolver accept the option too. Kizuna adds one abort listener per disposal and removes it at the end. Without a signal, nothing changes.
+
+- 19f374f: Add a factory form that receives its dependencies. Pass an array of keys before the factory, for example `registerSingletonFactory('bookingService', ['bookingRepository', 'paymentGateway'], (repository, gateway) => new BookingService(repository, gateway))`.
+
+  - The factory receives the resolved values in key order. It does not receive the container.
+  - TypeScript gets each parameter type from its key. A multi-registration key gives an array, and a Promise factory value stays a Promise.
+  - The keys are declared dependencies. `validate()` and `build()` report missing keys, cycles, and captive dependencies, and cleanup order uses the keys.
+  - Every `register*Factory()` and `add*Factory()` method accepts the form. The form with the container stays unchanged.
+  - In this form, a registration needs exactly one factory function after the key array. Otherwise it throws a `TypeError` at once, so a JavaScript call that mixes the two forms cannot drop keys.
+
+- cd9f5ad: Order cleanup by the lookups that a factory makes while it creates its value.
+
+  - While a singleton or scoped value is created, each key that its factory or constructor resolves becomes a dependency for the cleanup order, also through a transient service. Before, only declared keys counted. A factory that called `container.get('pool')` without declaring it could have its pool closed first by `dispose()`, and `disposeAsync()` cleaned both at once.
+  - `disposeAsync()` still cleans independent services in parallel. Only a service that a creation looked up waits for its consumers.
+  - Only a lookup that succeeds adds an edge. A factory can catch a failed lookup, and that lookup adds nothing.
+  - Declared edges have priority. An observed edge that would close a cycle is dropped, so a lookup cannot undo a declared order.
+  - Inside a layer, `dispose()` now cleans the value that was created last first. Before, registration order decided. A scope uses the creation order of its own values. The failures in the `DisposalError` of `dispose()` follow this cleanup order. `disposeAsync()` still lists its failures in registration order.
+  - A lookup after an `await` in an `async` factory, or after the creation, adds no edge. Declare such a key after the factory, or inject it through the constructor.
+  - A resolution outside a creation costs only one more length check. A resolution inside a creation also collects its keys in a small set.
+  - A lookup counts for the creation that runs at that moment, also when other code makes it during that creation. When two observed edges would form a cycle, the edge of the registration that comes first in registration order stays.
+
+- d59babe: Report a registration without a factory function with the new `InvalidRegistrationError` (code `INVALID_REGISTRATION`, field `key`).
+
+  - Before, a factory registration without a factory, or with a factory that is not a function, threw a plain `Error` without a code. A key array followed by more than its factory threw a plain `TypeError`. A constructor registration without a class was accepted and failed only at resolution.
+  - Each of these cases now throws `InvalidRegistrationError` at registration. It extends `TypeError`. TypeScript rejects these calls already; the check protects JavaScript callers and unsafe casts.
+  - An invalid or repeated key is still reported first, with `InvalidServiceKeyError` or `RegistrationConflictError`.
+
+### Patch Changes
+
+- fb79500: Test Kizuna on Bun `1.4.4` in CI.
+
+  - A CI job runs the test suite on Bun `1.4.4`, on Linux amd64 and Linux arm64. The code under test runs on Bun.
+  - The job also runs the built package on Bun: a container lifecycle with scopes and async cleanup hooks, the validation errors, and the ESM and CommonJS paths.
+  - The README and the feature evidence matrix list Bun `1.4.4` as a tested runtime. A test keeps the documented version and the CI version in sync.
+
+- 9c1235c: Resolve `disposeAsync()` at once when the cleanup hook of a Promise value calls it before its first `await`.
+
+  - The README promised that a cleanup hook can call `disposeAsync()` of its own container or scope before its first `await`. For the hook of a value that an `async` factory created, the call waited for itself, and the disposal never finished.
+  - Kizuna starts the hook of a Promise value after the Promise settles. The call from that start now resolves at once, as for the hook of a plain value. After an `await`, a hook still must not wait for `disposeAsync()` of its own container.
+  - The same applies to the hook of a value that a factory returned after it called `disposeAsync()` of its own container. Kizuna now cleans up such a value in the turn of its registration, not at once, also when `maxAsyncDisposalConcurrency` delays that turn.
+  - A hook still must not wait for `disposeAsync()` of another container whose hook waits for this disposal, for example of the root whose hook disposes the scope of the value. Kizuna cannot tell whether that hook waits, and a call that returned at once would report an unfinished cleanup as done.
+
 ## 1.0.0-rc.12
 
 ### Major Changes
