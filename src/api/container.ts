@@ -1,4 +1,4 @@
-import type { DisposalMode } from "../core/contracts.js";
+import type { DisposalMode, DisposalSignal } from "../core/contracts.js";
 import type {
 	DiagnosticContainerKind,
 	DiagnosticsReporter,
@@ -567,7 +567,9 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * Closes the owned lifecycles, then awaits their asynchronous cleanup.
 	 * When `signal` aborts, it stops waiting for cleanup that has not settled.
 	 */
-	private async disposeOwnedServicesAsync(signal?: AbortSignal): Promise<void> {
+	private async disposeOwnedServicesAsync(
+		signal?: DisposalSignal,
+	): Promise<void> {
 		this._cleaning = true;
 		this.closeOwnedLifecycles("async");
 
@@ -725,7 +727,7 @@ export class Container<TRegistry extends ServiceRegistry>
  */
 async function waitUnlessAborted(
 	disposal: Promise<void>,
-	signal: AbortSignal,
+	signal: DisposalSignal,
 ): Promise<void> {
 	const abort = watchAbort(signal);
 	try {

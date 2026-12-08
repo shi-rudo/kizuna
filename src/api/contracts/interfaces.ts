@@ -1,3 +1,4 @@
+import type { DisposalSignal } from "../../core/contracts.js";
 import type { ServiceContainerToken } from "../container.js";
 import type {
 	InterfaceToken,
@@ -19,7 +20,7 @@ export interface DisposeAsyncOptions {
 	 * with the other services. A cleanup that fails later goes to the
 	 * diagnostics listener.
 	 */
-	readonly signal?: AbortSignal;
+	readonly signal?: DisposalSignal;
 }
 
 /**

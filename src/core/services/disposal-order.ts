@@ -1,3 +1,4 @@
+import type { DisposalSignal } from "../contracts.js";
 import { createAsyncTaskRunner } from "./async-task-runner.js";
 import { findStronglyConnectedComponents } from "./strongly-connected-components.js";
 
@@ -380,7 +381,7 @@ export async function disposeByPlan<
 	plan: DisposalPlan,
 	owner: DisposalOwner<TService>,
 	maxConcurrency: number,
-	signal: AbortSignal | undefined,
+	signal: DisposalSignal | undefined,
 	reportLateFailure: (service: TService, error: unknown) => void,
 ): Promise<readonly DisposalAttempt<TService>[]> {
 	if (plan.groups.length === 0) {
@@ -504,7 +505,7 @@ async function waitForCleanup(
  *
  * @internal
  */
-export function watchAbort(signal: AbortSignal): {
+export function watchAbort(signal: DisposalSignal): {
 	aborted: Promise<never>;
 	stop(): void;
 } {
