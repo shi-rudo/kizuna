@@ -418,14 +418,20 @@ export async function disposeByPlan<
 					const service = owner.ownedAt(index);
 					if (service !== undefined) {
 						// The cleanup keeps its slot until it settles, also after an abort.
-						const cleanup = runCleanup(() =>
-							startCleanupOf(owner, () => service.disposeAsync()),
-						);
+						// A cleanup that still waits for a slot when the wait for it ends
+						// never starts: it cannot run after the disposal reported.
+						let gaveUp = false;
+						const cleanup = runCleanup(async () => {
+							if (!gaveUp) {
+								await startCleanupOf(owner, () => service.disposeAsync());
+							}
+						});
 						tasks.push(
 							waitForCleanup(
 								cleanup,
 								abort?.aborted,
 								(error) => {
+									gaveUp = true;
 									failures.push({ index, service, error });
 								},
 								(error) => reportLateFailure(service, error),
@@ -473,10 +479,13 @@ async function waitForCleanup(
 		await (aborted
 			? Promise.race([
 					watched,
+					// A timer only for a cleanup that still runs at the abort.
 					aborted.catch(
 						(reason: unknown) =>
 							new Promise<never>((_, reject) => {
-								setTimeout(() => reject(reason), 0);
+								if (!settled) {
+									setTimeout(() => reject(reason), 0);
+								}
 							}),
 					),
 				])

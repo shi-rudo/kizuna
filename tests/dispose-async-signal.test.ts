@@ -208,7 +208,7 @@ describe("disposeAsync() with an abort signal", () => {
 		expect(removed).toHaveBeenCalledTimes(1);
 	});
 
-	it("keeps maxAsyncDisposalConcurrency after the abort", async () => {
+	it("keeps maxAsyncDisposalConcurrency and starts no waiting cleanup after the abort", async () => {
 		const events: string[] = [];
 		const hanging = gatedCleanup("hanging", events);
 		const container = new ContainerBuilder()
@@ -228,13 +228,17 @@ describe("disposeAsync() with an abort signal", () => {
 		);
 		await flushMicrotasks();
 		controller.abort(new Error("shutdown limit reached"));
-		await disposal;
-		const startedWhileHanging = [...events];
+		const error = await disposal;
 		hanging.settle().finish();
 		await flushMicrotasks();
 
-		expect(startedWhileHanging).toEqual(["hanging:start"]);
-		expect(events).toEqual(["hanging:start", "hanging:end", "other"]);
+		// "other" waited for a slot when the signal aborted, so it never starts:
+		// it cannot run after the disposal reported its result.
+		expect(events).toEqual(["hanging:start", "hanging:end"]);
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"hanging",
+			"other",
+		]);
 	});
 
 	it("reports a cleanup that fails before the abort only in the DisposalError", async () => {
