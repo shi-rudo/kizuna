@@ -46,9 +46,11 @@ a different time limit. For these reasons, Kizuna does not use a timeout.
 
 Revision 2026-12-08: the caller can pass its own limit as an abort signal,
 `disposeAsync({ signal })`. Kizuna still has no built-in timeout. When the
-signal aborts, the disposal stops waiting for each cleanup and factory Promise
-that has not settled, records it as a failure with `signal.reason`, and goes
-on with the other services. A limit around the call could only stop waiting
+signal aborts, the disposal gives each cleanup one more task to settle. Then
+it stops waiting for each cleanup and factory Promise that has not settled,
+records it as a failure with `signal.reason`, and goes on with the other
+services. A cleanup keeps its slot of `maxAsyncDisposalConcurrency` until it
+settles, so the limit still holds. A limit around the call could only stop waiting
 for the whole disposal. The signal also starts the cleanup of the remaining
 services and names in the `DisposalError` each service that did not settle.
 

@@ -13,10 +13,11 @@ import type {
 /** Options for `disposeAsync()`. */
 export interface DisposeAsyncOptions {
 	/**
-	 * Stops the wait for cleanup that has not settled when the signal aborts,
-	 * for example from `AbortSignal.timeout()`. Each such cleanup becomes a
-	 * failure with `signal.reason`, and the disposal goes on with the other
-	 * services. A cleanup that fails later goes to the diagnostics listener.
+	 * Stops the wait for cleanup that has not settled one task after the
+	 * signal aborts, for example from `AbortSignal.timeout()`. Each such
+	 * cleanup becomes a failure with `signal.reason`, and the disposal goes on
+	 * with the other services. A cleanup that fails later goes to the
+	 * diagnostics listener.
 	 */
 	readonly signal?: AbortSignal;
 }
@@ -96,8 +97,8 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 * cleanup. This method then rejects with one `DisposalError`.
 	 *
 	 * With `options.signal`, the disposal stops waiting for a cleanup that has
-	 * not settled when the signal aborts. Only the call that starts the
-	 * disposal passes its signal on.
+	 * not settled one task after the signal aborts. A later call while the
+	 * disposal runs stops only its own wait when its signal aborts.
 	 */
 	disposeAsync(options?: DisposeAsyncOptions): Promise<void>;
 

@@ -23,6 +23,7 @@ import {
 	disposeByPlan,
 	disposeInSequence,
 	isStartingCleanup,
+	watchAbort,
 } from "../core/services/disposal-order.js";
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
@@ -544,14 +545,17 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (this.owner) {
 			return this.owner.disposeAsync(options);
 		}
+		const signal = options?.signal;
 		if (this._asyncDisposal && !isStartingCleanup(this.ownership)) {
-			return this._asyncDisposal;
+			return signal
+				? waitUnlessAborted(this._asyncDisposal, signal)
+				: this._asyncDisposal;
 		}
 		if (this._disposed) {
 			return;
 		}
 		this._disposed = true;
-		this._asyncDisposal = this.disposeOwnedServicesAsync(options?.signal);
+		this._asyncDisposal = this.disposeOwnedServicesAsync(signal);
 		try {
 			await this._asyncDisposal;
 		} finally {
@@ -712,5 +716,21 @@ export class Container<TRegistry extends ServiceRegistry>
 		return passesThrough
 			? error
 			: new ServiceResolutionError(key, error, registrationKind);
+	}
+}
+
+/**
+ * Waits for a running disposal, or rejects with `signal.reason` when the
+ * signal of a later call aborts first. The running disposal goes on.
+ */
+async function waitUnlessAborted(
+	disposal: Promise<void>,
+	signal: AbortSignal,
+): Promise<void> {
+	const abort = watchAbort(signal);
+	try {
+		await Promise.race([disposal, abort.aborted]);
+	} finally {
+		abort.stop();
 	}
 }

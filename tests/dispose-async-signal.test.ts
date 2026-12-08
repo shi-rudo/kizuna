@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ContainerBuilder, type DiagnosticEvent, DisposalError } from "../src";
 
 const rejection = (promise: Promise<unknown>): Promise<unknown> =>
@@ -75,10 +75,10 @@ describe("disposeAsync() with an abort signal", () => {
 		controller.abort(new Error("shutdown limit reached"));
 		const error = await disposal;
 
-		// A cleanup that starts after the abort runs, but no one waits for it.
+		// The cleanup of the pool starts after the abort and settles within the
+		// one task that each cleanup gets, so it is no failure.
 		expect(events).toEqual(["consumer:start", "pool"]);
 		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
-			"pool",
 			"consumer",
 		]);
 	});
@@ -165,5 +165,118 @@ describe("disposeAsync() with an abort signal", () => {
 		expect((error as DisposalError).failures).toEqual([
 			expect.objectContaining({ serviceKey: "session" }),
 		]);
+	});
+
+	it("lists no service that has nothing left to clean up", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("unused", () => ({}))
+			.registerSingletonFactory("quick", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {},
+			}))
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.build();
+		container.get("quick");
+		container.get("hanging");
+
+		const error = await rejection(
+			container.disposeAsync({ signal: AbortSignal.abort(new Error("late")) }),
+		);
+
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"hanging",
+		]);
+	});
+
+	it("adds one abort listener for the whole disposal and removes it", async () => {
+		const builder = new ContainerBuilder();
+		for (let index = 0; index < 12; index++) {
+			builder.addSingletonFactory("services", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {},
+			}));
+		}
+		const container = builder.build();
+		container.getAll("services");
+		const controller = new AbortController();
+		const added = vi.spyOn(controller.signal, "addEventListener");
+		const removed = vi.spyOn(controller.signal, "removeEventListener");
+
+		await container.disposeAsync({ signal: controller.signal });
+
+		expect(added).toHaveBeenCalledTimes(1);
+		expect(removed).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps maxAsyncDisposalConcurrency after the abort", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.registerSingletonFactory("other", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("other");
+				},
+			}))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("hanging");
+		container.get("other");
+		const controller = new AbortController();
+
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("shutdown limit reached"));
+		await disposal;
+		const startedWhileHanging = [...events];
+		hanging.settle().finish();
+		await flushMicrotasks();
+
+		expect(startedWhileHanging).toEqual(["hanging:start"]);
+		expect(events).toEqual(["hanging:start", "hanging:end", "other"]);
+	});
+
+	it("reports a cleanup that fails before the abort only in the DisposalError", async () => {
+		const diagnostics: DiagnosticEvent[] = [];
+		const failure = new Error("close failed");
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("failing", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					throw failure;
+				},
+			}))
+			.build({ diagnostics: { listener: (event) => diagnostics.push(event) } });
+		container.get("failing");
+		const controller = new AbortController();
+
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		void Promise.resolve().then(() => controller.abort());
+		const error = await disposal;
+		await flushMicrotasks();
+
+		expect((error as DisposalError).failures).toEqual([
+			expect.objectContaining({ serviceKey: "failing", error: failure }),
+		]);
+		expect(diagnostics).toEqual([]);
+	});
+
+	it("stops the wait of a later call that passes a signal", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.build();
+		container.get("hanging");
+		void rejection(container.disposeAsync());
+		const reason = new Error("shutdown limit reached");
+
+		const error = await rejection(
+			container.disposeAsync({ signal: AbortSignal.abort(reason) }),
+		);
+
+		expect(error).toBe(reason);
 	});
 });

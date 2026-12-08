@@ -767,14 +767,18 @@ If your shutdown needs a time limit, pass a `DisposeAsyncOptions` signal:
 await container.disposeAsync({ signal: AbortSignal.timeout(10_000) });
 ```
 
-When the signal aborts, `disposeAsync()` stops waiting for each cleanup and
-factory Promise that has not settled. Each of them becomes a failure with
-`signal.reason` in the `DisposalError`. The disposal goes on with the other
-services: their cleanup still starts, but no one waits for it, so they are
-failures too. A cleanup that fails later goes to the diagnostics listener as
-`UNAWAITED_CLEANUP_FAILED`. Only the call that starts the disposal passes its
-signal on. The signal does not tell a disposal that waits for itself from a
-slow cleanup, but the shutdown ends, and the error names the services.
+When the signal aborts, `disposeAsync()` gives each cleanup one more task to
+settle. Then it stops waiting for each cleanup and factory Promise that has
+not settled. Each of them becomes a failure with `signal.reason` in the
+`DisposalError`. A service with nothing left to clean up is no failure. The
+disposal goes on with the other services and starts their cleanup, and
+`maxAsyncDisposalConcurrency` still holds: a cleanup keeps its slot until it
+settles. A cleanup that fails after the abort goes to the diagnostics listener
+as `UNAWAITED_CLEANUP_FAILED`. A later `disposeAsync()` call with its own
+signal stops its own wait when that signal aborts and rejects with its
+`signal.reason`; the running disposal goes on. The signal does not tell a
+disposal that waits for itself from a slow cleanup, but the shutdown ends,
+and the error names the services.
 
 ## 🏗️ Advanced Patterns
 
