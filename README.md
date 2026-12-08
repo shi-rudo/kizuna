@@ -761,8 +761,20 @@ To correct pattern 1, throw an error from the factory. Then let the caller of
 To correct pattern 2, remove the `disposeAsync()` call from the hook. The
 disposal that runs the hook already disposes the container or scope.
 
-If your shutdown needs a time limit, put the limit around your own
-`disposeAsync()` call.
+If your shutdown needs a time limit, pass a `DisposeAsyncOptions` signal:
+
+```typescript
+await container.disposeAsync({ signal: AbortSignal.timeout(10_000) });
+```
+
+When the signal aborts, `disposeAsync()` stops waiting for each cleanup and
+factory Promise that has not settled. Each of them becomes a failure with
+`signal.reason` in the `DisposalError`. The disposal goes on with the other
+services: their cleanup still starts, but no one waits for it, so they are
+failures too. A cleanup that fails later goes to the diagnostics listener as
+`UNAWAITED_CLEANUP_FAILED`. Only the call that starts the disposal passes its
+signal on. The signal does not tell a disposal that waits for itself from a
+slow cleanup, but the shutdown ends, and the error names the services.
 
 ## 🏗️ Advanced Patterns
 
@@ -999,6 +1011,7 @@ It also exports these public types:
 - `DisposalOperation`
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
+- `DisposeAsyncOptions`
 - `DiagnosticListener`
 - `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`

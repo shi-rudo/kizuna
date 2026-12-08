@@ -10,6 +10,17 @@ import type {
 	SingleRegistrationKey,
 } from "./types.js";
 
+/** Options for `disposeAsync()`. */
+export interface DisposeAsyncOptions {
+	/**
+	 * Stops the wait for cleanup that has not settled when the signal aborts,
+	 * for example from `AbortSignal.timeout()`. Each such cleanup becomes a
+	 * failure with `signal.reason`, and the disposal goes on with the other
+	 * services. A cleanup that fails later goes to the diagnostics listener.
+	 */
+	readonly signal?: AbortSignal;
+}
+
 /**
  * Resolves registered services. The root container and every scope implement
  * this interface, and factories receive it as their parameter. A singleton
@@ -83,8 +94,12 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 * their resolved values. The container cleans consumers before dependencies.
 	 * Independent handlers run in parallel. One rejection does not stop other
 	 * cleanup. This method then rejects with one `DisposalError`.
+	 *
+	 * With `options.signal`, the disposal stops waiting for a cleanup that has
+	 * not settled when the signal aborts. Only the call that starts the
+	 * disposal passes its signal on.
 	 */
-	disposeAsync(): Promise<void>;
+	disposeAsync(options?: DisposeAsyncOptions): Promise<void>;
 
 	/**
 	 * TC39 explicit-resource-management hook for the `using` syntax.

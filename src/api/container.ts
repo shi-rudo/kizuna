@@ -40,7 +40,10 @@ import {
 	type BorrowedSingletonReference,
 	borrowableSourceCapability,
 } from "./borrowed-singleton-capability.js";
-import type { ServiceContainer } from "./contracts/interfaces.js";
+import type {
+	DisposeAsyncOptions,
+	ServiceContainer,
+} from "./contracts/interfaces.js";
 import type {
 	MultiRegistrationKey,
 	MultiRegistrationService,
@@ -537,9 +540,9 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * After an `await`, a hook must not wait for this call.
 	 * Such a hook waits for itself, and the disposal never finishes (ADR-014).
 	 */
-	async disposeAsync(): Promise<void> {
+	async disposeAsync(options?: DisposeAsyncOptions): Promise<void> {
 		if (this.owner) {
-			return this.owner.disposeAsync();
+			return this.owner.disposeAsync(options);
 		}
 		if (this._asyncDisposal && !isStartingCleanup(this.ownership)) {
 			return this._asyncDisposal;
@@ -548,7 +551,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			return;
 		}
 		this._disposed = true;
-		this._asyncDisposal = this.disposeOwnedServicesAsync();
+		this._asyncDisposal = this.disposeOwnedServicesAsync(options?.signal);
 		try {
 			await this._asyncDisposal;
 		} finally {
@@ -556,8 +559,11 @@ export class Container<TRegistry extends ServiceRegistry>
 		}
 	}
 
-	/** Closes the owned lifecycles, then awaits their asynchronous cleanup. */
-	private async disposeOwnedServicesAsync(): Promise<void> {
+	/**
+	 * Closes the owned lifecycles, then awaits their asynchronous cleanup.
+	 * When `signal` aborts, it stops waiting for cleanup that has not settled.
+	 */
+	private async disposeOwnedServicesAsync(signal?: AbortSignal): Promise<void> {
 		this._cleaning = true;
 		this.closeOwnedLifecycles("async");
 
@@ -568,6 +574,12 @@ export class Container<TRegistry extends ServiceRegistry>
 					this.ownership.disposalPlan(),
 					this.ownership,
 					this.maxAsyncDisposalConcurrency,
+					signal,
+					(service, error) =>
+						this.diagnostics.unawaitedFailureSink(
+							service,
+							"disposeAsync",
+						)(error),
 				),
 				"disposeAsync",
 			);

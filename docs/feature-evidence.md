@@ -109,12 +109,12 @@ The values were measured on 2026-12-08:
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-12-08, after the cleanup order started to use observed lookups:
+The values were measured on 2026-12-08, after the abort signal for disposeAsync():
 
-- Root entry, minified ESM, gzip: 10.56 KiB, budget 11 KiB
-- Shipped `dist/index.mjs`, gzip: 24.2 KiB, budget 27 KiB
-- Packed tarball: 230.7 KiB, budget 256 KiB
-- Unpacked package: 1044.2 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 10.69 KiB, budget 11 KiB
+- Shipped `dist/index.mjs`, gzip: 24.5 KiB, budget 27 KiB
+- Packed tarball: 232.9 KiB, budget 256 KiB
+- Unpacked package: 1052.0 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of

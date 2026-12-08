@@ -380,6 +380,8 @@ export async function disposeByPlan<
 	plan: DisposalPlan,
 	owner: DisposalOwner<TService>,
 	maxConcurrency: number,
+	signal: AbortSignal | undefined,
+	reportLateFailure: (service: TService, error: unknown) => void,
 ): Promise<readonly DisposalAttempt<TService>[]> {
 	if (plan.groups.length === 0) {
 		return [];
@@ -415,7 +417,11 @@ export async function disposeByPlan<
 					const service = owner.ownedAt(index);
 					if (service !== undefined) {
 						tasks.push(
-							runCleanup(() => disposeOne(owner, index, service, failures)),
+							runCleanup(() =>
+								disposeOne(owner, index, service, failures, signal, (error) =>
+									reportLateFailure(service, error),
+								),
+							),
 						);
 					}
 				}
@@ -439,17 +445,45 @@ export async function disposeByPlan<
 	return failures.sort((left, right) => left.index - right.index);
 }
 
-/** Awaits one async cleanup and records its failure. */
+/**
+ * Awaits one async cleanup and records its failure. When `signal` aborts
+ * first, the failure is `signal.reason`, and a later failure of the cleanup
+ * goes to `reportLateFailure`.
+ */
 async function disposeOne<TService extends { disposeAsync(): Promise<void> }>(
 	owner: DisposalOwner<TService>,
 	index: number,
 	service: TService,
 	failures: DisposalAttempt<TService>[],
+	signal: AbortSignal | undefined,
+	reportLateFailure: (error: unknown) => void,
 ): Promise<void> {
 	const cleanup = startCleanupOf(owner, () => service.disposeAsync());
 	try {
-		await cleanup;
+		await (signal ? untilAborted(cleanup, signal, reportLateFailure) : cleanup);
 	} catch (error) {
 		failures.push({ index, service, error });
 	}
+}
+
+/** Settles with `cleanup`, or rejects with `signal.reason` when it aborts first. */
+function untilAborted(
+	cleanup: Promise<void>,
+	signal: AbortSignal,
+	reportLateFailure: (error: unknown) => void,
+): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const abort = (): void => {
+			cleanup.catch(reportLateFailure);
+			reject(signal.reason);
+		};
+		if (signal.aborted) {
+			abort();
+			return;
+		}
+		signal.addEventListener("abort", abort, { once: true });
+		void cleanup
+			.then(resolve, reject)
+			.finally(() => signal.removeEventListener("abort", abort));
+	});
 }
