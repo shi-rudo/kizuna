@@ -652,7 +652,9 @@ Kizuna also records each key that a singleton or scoped factory resolves while
 it creates its value, also through a transient service. A factory that calls
 `container.get('DatabasePool')` before it returns therefore gets the same
 cleanup order as a declared dependency. Kizuna records a key only when it
-creates a value, so a cached value costs one length check more.
+creates a value, so a resolution outside a creation costs one length check
+more. A lookup counts for the creation that runs at that moment, also when
+other code makes it during that creation.
 
 Kizuna cannot see two kinds of lookup:
 

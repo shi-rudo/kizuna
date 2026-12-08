@@ -63,7 +63,15 @@ resolution step inside a creation collects its keys first. It passes them on
 when it succeeds, and the creation records them when it succeeds. A factory
 can catch a failed lookup, also the error of a transient service that looked
 up other keys first, and that lookup adds no edge. A cached value resolves
-nothing, so a warm resolution step costs one length check of the shared list.
+nothing, so a warm resolution step outside a creation costs one length check
+of the shared list. A step inside a creation also collects its keys in a small
+set.
+
+A lookup counts for the creation that runs at that moment, also when other
+code makes it, for example a singleton that kept its container and is called
+while another value is created. When two observed edges would form a cycle,
+the edge of the registration that comes first in registration order stays,
+because the plan adds observed edges in that order.
 
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come
@@ -98,6 +106,6 @@ receive the dependency.
 - Independent cleanup stays parallel in the async path, up to the concurrency limit.
 - Multi-registration dependencies use the same order as single registrations.
 - A cycle cannot have a valid internal disposal order. Sync disposal orders the services of a cycle by reverse creation order. Async disposal starts them together.
-- The graph plan takes `O((V + E) log V)` time and `O(V + E)` memory. `E` counts declared and observed edges.
+- The graph plan takes `O((V + E) log V)` time and `O(V + E)` memory for declared edges. Each new observed edge adds one search of the graph, `O(V + E)`, to check that it closes no cycle. `E` counts declared and observed edges.
 - A built container computes the plan on first use and again after a new observed edge. The root and its scopes share it. A container skips the registrations that it does not own, but an edge through such a registration still orders the services around it.
 - Declared factory dependencies use the same cleanup order as constructor dependencies.

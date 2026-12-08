@@ -273,7 +273,7 @@ describe("disposal order from observed lookups", () => {
 		expect(events).toEqual(["request", "pool"]);
 	});
 
-	it("does not wait forever for a cycle that only lookups form", async () => {
+	it("does not wait forever for a lookup against a declared dependency", async () => {
 		const events: string[] = [];
 		const container = new ContainerBuilder()
 			.registerSingletonFactory(
@@ -299,6 +299,42 @@ describe("disposal order from observed lookups", () => {
 		await container.disposeAsync();
 
 		expect(events.sort()).toEqual(["first", "second"]);
+	});
+
+	it("does not wait forever for a cycle that lookups in two scopes form", async () => {
+		const events: string[] = [];
+		let aLooksUpB = true;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("a", (current) => {
+				if (aLooksUpB) {
+					current.get("b");
+				}
+				return {
+					async dispose(): Promise<void> {
+						events.push("a");
+					},
+				};
+			})
+			.registerScopedFactory("b", (current) => {
+				if (!aLooksUpB) {
+					current.get("a");
+				}
+				return {
+					async dispose(): Promise<void> {
+						events.push("b");
+					},
+				};
+			})
+			.build();
+		const first = root.startScope();
+		first.get("a");
+		aLooksUpB = false;
+		const second = root.startScope();
+		second.get("b");
+
+		await Promise.all([first.disposeAsync(), second.disposeAsync()]);
+
+		expect(events.sort()).toEqual(["a", "a", "b", "b"]);
 	});
 
 	it("records the lookups of a value created after the plan was used", () => {

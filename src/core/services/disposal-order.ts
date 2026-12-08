@@ -153,7 +153,11 @@ export function createDisposalPlan(
 	registrationOrder.forEach((node, consumerIndex) => {
 		for (const dependencyKey of node.observed) {
 			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
-				if (!reaches(dependencyIndex, consumerIndex)) {
+				// A declared key is already an edge; only a new edge needs the search.
+				if (
+					!edges[consumerIndex].includes(dependencyIndex) &&
+					!reaches(dependencyIndex, consumerIndex)
+				) {
 					addEdge(consumerIndex, dependencyIndex);
 				}
 			}
