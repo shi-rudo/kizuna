@@ -683,6 +683,7 @@ describe("published feature evidence", () => {
 			"DisposalOperation",
 			"ContainerBuildOptions",
 			"DiagnosticsOptions",
+			"DisposeAsyncOptions",
 			"DiagnosticListener",
 			"DiagnosticListenerErrorHandler",
 			"DiagnosticLevel",

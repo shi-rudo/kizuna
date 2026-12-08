@@ -4,6 +4,7 @@ import {
 	type DiagnosticLevel,
 	type DiagnosticsOptions,
 	type DisposalOperation,
+	type DisposeAsyncOptions,
 } from "../src";
 
 interface AppLogger {
@@ -84,3 +85,15 @@ new ContainerBuilder().build({ diagnostics: { listener, level: "info" } });
 
 // @ts-expect-error A diagnostics option needs a listener.
 new ContainerBuilder().build({ diagnostics: { level: "debug" } });
+
+// disposeAsync() takes an optional abort signal.
+declare const disposable: {
+	disposeAsync(options?: DisposeAsyncOptions): Promise<void>;
+};
+void new ContainerBuilder().build().disposeAsync({
+	signal: AbortSignal.timeout(1000),
+});
+void new ContainerBuilder().build().startScope().disposeAsync({});
+// @ts-expect-error The signal is an AbortSignal.
+void new ContainerBuilder().build().disposeAsync({ signal: 1000 });
+void disposable;

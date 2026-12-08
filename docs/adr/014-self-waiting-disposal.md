@@ -44,6 +44,20 @@ A timeout can report a disposal that takes a long time. It cannot tell a
 disposal that waits for itself from a slow cleanup. Each application also needs
 a different time limit. For these reasons, Kizuna does not use a timeout.
 
+Revision 2026-12-08: the caller can pass its own limit as an abort signal,
+`disposeAsync({ signal })`. Kizuna still has no built-in timeout. When the
+signal aborts, the disposal gives each cleanup one more task to settle. Then
+it stops waiting for each cleanup and factory Promise that has not settled,
+records it as a failure with `signal.reason`, and goes on with the other
+services. A cleanup keeps its slot of `maxAsyncDisposalConcurrency` until it
+settles, so the limit still holds; a cleanup that still waits for a slot never
+starts. After an abort, the order of consumers before dependencies no longer
+holds, and a cleanup that the disposal stopped waiting for can run after the
+disposal settled. The caller chose to stop waiting, so the disposal reports
+these services instead of waiting for them. A limit around the call could only stop waiting
+for the whole disposal. The signal also starts the cleanup of the remaining
+services and names in the `DisposalError` each service that did not settle.
+
 Kizuna detects the one form that it can see. A cleanup hook can call
 `disposeAsync()` of its own container while Kizuna starts the hook, before the
 first `await` of the hook. Kizuna resolves this call at once (ADR-012).

@@ -1,4 +1,4 @@
-import type { DisposalMode } from "../core/contracts.js";
+import type { DisposalMode, DisposalSignal } from "../core/contracts.js";
 import type {
 	DiagnosticContainerKind,
 	DiagnosticsReporter,
@@ -23,6 +23,7 @@ import {
 	disposeByPlan,
 	disposeInSequence,
 	isStartingCleanup,
+	watchAbort,
 } from "../core/services/disposal-order.js";
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
@@ -40,7 +41,10 @@ import {
 	type BorrowedSingletonReference,
 	borrowableSourceCapability,
 } from "./borrowed-singleton-capability.js";
-import type { ServiceContainer } from "./contracts/interfaces.js";
+import type {
+	DisposeAsyncOptions,
+	ServiceContainer,
+} from "./contracts/interfaces.js";
 import type {
 	MultiRegistrationKey,
 	MultiRegistrationService,
@@ -537,18 +541,21 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * After an `await`, a hook must not wait for this call.
 	 * Such a hook waits for itself, and the disposal never finishes (ADR-014).
 	 */
-	async disposeAsync(): Promise<void> {
+	async disposeAsync(options?: DisposeAsyncOptions): Promise<void> {
 		if (this.owner) {
-			return this.owner.disposeAsync();
+			return this.owner.disposeAsync(options);
 		}
+		const signal = options?.signal;
 		if (this._asyncDisposal && !isStartingCleanup(this.ownership)) {
-			return this._asyncDisposal;
+			return signal
+				? waitUnlessAborted(this._asyncDisposal, signal)
+				: this._asyncDisposal;
 		}
 		if (this._disposed) {
 			return;
 		}
 		this._disposed = true;
-		this._asyncDisposal = this.disposeOwnedServicesAsync();
+		this._asyncDisposal = this.disposeOwnedServicesAsync(signal);
 		try {
 			await this._asyncDisposal;
 		} finally {
@@ -556,8 +563,13 @@ export class Container<TRegistry extends ServiceRegistry>
 		}
 	}
 
-	/** Closes the owned lifecycles, then awaits their asynchronous cleanup. */
-	private async disposeOwnedServicesAsync(): Promise<void> {
+	/**
+	 * Closes the owned lifecycles, then awaits their asynchronous cleanup.
+	 * When `signal` aborts, it stops waiting for cleanup that has not settled.
+	 */
+	private async disposeOwnedServicesAsync(
+		signal?: DisposalSignal,
+	): Promise<void> {
 		this._cleaning = true;
 		this.closeOwnedLifecycles("async");
 
@@ -568,6 +580,12 @@ export class Container<TRegistry extends ServiceRegistry>
 					this.ownership.disposalPlan(),
 					this.ownership,
 					this.maxAsyncDisposalConcurrency,
+					signal,
+					(service, error) =>
+						this.diagnostics.unawaitedFailureSink(
+							service,
+							"disposeAsync",
+						)(error),
 				),
 				"disposeAsync",
 			);
@@ -700,5 +718,21 @@ export class Container<TRegistry extends ServiceRegistry>
 		return passesThrough
 			? error
 			: new ServiceResolutionError(key, error, registrationKind);
+	}
+}
+
+/**
+ * Waits for a running disposal, or rejects with `signal.reason` when the
+ * signal of a later call aborts first. The running disposal goes on.
+ */
+async function waitUnlessAborted(
+	disposal: Promise<void>,
+	signal: DisposalSignal,
+): Promise<void> {
+	const abort = watchAbort(signal);
+	try {
+		await Promise.race([disposal, abort.aborted]);
+	} finally {
+		abort.stop();
 	}
 }

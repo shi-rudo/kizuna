@@ -1,3 +1,4 @@
+import type { DisposalSignal } from "../contracts.js";
 import { createAsyncTaskRunner } from "./async-task-runner.js";
 import { findStronglyConnectedComponents } from "./strongly-connected-components.js";
 
@@ -380,6 +381,8 @@ export async function disposeByPlan<
 	plan: DisposalPlan,
 	owner: DisposalOwner<TService>,
 	maxConcurrency: number,
+	signal: DisposalSignal | undefined,
+	reportLateFailure: (service: TService, error: unknown) => void,
 ): Promise<readonly DisposalAttempt<TService>[]> {
 	if (plan.groups.length === 0) {
 		return [];
@@ -387,6 +390,7 @@ export async function disposeByPlan<
 
 	const failures: DisposalAttempt<TService>[] = [];
 	const runCleanup = createAsyncTaskRunner(maxConcurrency);
+	const abort = signal && watchAbort(signal);
 	const remainingConsumerGroups = plan.groups.map(
 		(group) => group.consumerGroupCount,
 	);
@@ -414,8 +418,25 @@ export async function disposeByPlan<
 				for (const index of plan.groups[groupIndex].members) {
 					const service = owner.ownedAt(index);
 					if (service !== undefined) {
+						// The cleanup keeps its slot until it settles, also after an abort.
+						// A cleanup that still waits for a slot when the wait for it ends
+						// never starts: it cannot run after the disposal reported.
+						let gaveUp = false;
+						const cleanup = runCleanup(async () => {
+							if (!gaveUp) {
+								await startCleanupOf(owner, () => service.disposeAsync());
+							}
+						});
 						tasks.push(
-							runCleanup(() => disposeOne(owner, index, service, failures)),
+							waitForCleanup(
+								cleanup,
+								abort?.aborted,
+								(error) => {
+									gaveUp = true;
+									failures.push({ index, service, error });
+								},
+								(error) => reportLateFailure(service, error),
+							),
 						);
 					}
 				}
@@ -434,22 +455,73 @@ export async function disposeByPlan<
 		};
 
 		startReadyGroups();
-	});
+	}).finally(() => abort?.stop());
 
 	return failures.sort((left, right) => left.index - right.index);
 }
 
-/** Awaits one async cleanup and records its failure. */
-async function disposeOne<TService extends { disposeAsync(): Promise<void> }>(
-	owner: DisposalOwner<TService>,
-	index: number,
-	service: TService,
-	failures: DisposalAttempt<TService>[],
+/**
+ * Waits for one cleanup and records its failure. After an abort, it waits one
+ * more task, so a cleanup that has nothing left to do still settles. A cleanup
+ * that is still running then fails with `signal.reason`, and its later failure
+ * goes to `reportLateFailure`, not to the result.
+ */
+async function waitForCleanup(
+	cleanup: Promise<void>,
+	aborted: Promise<never> | undefined,
+	recordFailure: (error: unknown) => void,
+	reportLateFailure: (error: unknown) => void,
 ): Promise<void> {
-	const cleanup = startCleanupOf(owner, () => service.disposeAsync());
+	let settled = false;
+	const watched = cleanup.finally(() => {
+		settled = true;
+	});
 	try {
-		await cleanup;
+		await (aborted
+			? Promise.race([
+					watched,
+					// A timer only for a cleanup that still runs at the abort.
+					aborted.catch(
+						(reason: unknown) =>
+							new Promise<never>((_, reject) => {
+								if (!settled) {
+									setTimeout(() => reject(reason), 0);
+								}
+							}),
+					),
+				])
+			: watched);
 	} catch (error) {
-		failures.push({ index, service, error });
+		recordFailure(error);
+		if (!settled) {
+			watched.catch(reportLateFailure);
+		}
 	}
+}
+
+/**
+ * Watches `signal` with one listener for a whole disposal. `aborted` rejects
+ * with `signal.reason` when the signal aborts; `stop()` removes the listener.
+ *
+ * @internal
+ */
+export function watchAbort(signal: DisposalSignal): {
+	aborted: Promise<never>;
+	stop(): void;
+} {
+	let reject!: (reason: unknown) => void;
+	const aborted = new Promise<never>((_, rejectAborted) => {
+		reject = rejectAborted;
+	});
+	const abort = (): void => reject(signal.reason);
+	aborted.catch(() => undefined);
+	if (signal.aborted) {
+		abort();
+	} else {
+		signal.addEventListener("abort", abort, { once: true });
+	}
+	return {
+		aborted,
+		stop: () => signal.removeEventListener("abort", abort),
+	};
 }

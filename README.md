@@ -761,8 +761,32 @@ To correct pattern 1, throw an error from the factory. Then let the caller of
 To correct pattern 2, remove the `disposeAsync()` call from the hook. The
 disposal that runs the hook already disposes the container or scope.
 
-If your shutdown needs a time limit, put the limit around your own
-`disposeAsync()` call.
+If your shutdown needs a time limit, pass a `DisposeAsyncOptions` signal:
+
+```typescript
+await container.disposeAsync({ signal: AbortSignal.timeout(10_000) });
+```
+
+When the signal aborts, `disposeAsync()` gives each cleanup one more task to
+settle. Then it stops waiting for each cleanup and factory Promise that has
+not settled. Each of them becomes a failure with `signal.reason` in the
+`DisposalError`. A service with nothing left to clean up is no failure. The
+disposal goes on with the other services and starts their cleanup, and
+`maxAsyncDisposalConcurrency` still holds: a cleanup keeps its slot until it
+settles. A cleanup that still waits for a slot when the wait for it ends never
+starts, and it is a failure too. A cleanup that fails after the abort goes to
+the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`.
+
+After an abort, the order is no longer guaranteed: a dependency can start its
+cleanup while the cleanup of its consumer still runs. A cleanup that Kizuna
+stopped waiting for can still run after `disposeAsync()` settled, and a later
+`dispose()` or `disposeAsync()` call does not wait for it. The extra task is a
+timer of 0 milliseconds, so a test with fake timers advances the timers to let
+the disposal settle. A later `disposeAsync()` call with its own
+signal stops its own wait when that signal aborts and rejects with its
+`signal.reason`; the running disposal goes on. The signal does not tell a
+disposal that waits for itself from a slow cleanup, but the shutdown ends,
+and the error names the services.
 
 ## 🏗️ Advanced Patterns
 
@@ -999,6 +1023,7 @@ It also exports these public types:
 - `DisposalOperation`
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
+- `DisposeAsyncOptions`
 - `DiagnosticListener`
 - `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`

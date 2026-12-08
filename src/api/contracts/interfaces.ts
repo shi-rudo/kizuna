@@ -1,3 +1,4 @@
+import type { DisposalSignal } from "../../core/contracts.js";
 import type { ServiceContainerToken } from "../container.js";
 import type {
 	InterfaceToken,
@@ -9,6 +10,18 @@ import type {
 	MultiRegistrationService,
 	SingleRegistrationKey,
 } from "./types.js";
+
+/** Options for `disposeAsync()`. */
+export interface DisposeAsyncOptions {
+	/**
+	 * Stops the wait for cleanup that has not settled one task after the
+	 * signal aborts, for example from `AbortSignal.timeout()`. Each such
+	 * cleanup becomes a failure with `signal.reason`, and the disposal goes on
+	 * with the other services. A cleanup that fails later goes to the
+	 * diagnostics listener.
+	 */
+	readonly signal?: DisposalSignal;
+}
 
 /**
  * Resolves registered services. The root container and every scope implement
@@ -83,8 +96,14 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 * their resolved values. The container cleans consumers before dependencies.
 	 * Independent handlers run in parallel. One rejection does not stop other
 	 * cleanup. This method then rejects with one `DisposalError`.
+	 *
+	 * With `options.signal`, the disposal stops waiting for a cleanup that has
+	 * not settled one task after the signal aborts. From then on, the order of
+	 * consumers before dependencies no longer holds, and a cleanup that the
+	 * disposal stopped waiting for can still run after it settled. A later call
+	 * while the disposal runs stops only its own wait when its signal aborts.
 	 */
-	disposeAsync(): Promise<void>;
+	disposeAsync(options?: DisposeAsyncOptions): Promise<void>;
 
 	/**
 	 * TC39 explicit-resource-management hook for the `using` syntax.

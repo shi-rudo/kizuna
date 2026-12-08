@@ -67,3 +67,18 @@ export interface ConfigurableServiceLifecycle extends ServiceLifecycle {
 export interface ServiceBuilder {
 	build(lifecycle: ConfigurableServiceLifecycle): ServiceWrapper;
 }
+
+/**
+ * The part of an `AbortSignal` that a disposal uses. A standard
+ * `AbortSignal` fits it. The type does not need the DOM or Node.js types.
+ */
+export interface DisposalSignal {
+	readonly aborted: boolean;
+	readonly reason?: unknown;
+	addEventListener(
+		type: "abort",
+		listener: () => void,
+		options?: { once?: boolean },
+	): void;
+	removeEventListener(type: "abort", listener: () => void): void;
+}
