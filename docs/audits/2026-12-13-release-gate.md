@@ -5,6 +5,86 @@ cleanup. A scope can close a shared singleton, and a resolution already in
 progress can return a closed value. Resolve both before release and rerun the
 probes below.
 
+## Recheck after PR #85 and on the PR #86 branch
+
+**Keep [release PR #74](https://github.com/shi-rudo/kizuna/pull/74) on hold.**
+At the time of this recheck (`kizuna-w7n`), its `1.0.0-rc.13` candidate
+contained #85 and still closed dependencies of abandoned consumers. The
+new abort rule passed the focused probes on #86. Verify the actual release
+head again after integration, including the package size and both P1 cases.
+
+| Snapshot | Commit | Local tests on Node 24.21.0 / Bun 1.4.4 |
+| --- | --- | --- |
+| Original audit, merge of #84 | [799ab32](https://github.com/shi-rudo/kizuna/commit/799ab32424864e2deca2893db1b72c4fccc6eccc) | 709 / 709 passed |
+| [#85](https://github.com/shi-rudo/kizuna/pull/85) merged into main | [b91ae8e](https://github.com/shi-rudo/kizuna/commit/b91ae8eb7beeebdb0ceae58a7ac05afdf35037f2) | 713 / 713 passed |
+| #74 head, identical `src` tree to #85 | [2c1acde](https://github.com/shi-rudo/kizuna/commit/2c1acdefcda7faedb1d9a04988f11d54a166cf74) | 713 / 713 passed |
+| [#86](https://github.com/shi-rudo/kizuna/pull/86) head after the budget change | [0b49f91](https://github.com/shi-rudo/kizuna/commit/0b49f913480325a73eec4952380702f4b955df8a) | 714 / 714 passed |
+
+Build, lint, type tests and examples passed on all three newer commits.
+The [CI](https://github.com/shi-rudo/kizuna/actions/runs/49139907576) and
+[E2E](https://github.com/shi-rudo/kizuna/actions/runs/49139907485) runs on
+the release head reported `action_required`. The following results come
+from local tarballs and isolated source exports.
+
+### #85 · Slots and cleanup accessors
+
+With one slot occupied by a hanging hook, aborting reported only that hook.
+Before #85 the failure list also included a plain value, an unresolved
+registration and a transient. The updated gateway example now explains
+observed lookups and warns that aliases share cleanup responsibility.
+The evidence matrix and API signature in `kizuna-ppf` still need updates.
+
+**New P2 regression · `kizuna-93v`.** The slot check in
+[`CachedInstance.needsCleanup`](https://github.com/shi-rudo/kizuna/blob/b91ae8eb7beeebdb0ceae58a7ac05afdf35037f2/src/core/scopes/cached-instance.ts#L78-L84)
+reads the hook before async disposal reads it again. Run this with
+`ContainerBuilder` from the packed module.
+
+```js
+let reads = 0, calls = 0;
+const root = new ContainerBuilder()
+  .registerSingletonFactory("resource", () => ({
+    get dispose() {
+      return ++reads === 1 ? () => { calls++; } : undefined;
+    }
+  }))
+  .build({ maxAsyncDisposalConcurrency: 1 });
+root.get("resource");
+await root.disposeAsync();
+console.log(reads, calls);
+```
+
+The original build printed `1 1`. All three newer builds printed `2 0` on
+both runtimes, also without a concurrency limit. Reversing the getter so
+only the second read returns a hook allowed it to run while another hook
+held the only slot. Select the hook once and use that selection for both
+scheduling and invocation.
+
+### #86 · Abandoned consumers and shared dependencies
+
+Eight cases per runtime combined root or scope, declared or observed lookup,
+and abort before or immediately after starting disposal. A hanging consumer
+used a repository that reached a shared pool through a hookless wrapper.
+A second pool consumer finished, and a separate branch also finished.
+
+On #74, both the repository and pool closed. On #86, both stayed open, the
+independent branch cleaned up, and the failures named the pool, repository
+and hanging consumer in registration order. All three carried the original
+abort reason. The wrapper produced no failure. Calling both disposal methods
+again left the skipped resources open, as documented.
+
+Before [#87](https://github.com/shi-rudo/kizuna/pull/87) raised the limit
+to 12 KiB, both Bun jobs failed in [#86 CI](https://github.com/shi-rudo/kizuna/actions/runs/49139688960).
+Locally the minified entry measured 11,303 bytes gzipped on Bun, 39 over
+the old 11 KiB limit on `d770ab1` and `afd3958`. After #87 merged, the
+updated #86 and #74 heads passed the size check. Their source trees match
+their respective earlier heads `afd3958` and `9197603`.
+
+All four original code examples below still reproduced on #74 and #86.
+The ownership warning in #85 changes the guidance for `kizuna-560`, while
+the child still closes the shared object.
+
+## Original audit after PR #84
+
 This review covers [799ab32](https://github.com/shi-rudo/kizuna/commit/799ab32424864e2deca2893db1b72c4fccc6eccc)
 for `kizuna-h8p`. The package manifest still says `1.0.0-rc.12`. All package
 checks used a local build of this commit.
