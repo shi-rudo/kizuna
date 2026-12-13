@@ -13,7 +13,10 @@ import {
 	type CleanupStart,
 	captureCleanupStart,
 } from "../services/disposal-order.js";
-import { observePromiseRejection } from "../services/promise-value.js";
+import {
+	observeDiscardedPromise,
+	observePromiseRejection,
+} from "../services/promise-value.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
 /** Lifetimes that keep one service value per lifecycle instance. */
@@ -129,9 +132,6 @@ export class CachedInstance {
 		this._factory.assertOpen();
 		if (!this._initialized) {
 			this.createFrom(source, resolver);
-			// A shutdown during the creation, for example from a diagnostics
-			// listener, closed this lifecycle. Its cleanup owns the value now.
-			this._factory.assertOpen();
 		}
 
 		return this._instance as T;
@@ -150,7 +150,14 @@ export class CachedInstance {
 			// Resolving the arguments can close this lifecycle.
 			this.create(this._factory.require(), args, resolved);
 		});
-		source.valueCreated(resolver, this._instance);
+		// A diagnostics listener can close the lifecycle and clear the cache
+		// before the caller receives the value.
+		const value = this._instance;
+		source.valueCreated(resolver, value);
+		if (this._factory.closedBy) {
+			observeDiscardedPromise(value);
+			throw this._factory.disposedError();
+		}
 	}
 
 	private create(
@@ -171,6 +178,7 @@ export class CachedInstance {
 		this._alias = resolved.has(factoryValue);
 		const closedBy = this._factory.closedBy;
 		if (closedBy && this._alias) {
+			observeDiscardedPromise(factoryValue);
 			throw this._factory.disposedError();
 		}
 		const instance = observePromiseRejection(factoryValue, () => {

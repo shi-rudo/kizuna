@@ -351,3 +351,62 @@ it("keeps a failed factory's lookup out of the surviving sibling's plan", () => 
 	expect(events).toEqual(["connection", "writer"]);
 	scope.dispose();
 });
+
+it.each([
+	"group",
+	"chain",
+	"listener",
+	"root",
+])("handles a discarded Promise alias after shutdown (%s)", (scenario) => {
+	const fixture = fileURLToPath(
+		new URL("./fixtures/discarded-alias.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [fixture, scenario], { stdio: "pipe" });
+});
+
+it.each([
+	"dispose",
+	"disposeAsync",
+] as const)("ignores a caught getAll failure when a sibling starts %s", async (method) => {
+	const events: string[] = [];
+	let probingSibling = true;
+	let lookup: () => unknown;
+	let lookupError: unknown;
+	let shutdown: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerScopedFactory("connection", () => {
+			lookupError = thrownBy(lookup);
+			return {
+				dispose() {
+					events.push("release");
+				},
+			};
+		})
+		.addScopedFactory("batch", (current) => {
+			if (probingSibling) return {};
+			current.get("connection");
+			return {
+				async dispose() {
+					await Promise.resolve();
+					events.push("flush");
+				},
+			};
+		})
+		.addTransientFactory("batch", (current) => {
+			if (probingSibling) shutdown = Promise.resolve(current[method]());
+			return {};
+		})
+		.build();
+	const sibling = root.startScope();
+	lookup = () => sibling.getAll("batch");
+	const scope = root.startScope();
+	scope.get("connection");
+	expect(lookupError).toBeInstanceOf(ContainerDisposedError);
+	await shutdown;
+	// Only the successful batch -> connection lookup should affect cleanup.
+	probingSibling = false;
+	scope.getAll("batch");
+	await scope.disposeAsync();
+	expect(events).toEqual(["flush", "release"]);
+	await root.disposeAsync();
+});

@@ -1,4 +1,23 @@
 import type { ObservedFactoryValue } from "../../api/contracts/types.js";
+import { ignoreUnawaitedFailure } from "./async-dispose.js";
+
+/**
+ * A failed resolution leaves no caller to handle this Promise. Observe it
+ * without waiting for it or taking ownership of the value. The intrinsic
+ * then accepts Promises from other realms and never starts a lazy thenable.
+ * @internal
+ */
+export function observeDiscardedPromise(value: unknown): void {
+	try {
+		void Promise.prototype.then.call(
+			value,
+			ignoreUnawaitedFailure,
+			ignoreUnawaitedFailure,
+		);
+	} catch {
+		// A non-Promise has no rejection to observe.
+	}
+}
 
 /**
  * Returns a Promise-like service value that runs a callback before it rejects.

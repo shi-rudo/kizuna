@@ -281,3 +281,45 @@ describe("an alias of an async singleton", () => {
 		expect(value.cleanups).toBe(1);
 	});
 });
+
+it("leaves a fulfilled alias chain with its root after the scope closes", async () => {
+	const pending = Promise.withResolvers<ReturnType<typeof countingPool>>();
+	let shutdown: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", () => pending.promise)
+		.registerSingletonFactory("db", ["pool"], (value) => value)
+		.registerScopedFactory("client", (current) => {
+			const db = current.get("db");
+			shutdown = current.disposeAsync();
+			return db;
+		})
+		.build();
+	const scope = root.startScope();
+	expect(() => scope.get("client")).toThrow(ContainerDisposedError);
+	await shutdown;
+	const pool = countingPool();
+	pending.resolve(pool);
+	expect(await root.get("db")).toBe(pool);
+	expect(pool.cleanups).toBe(0);
+	await root.disposeAsync();
+	expect(pool.cleanups).toBe(1);
+});
+
+it("keeps a delivered alias rejection visible and retries the failed creation", async () => {
+	const pending = Promise.withResolvers<never>();
+	const failure = new Error("pool unavailable");
+	const pool = countingPool();
+	let attempts = 0;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", () =>
+			++attempts === 1 ? pending.promise : Promise.resolve(pool),
+		)
+		.addSingletonFactory("batch", ["pool"], (value) => value)
+		.build();
+	const [alias] = root.getAll("batch");
+	pending.reject(failure);
+	await expect(alias).rejects.toBe(failure);
+	await expect(root.getAll("batch")[0]).resolves.toBe(pool);
+	await root.disposeAsync();
+	expect(pool.cleanups).toBe(1);
+});

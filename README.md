@@ -1271,9 +1271,10 @@ If the last factory in a `getAll()` call closes the container, Kizuna rejects
 the whole group when it contains a cached service. An earlier member may
 already have been cleaned up.
 
-If `getAll()` throws, Kizuna handles rejections of transient Promises in
-the discarded group. It does not start lazy thenables or clean up transient
-values. When `getAll()` returns the group, the caller handles its Promises.
+If `getAll()` throws, Kizuna handles rejections of Promises in the discarded
+group, including cached aliases. It does not start lazy thenables or clean up
+transient values. A failed lookup adds no dependency, even if a factory
+catches the error. Callers handle the Promises they receive.
 
 The original owner still cleans up an alias, even if the factory returns it
 after shutdown starts or its Promise settles after `dispose()`. A scope
