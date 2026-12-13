@@ -67,8 +67,8 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * In one disposal layer, the higher number is disposed first.
 	 */
 	created = 0;
-	/** A successful group lookup returned this cached value, possibly in another scope. */
-	groupValueDelivered = false;
+	/** Shared by all scopes that use the same cached group member. */
+	groupDelivery: InstanceSource<ServiceResolver>["groupDelivery"];
 
 	constructor(
 		name: string,
@@ -110,7 +110,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		container[trackCreation](this.observed, create);
 		this.created = ++creations;
 		// A retry after rejection creates a different Promise.
-		this.groupValueDelivered = false;
+		this.groupDelivery = undefined;
 	}
 
 	/**

@@ -486,3 +486,79 @@ it("preserves rejection reporting for an alias delivered before another group lo
 	);
 	execFileSync(process.execPath, [fixture], { stdio: "pipe" });
 });
+
+describe("shutdown during inspection of a returned Promise", () => {
+	it.each([
+		"creation",
+		"cleanup",
+	] as const)("waits for delayed %s before releasing a dependency", async (delay) => {
+		const events: string[] = [];
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		const gate = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: inspecting this dependency starts disposal.
+				get then() {
+					close?.();
+					return undefined;
+				},
+				dispose() {
+					events.push("release");
+				},
+			}))
+			.registerScopedFactory("writer", async (current) => {
+				current.get("connection");
+				close = () => {
+					close = undefined;
+					shutdown = current.disposeAsync();
+				};
+				if (delay === "creation") await gate.promise;
+				return {
+					async dispose() {
+						if (delay === "cleanup") await gate.promise;
+						events.push("flush");
+					},
+				};
+			})
+			.build();
+		const scope = root.startScope();
+		expect(() => scope.get("writer")).toThrow(ContainerDisposedError);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const before = [...events];
+		gate.resolve();
+		await shutdown;
+		expect(before).toEqual([]);
+		expect(events).toEqual(["flush", "release"]);
+		await root.disposeAsync();
+	});
+
+	it("reports a cleanup failure to the disposal that the getter started", async () => {
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		const failure = new Error("flush failed");
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: inspecting this dependency starts disposal.
+				get then() {
+					close?.();
+					return undefined;
+				},
+			}))
+			.registerScopedFactory("writer", async (current) => {
+				current.get("connection");
+				close = () => {
+					close = undefined;
+					shutdown = current.disposeAsync();
+				};
+				return {
+					dispose() {
+						throw failure;
+					},
+				};
+			})
+			.build();
+		expect(() => root.get("writer")).toThrow(ContainerDisposedError);
+		await expect(shutdown).rejects.toMatchObject({ errors: [failure] });
+	});
+});

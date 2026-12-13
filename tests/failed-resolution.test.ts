@@ -142,3 +142,25 @@ it("leaves a delivered transient Promise and its rejection to the caller", async
 	await expect(result).rejects.toThrow("job failed");
 	await root.disposeAsync();
 });
+
+it("retries a rejected cached alias after a later group member failed", async () => {
+	const pending = Promise.withResolvers<string>();
+	let attempts = 0;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", () =>
+			++attempts === 1 ? pending.promise : Promise.resolve("ready"),
+		)
+		.addSingletonFactory("jobs", ["pool"], (pool) => pool)
+		.addTransientFactory("jobs", () => {
+			if (attempts === 1) throw new Error("group failed");
+			return {};
+		})
+		.build();
+
+	expect(() => root.getAll("jobs")).toThrow(ServiceResolutionError);
+	pending.reject(new Error("first attempt"));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	await expect(root.getAll("jobs")[0]).resolves.toBe("ready");
+	expect(attempts).toBe(2);
+	await root.disposeAsync();
+});

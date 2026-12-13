@@ -1271,12 +1271,13 @@ If the last factory in a `getAll()` call closes the container, Kizuna rejects
 the whole group when it contains a cached service. An earlier member may
 already have been cleaned up.
 
-If `getAll()` throws, Kizuna handles rejections of Promises it could not
-return, including cached aliases. If an earlier lookup already returned a
-cached Promise, a later failed lookup leaves its rejection to the original
-caller. A retry after rejection creates a new Promise. Kizuna does not start
-lazy thenables or clean up transient values. A failed lookup adds no
-dependency, even if a factory catches the error.
+If `getAll()` throws, another lookup can still return a pending cached
+alias. Kizuna checks delivery when the Promise rejects. If any lookup
+returned it, the caller handles the rejection, regardless of which lookup
+failed first. Kizuna handles the rejection if no lookup returned it. A retry
+after rejection creates a new Promise. Kizuna handles discarded transient
+Promises immediately, without starting lazy thenables or cleaning up transient
+values. A failed lookup adds no dependency, even if a factory catches the error.
 
 The original owner still cleans up an alias, even if the factory returns it
 after shutdown starts or its Promise settles after `dispose()`. A scope
@@ -1286,8 +1287,7 @@ if the factory returned a value. The application must dispose the scope.
 
 A singleton factory that disposes its resolver disposes the root, even when
 a scope asked for the singleton. For a new value that the factory owns,
-cleanup depends on how shutdown started. These rules also apply if a `then`
-getter starts shutdown while Kizuna checks the result or a dependency.
+cleanup depends on when shutdown started.
 
 - After `dispose()`, the value uses its synchronous cleanup. A cleanup failure
   becomes the `cause`. An asynchronous cleanup or a Promise value produces the
@@ -1296,10 +1296,13 @@ getter starts shutdown while Kizuna checks the result or a dependency.
   registration waits for that cleanup before its declared dependencies start
   their cleanup, as in the normal disposal order. A cleanup failure appears in
   the `DisposalError`.
-- A Promise value is the exception. `disposeAsync()` does not wait for that
-  value, so an `async` factory that calls `disposeAsync()` before its first
-  `await` and then waits for it cannot block it. Cleanup starts when the
-  Promise fulfills. If the cleanup hook fails, a
+- If a dependency's `then` getter starts `disposeAsync()` while Kizuna checks
+  for aliases, the factory has already returned. Disposal waits for the
+  returned Promise and its cleanup before releasing the dependency.
+- If shutdown already started while the factory was running or Kizuna was
+  reading the result's `then` property, the Promise itself may be waiting
+  for `disposeAsync()`. In this case disposal does not wait for the Promise.
+  Cleanup starts when the Promise fulfills. If the cleanup hook fails, a
   [diagnostics listener](#diagnostics) receives `UNAWAITED_CLEANUP_FAILED`.
   A rejected factory Promise produces no value to clean up.
 

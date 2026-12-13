@@ -5,6 +5,7 @@
 		"moduleResolution": "NodeNext",
 		"lib": ["ESNext"],
 		"strict": true,
+		"exactOptionalPropertyTypes": true,
 		"noEmit": true,
 		"skipLibCheck": false
 	},

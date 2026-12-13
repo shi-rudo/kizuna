@@ -64,3 +64,33 @@ pending.reject(new Error("retry failed"));
 await new Promise((resolve) => setTimeout(resolve, 5));
 assert.deepEqual(unhandled, []);
 await root.disposeAsync();
+
+// A failed lookup can happen first. A later caller may still receive
+// the same pending alias before the rejection reaches its lifecycle.
+for (const handled of [true, false]) {
+	const attempt = Promise.withResolvers();
+	let first = true;
+	const container = new ContainerBuilder()
+		.registerSingletonFactory("pool", () => attempt.promise)
+		.addSingletonFactory("batch", ["pool"], (pool) => pool)
+		.addTransientFactory("batch", () => {
+			if (first) throw new Error("first lookup failed");
+			return {};
+		})
+		.build();
+	const a = container.startScope();
+	const b = container.startScope();
+	assert.throws(() => a.getAll("batch"), ServiceResolutionError);
+	first = false;
+	const [alias] = b.getAll("batch");
+	assert.equal(b.getAll("batch")[0], alias);
+	const error = new Error("shared failure");
+	const caught = handled ? alias.catch((reason) => reason) : undefined;
+	attempt.reject(error);
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	if (handled) assert.equal(await caught, error);
+	assert.deepEqual(unhandled.splice(0), handled ? [] : [error]);
+	await a.disposeAsync();
+	await b.disposeAsync();
+	await container.disposeAsync();
+}

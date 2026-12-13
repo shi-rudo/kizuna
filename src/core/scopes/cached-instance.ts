@@ -50,7 +50,7 @@ export class CachedInstance {
 	 */
 	private _creating = false;
 	/**
-	 * A plain value that the factory returned after an asynchronous close.
+	 * A value to clean up in the disposal plan after an asynchronous close.
 	 * `disposeAsync()` of this lifecycle cleans it up before dependencies are
 	 * disposed, so its hook starts like the hook of a cached value.
 	 */
@@ -152,7 +152,7 @@ export class CachedInstance {
 			const factory = this._factory.require();
 			this._creating = true;
 			try {
-				this.create(factory(...args), resolved);
+				this.create(factory(...args), resolved, source);
 			} finally {
 				this._creating = false;
 			}
@@ -167,15 +167,27 @@ export class CachedInstance {
 		}
 	}
 
-	private create(factoryValue: unknown, resolved: ReadonlySet<unknown>): void {
+	private create<TResolver>(
+		factoryValue: unknown,
+		resolved: ReadonlySet<unknown>,
+		source: InstanceSource<TResolver>,
+	): void {
 		const alias = resolved.has(factoryValue);
 		const instance = observePromiseRejection(factoryValue, () => {
+			// A handler attached on the first failed lookup would also hide
+			// an ignored rejection from a later successful lookup.
+			if (source.groupDelivery === "discarded") {
+				observeDiscardedPromise(instance);
+			}
 			// Until its own cleanup starts, a rejected value leaves the cache.
 			if (!this._factory.isDisposed && this._instance === instance) {
 				this._instance = undefined;
 				this._initialized = false;
 			}
 		});
+		// Once the result is normalized, shutdown during a dependency
+		// lookup can safely wait for this Promise in the disposal plan.
+		const closedBeforeInspection = this._factory.closedBy !== null;
 		if (!alias && isPromiseLike(instance)) {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
@@ -202,7 +214,11 @@ export class CachedInstance {
 				observeDiscardedPromise(instance);
 				throw this._factory.disposedError();
 			}
-			throw this.discardValueCreatedAfterClose(instance, closedBy);
+			throw this.discardValueCreatedAfterClose(
+				instance,
+				closedBy,
+				closedBeforeInspection,
+			);
 		}
 		this._alias = alias;
 		this._instance = instance;
@@ -255,7 +271,7 @@ export class CachedInstance {
 				await Promise.resolve();
 			}
 			if (this._lateValue) {
-				await cleanUp(this._lateValue.value, start);
+				await cleanUp(this._lateValue.value, start, () => this._alias);
 			}
 		} finally {
 			this.clear();
@@ -269,17 +285,19 @@ export class CachedInstance {
 	 * After `dispose()`, the value runs its synchronous cleanup, and a failure
 	 * becomes the cause. After `disposeAsync()`, `disposeAsync()` of this
 	 * lifecycle runs the asynchronous cleanup of the value before its
-	 * dependencies are disposed. A Promise value is the exception: an `async`
-	 * factory that calls `disposeAsync()` before its first `await` can then
-	 * wait for it, so its cleanup starts without a waiter and a later failure
-	 * goes to the unawaited-failure sink.
+	 * dependencies are disposed. When shutdown already started before the
+	 * factory result was normalized, the Promise itself may be waiting for
+	 * disposal. Only that case needs cleanup without a waiter.
 	 */
 	private discardValueCreatedAfterClose(
 		value: unknown,
 		closedBy: DisposalMode,
+		closedBeforeInspection: boolean,
 	): ContainerDisposedError {
 		if (closedBy === "async") {
-			if (isPromiseLike(value)) {
+			// A getter on a dependency can start shutdown after the factory
+			// returned. In that case the plan must still await the consumer.
+			if (closedBeforeInspection && isPromiseLike(value)) {
 				void this.cleanupWhenFulfilled(value, invokeAsyncDispose).catch(
 					this._reportUnawaitedFailure,
 				);
@@ -335,7 +353,7 @@ export class CachedInstance {
 async function cleanUp(
 	value: unknown,
 	start: CleanupStart,
-	isAlias: () => boolean = () => false,
+	isAlias: () => boolean,
 ): Promise<void> {
 	const settled = isPromiseLike(value) ? await value : value;
 	if (!isAlias()) {

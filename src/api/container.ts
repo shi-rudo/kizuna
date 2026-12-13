@@ -76,15 +76,18 @@ const resolveService = (
 	container: Container<ServiceRegistry>,
 ): unknown => service.resolve(container);
 
-/** A later failed lookup must not handle an earlier caller's rejection. */
+/** A cached member can still reach a caller before its Promise rejects. */
 function discardGroup(
 	group: readonly ServiceWrapper[],
 	values: unknown[],
 ): void {
 	// forEach skips the unfilled slots when a factory failed partway through.
 	values.forEach((value, index) => {
-		if (!group[index].groupValueDelivered) {
+		const service = group[index];
+		if (service.getLifetime() === "transient") {
 			observeDiscardedPromise(value);
+		} else {
+			service.groupDelivery ??= "discarded";
 		}
 	});
 }
@@ -748,7 +751,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			for (let index = 0; index < resolvers.length; index++) {
 				const service = resolvers[index];
 				if (service.getLifetime() !== "transient") {
-					service.groupValueDelivered = true;
+					service.groupDelivery = "delivered";
 					if (this.creating.length > 0) {
 						this.catalog.resolvedValue(values[index]);
 					}
