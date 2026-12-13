@@ -207,6 +207,11 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * Checks if the resolver has been disposed.
 	 * @returns true if disposed, false otherwise
 	 */
+	/** True while the cleanup of the lifecycle has work to wait for. */
+	needsCleanup(): boolean {
+		return this._lifecycle?.needsCleanup === true;
+	}
+
 	isDisposed(): boolean {
 		return this._lifecycle === null;
 	}

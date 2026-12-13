@@ -38,6 +38,7 @@ It also exports these public types:
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
 - `DisposeAsyncOptions`
+- `DisposalSignal`
 - `DiagnosticListener`
 - `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`

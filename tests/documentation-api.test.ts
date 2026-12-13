@@ -684,6 +684,7 @@ describe("published feature evidence", () => {
 			"ContainerBuildOptions",
 			"DiagnosticsOptions",
 			"DisposeAsyncOptions",
+			"DisposalSignal",
 			"DiagnosticListener",
 			"DiagnosticListenerErrorHandler",
 			"DiagnosticLevel",

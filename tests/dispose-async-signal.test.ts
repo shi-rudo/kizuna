@@ -283,4 +283,24 @@ describe("disposeAsync() with an abort signal", () => {
 
 		expect(error).toBe(reason);
 	});
+
+	it("lists no service with nothing to clean up under a concurrency limit", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.registerSingletonFactory("neverResolved", () => ({}))
+			.registerSingletonFactory("plain", () => ({}))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("hanging");
+		container.get("plain");
+
+		const error = await rejection(
+			container.disposeAsync({ signal: AbortSignal.abort(new Error("late")) }),
+		);
+
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"hanging",
+		]);
+	});
 });

@@ -42,6 +42,12 @@ export interface InstanceSource<TResolver> {
 export interface ServiceLifecycle {
 	readonly lifetime: ServiceLifetime;
 	readonly valueOwnership: ServiceValueOwnership;
+	/**
+	 * True while the cleanup of the lifecycle has work to wait for: a value
+	 * with a cleanup hook, a Promise value, or a running creation. A lifecycle
+	 * without this field never has such work.
+	 */
+	readonly needsCleanup?: boolean;
 	getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,

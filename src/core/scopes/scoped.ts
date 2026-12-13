@@ -62,6 +62,11 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 */
 	private readonly _cache = new CachedInstance(this.lifetime);
 
+	/** True while the cleanup of the cache has work to wait for. */
+	get needsCleanup(): boolean {
+		return this._cache.needsCleanup;
+	}
+
 	/**
 	 * Sets the factory function that will be used to create instances within this scope.
 	 *

@@ -36,6 +36,7 @@
  * @packageDocumentation
  */
 
+export type { DisposalSignal } from "../core/contracts.js";
 export type {
 	ContainerBuiltEvent,
 	ContainerDisposedEvent,

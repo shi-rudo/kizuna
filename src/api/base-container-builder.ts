@@ -133,7 +133,7 @@ export abstract class BaseContainerBuilder {
 
 	/**
 	 * Appends a service wrapper to the multi-registration list for the given key.
-	 * Guards against collision with single-registrations.
+	 * The caller checks the key first with `validateMultiServiceName()`.
 	 * @protected
 	 * @param {string} serviceName - The key for the multi-registration
 	 * @param {ServiceWrapper} resolver - The service wrapper to append

@@ -54,9 +54,10 @@ settles, so the limit still holds; a cleanup that still waits for a slot never
 starts. After an abort, the order of consumers before dependencies no longer
 holds, and a cleanup that the disposal stopped waiting for can run after the
 disposal settled. The caller chose to stop waiting, so the disposal reports
-these services instead of waiting for them. A limit around the call could only stop waiting
-for the whole disposal. The signal also starts the cleanup of the remaining
-services and names in the `DisposalError` each service that did not settle.
+these services instead of waiting for them. A limit around the call could only
+stop waiting for the whole disposal. The signal also starts the cleanup of the
+remaining services that have a free slot, and it names in the `DisposalError`
+each service that did not settle.
 
 Kizuna detects the one form that it can see. A cleanup hook can call
 `disposeAsync()` of its own container while Kizuna starts the hook, before the
