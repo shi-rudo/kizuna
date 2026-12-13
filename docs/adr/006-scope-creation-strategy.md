@@ -8,7 +8,9 @@ root cannot create services anymore. Revised on 2026-12-03: a scope uses the
 wrapper of the root for a singleton and resolves it through the singleton
 resolver of the root (ADR-015). Revised on 2026-12-08: a scope stops resolving
 once its root starts its disposal, also for the services that it created
-before.
+before. Revised on 2026-12-13: a cached value that is one of the values its
+creation resolved is an alias; the registration that it came from owns its
+cleanup, so a scope never closes a root singleton.
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.

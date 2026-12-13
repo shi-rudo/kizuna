@@ -47,6 +47,8 @@ export class ServiceCatalog {
 	readonly creating: Set<string>[] = [];
 	/** The observed dependencies of each creation on `creating`; none for a step. */
 	private readonly owners: (Set<string> | undefined)[] = [];
+	/** The values that each level of `creating` resolved so far. */
+	private readonly resolved: Set<unknown>[] = [];
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
@@ -159,13 +161,16 @@ export class ServiceCatalog {
 	/**
 	 * Runs a creation. When it succeeds, the keys that it resolved become
 	 * dependencies in `observed`. A plan that is built while it runs uses its
-	 * lookups so far, but only for that plan. A new key drops the computed plan. After the
-	 * release, the plan stays as it is.
+	 * lookups so far, but only for that plan. A new key drops the computed
+	 * plan. After the release, the plan stays as it is. Returns the values
+	 * that the creation resolved.
 	 */
-	track(observed: Set<string>, create: () => void): void {
-		for (const key of this.collect(create, observed)) {
+	track(observed: Set<string>, create: () => void): ReadonlySet<unknown> {
+		const level = this.collect(create, observed);
+		for (const key of level.keys) {
 			this.record(observed, key);
 		}
+		return level.values;
 	}
 
 	/** Adds `key` to `observed`. A new key drops the computed plan. */
@@ -178,37 +183,53 @@ export class ServiceCatalog {
 
 	/**
 	 * Runs one resolution step of a creation. When it succeeds, its key and the
-	 * keys that it resolved count for the creation around it. A failed step
-	 * adds nothing: a factory can catch its error.
+	 * keys that it resolved count for the creation around it, and its value
+	 * counts as a value that the creation resolved. A failed step adds nothing:
+	 * a factory can catch its error.
 	 */
 	observe<T>(key: string, resolve: () => T): T {
 		let value: T | undefined;
-		const keys = this.collect(() => {
+		const level = this.collect(() => {
 			value = resolve();
 		});
-		const outer = this.creating[this.creating.length - 1];
-		outer.add(key);
-		for (const inner of keys) {
-			outer.add(inner);
+		const top = this.creating.length - 1;
+		const keys = this.creating[top];
+		keys.add(key);
+		for (const inner of level.keys) {
+			keys.add(inner);
+		}
+		const values = this.resolved[top];
+		values.add(value);
+		if (Array.isArray(value)) {
+			for (const member of value) {
+				values.add(member);
+			}
 		}
 		return value as T;
 	}
 
 	/**
-	 * Runs `run` on its own level of the stack and returns the keys it
-	 * resolved. `observed` names the creation that the level belongs to.
+	 * Runs `run` on its own level of the stack and returns the keys and the
+	 * values that it resolved. `observed` names the creation that the level
+	 * belongs to.
 	 */
-	private collect(run: () => void, observed?: Set<string>): Set<string> {
+	private collect(
+		run: () => void,
+		observed?: Set<string>,
+	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();
+		const values = new Set<unknown>();
 		this.creating.push(keys);
 		this.owners.push(observed);
+		this.resolved.push(values);
 		try {
 			run();
 		} finally {
 			this.creating.pop();
 			this.owners.pop();
+			this.resolved.pop();
 		}
-		return keys;
+		return { keys, values };
 	}
 
 	/**

@@ -276,8 +276,11 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * on the root or on one of its containers becomes a dependency of the value.
 	 * @internal
 	 */
-	[trackCreation](observed: Set<string>, create: () => void): void {
-		this.catalog.track(observed, create);
+	[trackCreation](
+		observed: Set<string>,
+		create: () => void,
+	): ReadonlySet<unknown> {
+		return this.catalog.track(observed, create);
 	}
 
 	/**
