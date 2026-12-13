@@ -1,5 +1,8 @@
 # Release audit · 13 December 2026
 
+The [review of the published 1.0.0-rc.13 package](./2026-12-13-rc13-review.md)
+supersedes the pre-release checks below.
+
 **Hold the release.** Two P1 findings let callers receive a resource after
 cleanup. A scope can close a shared singleton, and a resolution already in
 progress can return a closed value. Resolve both before release and rerun the
