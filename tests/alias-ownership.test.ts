@@ -190,4 +190,22 @@ describe("an alias of an async singleton", () => {
 
 		expect(db.cleanups).toBe(1);
 	});
+
+	it("does not wait for a pending singleton to dispose a scope", async () => {
+		const value = countingPool();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("slow", () => new Promise<never>(() => {}))
+			.registerScopedFactory("x", ["slow"], () => Promise.resolve(value))
+			.build();
+		const scope = container.startScope();
+		await scope.get("x");
+
+		const settled = await Promise.race([
+			scope.disposeAsync().then(() => "settled"),
+			new Promise((resolve) => setTimeout(() => resolve("pending"), 100)),
+		]);
+
+		expect(settled).toBe("settled");
+		expect(value.cleanups).toBe(1);
+	});
 });

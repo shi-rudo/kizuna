@@ -111,10 +111,10 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-13, after the alias rule for returned dependencies:
 
-- Root entry, minified ESM, gzip: 11.38 KiB, budget 12 KiB
+- Root entry, minified ESM, gzip: 11.36 KiB, budget 12 KiB
 - Shipped `dist/index.mjs`, gzip: 26.0 KiB, budget 27 KiB
-- Packed tarball: 245.7 KiB, budget 256 KiB
-- Unpacked package: 1103.1 KiB, budget 1165 KiB
+- Packed tarball: 245.3 KiB, budget 256 KiB
+- Unpacked package: 1101.5 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of
