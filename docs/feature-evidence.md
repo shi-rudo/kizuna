@@ -111,7 +111,7 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-13, after the follow-ups of the abort signal:
 
-- Root entry, minified ESM, gzip: 10.90 KiB, budget 11 KiB
+- Root entry, minified ESM, gzip: 10.90 KiB, budget 12 KiB
 - Shipped `dist/index.mjs`, gzip: 24.9 KiB, budget 27 KiB
 - Packed tarball: 237.0 KiB, budget 256 KiB
 - Unpacked package: 1067.5 KiB, budget 1165 KiB
@@ -124,6 +124,11 @@ feature change does not raise it.
 On 2026-12-08, a maintainer raised this budget from 10 KiB to 11 KiB. The
 fixes for disposal order, factory dependencies, and shutdown after
 `1.0.0-rc.12` need more code than the 26 bytes that were left.
+
+On 2026-12-13, a maintainer raised it again, from 11 KiB to 12 KiB. The
+release-gate audit found two release blockers and two more bugs in disposal
+and in the injected factory form. Their fixes need more code than the bytes
+that were left.
 
 The other three budgets are 25 % above the values of 2026-11-16. Most of these
 values are source maps, comments, the README, and the agent skill. These
