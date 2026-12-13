@@ -133,9 +133,13 @@ export class ServiceCatalog {
 		indices: Iterable<number>,
 		owner: DisposalOwner<ServiceWrapper>,
 	): readonly number[] {
-		const layers = this.hasRunningLookups()
-			? createDisposalLayers(this.disposalPlan())
-			: (this.layers ??= createDisposalLayers(this.disposalPlan()));
+		let layers: readonly number[];
+		if (this.hasRunningLookups()) {
+			layers = createDisposalLayers(this.disposalPlan());
+		} else {
+			this.layers ??= createDisposalLayers(this.disposalPlan());
+			layers = this.layers;
+		}
 		return createDisposalSequence(
 			indices,
 			layers,
@@ -145,9 +149,11 @@ export class ServiceCatalog {
 
 	/** The group of each registration index in the disposal plan. */
 	disposalGroupOf(): readonly number[] {
-		return this.hasRunningLookups()
-			? createGroupIndex(this.disposalPlan())
-			: (this.groupOf ??= createGroupIndex(this.disposalPlan()));
+		if (this.hasRunningLookups()) {
+			return createGroupIndex(this.disposalPlan());
+		}
+		this.groupOf ??= createGroupIndex(this.disposalPlan());
+		return this.groupOf;
 	}
 
 	/**
