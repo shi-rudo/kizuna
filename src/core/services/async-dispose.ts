@@ -152,10 +152,18 @@ export function selectAsyncCleanup(
 		return undefined;
 	}
 	const obj = instance as Record<PropertyKey, unknown>;
-	for (const key of [Symbol.asyncDispose, Symbol.dispose, "dispose"]) {
+	const asyncHook = obj[Symbol.asyncDispose];
+	if (typeof asyncHook === "function") {
+		return () => asyncHook.call(instance);
+	}
+	for (const key of [Symbol.dispose, "dispose"]) {
 		const hook = obj[key];
 		if (typeof hook === "function") {
-			return () => hook.call(instance);
+			// A sync hook counts as async only when it returns a Promise.
+			return () => {
+				const result = hook.call(instance);
+				return isPromiseLike(result) ? result : undefined;
+			};
 		}
 	}
 	return undefined;

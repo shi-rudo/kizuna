@@ -300,7 +300,6 @@ describe("a cleanup hook behind a getter", () => {
 
 	it("reports a value whose hook lookup throws and still cleans up the others", async () => {
 		const cleaned: string[] = [];
-		const failure = new Error("revoked");
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("broken", () => {
 				const { proxy, revoke } = Proxy.revocable({}, {});
@@ -321,7 +320,6 @@ describe("a cleanup hook behind a getter", () => {
 			(rejection: unknown) => rejection,
 		);
 
-		void failure;
 		expect(cleaned).toEqual(["other"]);
 		expect(error).toMatchObject({
 			failures: [expect.objectContaining({ serviceKey: "broken" })],
