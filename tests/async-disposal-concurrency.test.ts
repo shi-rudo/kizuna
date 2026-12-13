@@ -177,3 +177,100 @@ describe("async cleanup concurrency", () => {
 		expect(probe.mostRunning).toBe(1);
 	});
 });
+
+/** A cleanup that holds its slot until the test finishes it. */
+const holdingCleanup = (events: string[]) => {
+	let finish: () => void = () => undefined;
+	return {
+		finish: () => finish(),
+		value: {
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push("holder:start");
+				await new Promise<void>((resolve) => {
+					finish = resolve;
+				});
+				events.push("holder:end");
+			},
+		},
+	};
+};
+
+const recordingValue = (name: string, events: string[]) => ({
+	async [Symbol.asyncDispose](): Promise<void> {
+		events.push(name);
+	},
+});
+
+const settleMicrotasks = async (): Promise<void> => {
+	for (let round = 0; round < 20; round++) {
+		await Promise.resolve();
+	}
+};
+
+describe("a cleanup with work waits for a slot", () => {
+	it("waits for a slot for a Promise value", async () => {
+		const events: string[] = [];
+		const holder = holdingCleanup(events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("holder", () => holder.value)
+			.registerSingletonFactory("asyncValue", async () =>
+				recordingValue("asyncValue", events),
+			)
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("holder");
+		await container.get("asyncValue");
+
+		const disposal = container.disposeAsync();
+		await settleMicrotasks();
+		const whileHolding = [...events];
+		holder.finish();
+		await disposal;
+
+		expect(whileHolding).toEqual(["holder:start"]);
+	});
+
+	it("waits for a slot for a factory that disposes its own container", async () => {
+		const events: string[] = [];
+		const holder = holdingCleanup(events);
+		let disposal: Promise<void> = Promise.resolve();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("holder", () => holder.value)
+			.registerSingletonFactory("late", (current) => {
+				disposal = current.disposeAsync();
+				return recordingValue("late", events);
+			})
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("holder");
+		expect(() => container.get("late")).toThrow();
+
+		await settleMicrotasks();
+		const whileHolding = [...events];
+		holder.finish();
+		await disposal;
+
+		expect(whileHolding).toEqual(["holder:start"]);
+	});
+
+	it("waits for a slot for a late value whose group starts after its consumer", async () => {
+		const events: string[] = [];
+		const holder = holdingCleanup(events);
+		let disposal: Promise<void> = Promise.resolve();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("holder", () => holder.value)
+			.registerSingletonFactory("late", (current) => {
+				disposal = current.disposeAsync();
+				return recordingValue("late", events);
+			})
+			.registerSingletonFactory("consumer", ["late"], () => ({}))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("holder");
+		expect(() => container.get("consumer")).toThrow();
+
+		await settleMicrotasks();
+		const whileHolding = [...events];
+		holder.finish();
+		await disposal;
+
+		expect(whileHolding).toEqual(["holder:start"]);
+	});
+});
