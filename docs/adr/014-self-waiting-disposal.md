@@ -51,9 +51,12 @@ it stops waiting for each cleanup and factory Promise that has not settled,
 records it as a failure with `signal.reason`, and goes on with the other
 services. A cleanup keeps its slot of `maxAsyncDisposalConcurrency` until it
 settles, so the limit still holds; a cleanup that still waits for a slot never
-starts. After an abort, the order of consumers before dependencies no longer
-holds, and a cleanup that the disposal stopped waiting for can run after the
-disposal settled. The caller chose to stop waiting, so the disposal reports
+starts. After an abort, the disposal starts no cleanup of a service whose
+consumer cleanup it stopped waiting for, also not of the services below it: a
+slow consumer may still write into them, and a closed pool would cut those
+writes off. These services stay open and are failures. A dependency whose
+consumers settled still starts its cleanup. A cleanup that the disposal
+stopped waiting for can run after the disposal settled. The caller chose to stop waiting, so the disposal reports
 these services instead of waiting for them. A limit around the call could only
 stop waiting for the whole disposal. The signal also starts the cleanup of the
 remaining services that have a free slot, and it names in the `DisposalError`

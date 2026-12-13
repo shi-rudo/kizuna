@@ -786,8 +786,11 @@ settles. A cleanup that still waits for a slot when the wait for it ends never
 starts, and it is a failure too. A cleanup that fails after the abort goes to
 the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`.
 
-After an abort, the order is no longer guaranteed: a dependency can start its
-cleanup while the cleanup of its consumer still runs. A cleanup that Kizuna
+After an abort, Kizuna starts no cleanup of a service whose consumer cleanup it
+stopped waiting for, also not of the services below it. The consumer may
+still use them, for example to flush data into a pool, so they stay open. Each
+of them with cleanup work is a failure with `signal.reason`. A dependency
+whose consumers settled still starts its cleanup. A cleanup that Kizuna
 stopped waiting for can still run after `disposeAsync()` settled, and a later
 `dispose()` or `disposeAsync()` call does not wait for it. The extra task is a
 timer of 0 milliseconds, so a test with fake timers advances the timers to let

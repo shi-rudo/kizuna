@@ -397,10 +397,16 @@ export async function disposeByPlan<
 	const ready = [...plan.rootGroups];
 	let nextReady = 0;
 	let settledGroups = 0;
+	/**
+	 * Groups that must not start: a consumer cleanup still runs that the
+	 * disposal stopped waiting for, so it may still use these services.
+	 */
+	const abandoned = plan.groups.map(() => false);
 
 	const settle = (groupIndex: number): void => {
 		settledGroups++;
 		for (const dependencyGroup of plan.groups[groupIndex].dependencyGroups) {
+			abandoned[dependencyGroup] ||= abandoned[groupIndex];
 			remainingConsumerGroups[dependencyGroup]--;
 			if (remainingConsumerGroups[dependencyGroup] === 0) {
 				ready.push(dependencyGroup);
@@ -417,15 +423,21 @@ export async function disposeByPlan<
 				const tasks: Promise<void>[] = [];
 				for (const index of plan.groups[groupIndex].members) {
 					const service = owner.ownedAt(index);
-					if (service !== undefined) {
+					if (service !== undefined && abandoned[groupIndex]) {
+						if (service.needsCleanup()) {
+							failures.push({ index, service, error: signal?.reason });
+						}
+					} else if (service !== undefined) {
 						// The cleanup keeps its slot until it settles, also after an abort.
 						// A cleanup that still waits for a slot when the wait for it ends
 						// never starts: it cannot run after the disposal reported.
 						// A service without cleanup work needs no slot: its cleanup only
 						// closes the lifecycle and settles at once.
 						let gaveUp = false;
+						let started = false;
 						const start = async (): Promise<void> => {
 							if (!gaveUp) {
+								started = true;
 								await startCleanupOf(owner, () => service.disposeAsync());
 							}
 						};
@@ -437,10 +449,13 @@ export async function disposeByPlan<
 								cleanup,
 								abort?.aborted,
 								(error) => {
-									gaveUp = true;
 									failures.push({ index, service, error });
 								},
 								(error) => reportLateFailure(service, error),
+								() => {
+									gaveUp = true;
+									abandoned[groupIndex] ||= started;
+								},
 							),
 						);
 					}
@@ -476,6 +491,7 @@ async function waitForCleanup(
 	aborted: Promise<never> | undefined,
 	recordFailure: (error: unknown) => void,
 	reportLateFailure: (error: unknown) => void,
+	giveUp: () => void,
 ): Promise<void> {
 	let settled = false;
 	const watched = cleanup.finally(() => {
@@ -499,6 +515,7 @@ async function waitForCleanup(
 	} catch (error) {
 		recordFailure(error);
 		if (!settled) {
+			giveUp();
 			watched.catch(reportLateFailure);
 		}
 	}
