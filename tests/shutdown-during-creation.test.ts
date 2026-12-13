@@ -156,3 +156,116 @@ describe("a transient factory in a scope that disposes the root", () => {
 		expect(scope.get("job")).toEqual({ id: 1 });
 	});
 });
+
+describe.each([
+	"dispose",
+	"disposeAsync",
+] as const)("%s during the last transient of a mixed group", (method) => {
+	it.each([
+		"root",
+		"scope",
+	])("rejects the closed cached member in a %s", async (kind) => {
+		let cleanups = 0;
+		let shutdown: Promise<void> | undefined;
+		const root = new ContainerBuilder()
+			.addScopedFactory("batch", () => ({
+				dispose() {
+					cleanups++;
+				},
+			}))
+			.addTransientFactory("batch", (current) => {
+				shutdown = Promise.resolve(current[method]());
+				return {};
+			})
+			.build();
+		const owner = kind === "root" ? root : root.startScope();
+
+		expect(() => owner.getAll("batch")).toThrow(ContainerDisposedError);
+		await shutdown;
+		await root.disposeAsync();
+		expect(cleanups).toBe(1);
+	});
+});
+
+describe.each([
+	false,
+	true,
+])("scope disposal with a previously computed plan: %s", (warm) => {
+	it.each([
+		false,
+		true,
+	])("keeps the plan after root shutdown (declared lookup: %s)", async (declared) => {
+		let shutdown: () => void;
+		const events: string[] = [];
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", pool)
+			.registerScopedFactory("connection", () => ({
+				dispose() {
+					events.push("connection");
+				},
+			}))
+			.registerScopedFactory(
+				"repo",
+				(current) => {
+					current.get("pool");
+					shutdown();
+					return {
+						dispose() {
+							events.push("repo");
+						},
+					};
+				},
+				"connection",
+				...(declared ? ["pool" as const] : []),
+			)
+			.build();
+		if (warm) {
+			const first = root.startScope();
+			first.get("connection");
+			await first.disposeAsync();
+			events.length = 0;
+		}
+		const scope = root.startScope();
+		scope.get("connection");
+		shutdown = () => root.dispose();
+
+		const error = thrownBy(() => scope.get("repo"));
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+		await scope.disposeAsync();
+		await scope.disposeAsync();
+		expect(events).toEqual(["repo", "connection"]);
+	});
+});
+
+it("keeps a sibling scope disposable while the root-closing factory is still running", async () => {
+	let cleaned = false;
+	let shutdown: () => void;
+	let disposal: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", pool)
+		.registerScopedFactory("other", () => ({
+			dispose() {
+				cleaned = true;
+			},
+		}))
+		.registerScopedFactory("repo", (current) => {
+			current.get("pool");
+			shutdown();
+			return {};
+		})
+		.build();
+	const sibling = root.startScope();
+	sibling.get("other");
+	shutdown = () => {
+		root.dispose();
+		disposal = sibling.disposeAsync();
+	};
+	const scope = root.startScope();
+	expect(() => scope.get("repo")).toThrow(ServiceResolutionError);
+	await disposal;
+	expect(cleaned).toBe(true);
+	scope.dispose();
+});

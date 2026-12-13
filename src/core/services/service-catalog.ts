@@ -1,3 +1,4 @@
+import type { CreateInstance } from "../contracts.js";
 import {
 	createDisposalLayers,
 	createDisposalPlan,
@@ -107,6 +108,11 @@ export class ServiceCatalog {
 	/** Adds the new lookups of running creations and returns what it added. */
 	private addRunningLookups(): [Set<string>, string][] {
 		const added: [Set<string>, string][] = [];
+		// After release, surviving scopes must use the saved plan even when
+		// the factory that closed the root has not returned yet.
+		if (this.registrations.length === 0) {
+			return added;
+		}
 		this.creating.forEach((keys, level) => {
 			const observed = this.owners[level];
 			if (observed) {
@@ -162,15 +168,13 @@ export class ServiceCatalog {
 	 * Runs a creation. When it succeeds, the keys that it resolved become
 	 * dependencies in `observed`. A plan that is built while it runs uses its
 	 * lookups so far, but only for that plan. A new key drops the computed
-	 * plan. After the release, the plan stays as it is. Returns the values
-	 * that the creation resolved.
+	 * plan. After the release, the plan stays as it is.
 	 */
-	track(observed: Set<string>, create: () => void): ReadonlySet<unknown> {
+	track(observed: Set<string>, create: CreateInstance): void {
 		const level = this.collect(create, observed);
 		for (const key of level.keys) {
 			this.record(observed, key);
 		}
-		return level.values;
 	}
 
 	/** Adds `key` to `observed`. A new key drops the computed plan. */
@@ -218,7 +222,7 @@ export class ServiceCatalog {
 	 * belongs to.
 	 */
 	private collect(
-		run: () => void,
+		run: CreateInstance,
 		observed?: Set<string>,
 	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();
@@ -227,7 +231,7 @@ export class ServiceCatalog {
 		this.owners.push(observed);
 		this.resolved.push(values);
 		try {
-			run();
+			run(values);
 		} finally {
 			this.creating.pop();
 			this.owners.pop();
@@ -243,7 +247,9 @@ export class ServiceCatalog {
 	 * exist before the registrations go; the order data derives from it.
 	 */
 	release(): void {
-		this.disposalPlan();
+		// disposalPlan() can return a temporary plan for an unfinished
+		// creation. Keep only the stable edges for the surviving scopes.
+		this.plan ??= createDisposalPlan(this.registrations);
 		this.singleMap.clear();
 		this.groupMap.clear();
 		this.registrations.length = 0;

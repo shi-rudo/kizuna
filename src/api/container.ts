@@ -1,4 +1,8 @@
-import type { DisposalMode, DisposalSignal } from "../core/contracts.js";
+import type {
+	CreateInstance,
+	DisposalMode,
+	DisposalSignal,
+} from "../core/contracts.js";
 import type {
 	DiagnosticContainerKind,
 	DiagnosticsReporter,
@@ -276,11 +280,8 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * on the root or on one of its containers becomes a dependency of the value.
 	 * @internal
 	 */
-	[trackCreation](
-		observed: Set<string>,
-		create: () => void,
-	): ReadonlySet<unknown> {
-		return this.catalog.track(observed, create);
+	[trackCreation](observed: Set<string>, create: CreateInstance): void {
+		this.catalog.track(observed, create);
 	}
 
 	/**
@@ -719,6 +720,14 @@ export class Container<TRegistry extends ServiceRegistry>
 							this._resolution.track(typeName, resolveMembers, resolvers, this),
 						)
 					: this._resolution.track(typeName, resolveMembers, resolvers, this);
+			// A later transient can close this container after an earlier cached
+			// member passed its own checks. Only a wholly transient group is safe.
+			if (
+				this.isDisposed &&
+				resolvers.some((service) => service.getLifetime() !== "transient")
+			) {
+				throw new ContainerDisposedError();
+			}
 			if (this.creating.length > 0) {
 				resolvers.forEach((service, index) => {
 					if (service.getLifetime() !== "transient") {

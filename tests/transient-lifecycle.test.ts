@@ -33,9 +33,9 @@ describe("transient lifecycle", () => {
 	it("creates a new instance from the arguments of each request", () => {
 		const lifecycle = new TransientLifecycle();
 		lifecycle.setFactory((name: string) => ({ name }));
-		const first = lifecycle.getInstance(requestWith("first"));
+		const first = lifecycle.getInstance(requestWith("first"), undefined);
 
-		const second = lifecycle.getInstance(requestWith("second"));
+		const second = lifecycle.getInstance(requestWith("second"), undefined);
 
 		expect(second).not.toBe(first);
 		expect([first, second]).toEqual([{ name: "first" }, { name: "second" }]);
@@ -52,7 +52,7 @@ describe("transient lifecycle", () => {
 	it("requires a factory before resolution", () => {
 		const lifecycle = new TransientLifecycle();
 
-		expect(() => lifecycle.getInstance(noArguments)).toThrow(
+		expect(() => lifecycle.getInstance(noArguments, undefined)).toThrow(
 			"No factory registered for this lifecycle",
 		);
 	});
@@ -64,9 +64,9 @@ describe("transient lifecycle", () => {
 			throw failure;
 		});
 
-		expect(captureError(() => lifecycle.getInstance(noArguments))).toBe(
-			failure,
-		);
+		expect(
+			captureError(() => lifecycle.getInstance(noArguments, undefined)),
+		).toBe(failure);
 	});
 
 	it("rejects resolution after close without resolving arguments", () => {
@@ -76,14 +76,13 @@ describe("transient lifecycle", () => {
 		lifecycle.close("sync");
 
 		const error = captureError(() =>
-			lifecycle.getInstance({
-				creating: (_, create) => {
-					create();
-					return new Set();
+			lifecycle.getInstance(
+				{
+					...noArguments,
+					factoryArguments,
 				},
-				factoryArguments,
-				valueCreated: () => undefined,
-			}),
+				undefined,
+			),
 		);
 
 		expect(error).toBeInstanceOf(ContainerDisposedError);
@@ -96,17 +95,16 @@ describe("transient lifecycle", () => {
 		lifecycle.setFactory(factory);
 
 		const error = captureError(() =>
-			lifecycle.getInstance({
-				creating: (_, create) => {
-					create();
-					return new Set();
+			lifecycle.getInstance(
+				{
+					...noArguments,
+					factoryArguments: () => {
+						lifecycle.close("sync");
+						return [];
+					},
 				},
-				factoryArguments: () => {
-					lifecycle.close("sync");
-					return [];
-				},
-				valueCreated: () => undefined,
-			}),
+				undefined,
+			),
 		);
 
 		expect(error).toBeInstanceOf(ContainerDisposedError);
@@ -121,7 +119,7 @@ describe("transient lifecycle", () => {
 		lifecycle.dispose();
 
 		expect(lifecycle.isDisposed).toBe(true);
-		expect(() => lifecycle.getInstance(noArguments)).toThrow(
+		expect(() => lifecycle.getInstance(noArguments, undefined)).toThrow(
 			"Cannot resolve from a disposed transient lifecycle",
 		);
 		expect(() => lifecycle.setFactory(() => ({}))).toThrow(
@@ -136,7 +134,7 @@ describe("transient lifecycle", () => {
 		await lifecycle.disposeAsync();
 
 		expect(lifecycle.isDisposed).toBe(true);
-		expect(() => lifecycle.getInstance(noArguments)).toThrow(
+		expect(() => lifecycle.getInstance(noArguments, undefined)).toThrow(
 			ContainerDisposedError,
 		);
 	});
@@ -152,7 +150,7 @@ describe("transient lifecycle scopes", () => {
 		lifecycle.dispose();
 
 		expect(scope).not.toBe(lifecycle);
-		expect(scope.getInstance(noArguments)).toEqual({});
+		expect(scope.getInstance(noArguments, undefined)).toEqual({});
 		expect(factory).toHaveBeenCalledTimes(1);
 	});
 

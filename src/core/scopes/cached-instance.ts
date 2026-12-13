@@ -3,7 +3,6 @@ import type { ContainerDisposedError } from "../errors.js";
 import {
 	ignoreUnawaitedFailure,
 	invokeAsyncDispose,
-	invokeAsyncDisposeWhenFulfilled,
 	invokeSyncDispose,
 	isPromiseLike,
 	requireSynchronousDispose,
@@ -146,17 +145,42 @@ export class CachedInstance {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): void {
-		let returned: unknown;
-		const resolved = source.creating(resolver, () => {
+		source.creating(resolver, (resolved) => {
 			const args = source.factoryArguments(resolver);
 			// Resolving the arguments can close this lifecycle.
-			returned = this.create(this._factory.require(), args);
+			this.create(this._factory.require(), args, resolved);
 		});
-		// A value that the creation resolved belongs to that dependency, which
-		// cleans it up. For a Promise value, the settled value also counts.
-		const value = this._instance;
-		this._alias = resolved.has(returned);
-		if (!this._alias && isPromiseLike(value)) {
+		source.valueCreated(resolver, this._instance);
+	}
+
+	private create(
+		factory: ValueFactory,
+		args: readonly unknown[],
+		resolved: ReadonlySet<unknown>,
+	): void {
+		// A factory error propagates unchanged. The container wraps it once.
+		let factoryValue: unknown;
+		this._creating = true;
+		try {
+			factoryValue = factory(...args);
+		} finally {
+			this._creating = false;
+		}
+		// Check ownership before discarding a late value. Even a factory
+		// that closed its scope can return a singleton owned by the root.
+		this._alias = resolved.has(factoryValue);
+		const closedBy = this._factory.closedBy;
+		if (closedBy && this._alias) {
+			throw this._factory.disposedError();
+		}
+		const instance = observePromiseRejection(factoryValue, () => {
+			// Until its own cleanup starts, a rejected value leaves the cache.
+			if (!this._factory.isDisposed && this._instance === instance) {
+				this._instance = undefined;
+				this._initialized = false;
+			}
+		});
+		if (!this._alias && isPromiseLike(instance)) {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
 			const settledValues = new Set<unknown>();
@@ -170,37 +194,15 @@ export class CachedInstance {
 			}
 			// This runs before the cleanup reads the alias flag: the cleanup
 			// waits for the same value later.
-			void Promise.resolve(value).then((settled) => {
+			void Promise.resolve(instance).then((settled) => {
 				this._alias = resolved.has(settled) || settledValues.has(settled);
 			}, ignoreUnawaitedFailure);
 		}
-		source.valueCreated(resolver, value);
-	}
-
-	private create(factory: ValueFactory, args: readonly unknown[]): unknown {
-		// A factory error propagates unchanged. The container wraps it once.
-		let factoryValue: unknown;
-		this._creating = true;
-		try {
-			factoryValue = factory(...args);
-		} finally {
-			this._creating = false;
-		}
-		const closedBy = this._factory.closedBy;
 		if (closedBy) {
-			// The factory disposed its own container. Nothing owns the new value.
-			throw this.discardValueCreatedAfterClose(factoryValue, closedBy);
+			throw this.discardValueCreatedAfterClose(instance, closedBy);
 		}
-		const instance = observePromiseRejection(factoryValue, () => {
-			// Until its own cleanup starts, a rejected value leaves the cache.
-			if (!this._factory.isDisposed && this._instance === instance) {
-				this._instance = undefined;
-				this._initialized = false;
-			}
-		});
 		this._instance = instance;
 		this._initialized = true;
-		return factoryValue;
 	}
 
 	/**
@@ -215,8 +217,7 @@ export class CachedInstance {
 
 		try {
 			if (this._initialized && !this._alias) {
-				const result = invokeSyncDispose(this._instance);
-				requireSynchronousDispose(result, this._reportUnawaitedFailure);
+				this.disposeSyncValue(this._instance);
 			}
 		} finally {
 			this.clear();
@@ -275,7 +276,7 @@ export class CachedInstance {
 	): ContainerDisposedError {
 		if (closedBy === "async") {
 			if (isPromiseLike(value)) {
-				void invokeAsyncDisposeWhenFulfilled(value).catch(
+				void this.cleanupWhenFulfilled(value, invokeAsyncDispose).catch(
 					this._reportUnawaitedFailure,
 				);
 			} else {
@@ -285,14 +286,33 @@ export class CachedInstance {
 		}
 
 		try {
-			requireSynchronousDispose(
-				invokeSyncDispose(value),
-				this._reportUnawaitedFailure,
-			);
+			this.disposeSyncValue(value);
 		} catch (error) {
 			return this._factory.disposedError({ cause: error });
 		}
 		return this._factory.disposedError();
+	}
+
+	private disposeSyncValue(value: unknown): void {
+		const result = isPromiseLike(value)
+			? this.cleanupWhenFulfilled(value, invokeSyncDispose)
+			: invokeSyncDispose(value);
+		requireSynchronousDispose(result, this._reportUnawaitedFailure);
+	}
+
+	/**
+	 * Ownership can become known only when the Promise settles, even after
+	 * sync disposal cleared the cache. The alias observer runs first.
+	 * A rejected value has no cleanup. Only a hook failure reaches the sink.
+	 */
+	private cleanupWhenFulfilled(
+		value: PromiseLike<unknown>,
+		cleanup: (settled: unknown) => unknown,
+	): Promise<unknown> {
+		return Promise.resolve(value).then(
+			(settled) => (this._alias ? undefined : cleanup(settled)),
+			ignoreUnawaitedFailure,
+		);
 	}
 
 	private clear(): void {

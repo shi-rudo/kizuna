@@ -1264,13 +1264,21 @@ that requests a singleton of a disposed root container, it throws a
 `ServiceResolutionError` with the key it resolved and the
 `ContainerDisposedError` as its `cause`.
 
-If a singleton or scoped factory disposes its own container or scope, Kizuna
-does not return the value that the factory creates. It cleans up the value and
-throws a `ContainerDisposedError`. The same applies when a diagnostics listener
-disposes the container while it receives `SERVICE_CREATED` for the value: the
-disposal cleans the value up once, and the resolution throws. The container of a singleton factory is the
-singleton resolver of the root container, so a singleton factory that disposes
-it disposes the root container, also when a scope asked for the singleton:
+If a singleton or scoped factory disposes its own container or scope, the
+resolution throws a `ContainerDisposedError`. The same applies when a
+diagnostics listener disposes the container during `SERVICE_CREATED`.
+If the last factory in a `getAll()` call closes the container, Kizuna rejects
+the whole group when it contains a cached service. An earlier member may
+already have been cleaned up.
+
+The original owner still cleans up an alias, even if the factory returns it
+after shutdown starts or its Promise settles after `dispose()`. A scope
+that outlives its root can still clean up its own services. The application
+must dispose the scope.
+
+A singleton factory that disposes its resolver disposes the root, even when
+a scope asked for the singleton. For a new value that the factory owns,
+cleanup depends on how shutdown started.
 
 - After `dispose()`, the value uses its synchronous cleanup. A cleanup failure
   becomes the `cause`. An asynchronous cleanup or a Promise value produces the
