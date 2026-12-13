@@ -243,9 +243,20 @@ creation.
 
 A lookup that is not in this list stays invisible to graph validation.
 
-Return a new value from a factory. A factory that returns the value of another
-registration makes both registrations own that value, and Kizuna cleans it up
-once for each of them.
+A factory may return the value of a registration that it resolves, for example
+`registerScopedFactory('db', ['pool'], (pool) => pool)` or a factory that
+returns `container.get('pool')`. Such a value is an alias: the registration
+that it came from owns it and cleans it up, and the alias cleans up nothing. A
+scope therefore never closes a singleton that the root owns, also not a
+borrowed one. Kizuna compares the returned object with the singleton and
+scoped values that the creation resolved, and with the services of a
+multi-registration key. For an `async` factory, the returned Promise and its
+settled value count, also when the dependency is an `async` singleton. A
+transient value has no other owner, so the registration that returns it
+cleans it up. A value that the factory gets in another way, for example a
+module-level object, an element of another value, a value from another
+container, or a lookup after an `await`, also belongs to the registration
+that returns it.
 
 A factory in the container form receives a container. A scoped or transient
 factory receives the container or scope that resolves the service. A singleton

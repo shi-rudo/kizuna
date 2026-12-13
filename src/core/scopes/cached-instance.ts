@@ -33,6 +33,8 @@ export class CachedInstance {
 	private readonly _factory: LifecycleFactory;
 	private _instance: any;
 	private _initialized = false;
+	/** True when the value is one that the creation resolved: its owner cleans it up. */
+	private _alias = false;
 	/**
 	 * True while the factory runs, so disposal can wait for its value. The
 	 * call cannot nest: the container that resolves this lifecycle keeps its
@@ -80,6 +82,7 @@ export class CachedInstance {
 			this._creating ||
 			this._lateValue !== undefined ||
 			(this._initialized &&
+				!this._alias &&
 				(isPromiseLike(this._instance) || hasCleanupHook(this._instance)))
 		);
 	}
@@ -123,15 +126,38 @@ export class CachedInstance {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): void {
-		source.creating(resolver, () => {
+		let returned: unknown;
+		const resolved = source.creating(resolver, () => {
 			const args = source.factoryArguments(resolver);
 			// Resolving the arguments can close this lifecycle.
-			this.create(this._factory.require(), args);
+			returned = this.create(this._factory.require(), args);
 		});
-		source.valueCreated(resolver, this._instance);
+		// A value that the creation resolved belongs to that dependency, which
+		// cleans it up. For a Promise value, the settled value also counts.
+		const value = this._instance;
+		this._alias = resolved.has(returned);
+		if (!this._alias && isPromiseLike(value)) {
+			// Collect what resolved Promises settle to, without waiting for them:
+			// a factory can only return such a value after it settled.
+			const settledValues = new Set<unknown>();
+			for (const candidate of resolved) {
+				if (isPromiseLike(candidate)) {
+					Promise.resolve(candidate).then(
+						(settled) => settledValues.add(settled),
+						ignoreUnawaitedFailure,
+					);
+				}
+			}
+			// This runs before the cleanup reads the alias flag: the cleanup
+			// waits for the same value later.
+			void Promise.resolve(value).then((settled) => {
+				this._alias = resolved.has(settled) || settledValues.has(settled);
+			}, ignoreUnawaitedFailure);
+		}
+		source.valueCreated(resolver, value);
 	}
 
-	private create(factory: ValueFactory, args: readonly unknown[]): void {
+	private create(factory: ValueFactory, args: readonly unknown[]): unknown {
 		// A factory error propagates unchanged. The container wraps it once.
 		let factoryValue: unknown;
 		this._creating = true;
@@ -154,6 +180,7 @@ export class CachedInstance {
 		});
 		this._instance = instance;
 		this._initialized = true;
+		return factoryValue;
 	}
 
 	/**
@@ -167,7 +194,7 @@ export class CachedInstance {
 		this._factory.dispose("sync");
 
 		try {
-			if (this._initialized) {
+			if (this._initialized && !this._alias) {
 				const result = invokeSyncDispose(this._instance);
 				requireSynchronousDispose(result, this._reportUnawaitedFailure);
 			}
@@ -192,7 +219,7 @@ export class CachedInstance {
 
 		try {
 			if (this._initialized) {
-				await cleanUp(this._instance, start);
+				await cleanUp(this._instance, start, () => this._alias);
 			} else if (this._creating) {
 				// The factory runs synchronously, so it has returned after one turn.
 				await Promise.resolve();
@@ -246,6 +273,7 @@ export class CachedInstance {
 	private clear(): void {
 		this._instance = undefined;
 		this._initialized = false;
+		this._alias = false;
 		this._lateValue = undefined;
 	}
 }
@@ -254,7 +282,13 @@ export class CachedInstance {
  * Waits for a Promise value, then starts the cleanup hook of the value through
  * `start`.
  */
-async function cleanUp(value: unknown, start: CleanupStart): Promise<void> {
+async function cleanUp(
+	value: unknown,
+	start: CleanupStart,
+	isAlias: () => boolean = () => false,
+): Promise<void> {
 	const settled = isPromiseLike(value) ? await value : value;
-	await start(() => invokeAsyncDispose(settled));
+	if (!isAlias()) {
+		await start(() => invokeAsyncDispose(settled));
+	}
 }

@@ -36,7 +36,10 @@ export const trackCreation: unique symbol = Symbol("kizuna.trackCreation");
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
-	[trackCreation](observed: Set<string>, create: () => void): void;
+	[trackCreation](
+		observed: Set<string>,
+		create: () => void,
+	): ReadonlySet<unknown>;
 }
 
 /** Counts finished creations of cached values, so a later value has a higher number. */
@@ -100,10 +103,17 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		return this._lifecycle.getInstance(this, container);
 	}
 
-	/** Runs the creation of a cached value and records when it finishes. */
-	creating(container: ServiceResolver, create: () => void): void {
-		container[trackCreation](this.observed, create);
+	/**
+	 * Runs the creation of a cached value and records when it finishes.
+	 * Returns the values that the creation resolved.
+	 */
+	creating(
+		container: ServiceResolver,
+		create: () => void,
+	): ReadonlySet<unknown> {
+		const resolved = container[trackCreation](this.observed, create);
 		this.created = ++creations;
+		return resolved;
 	}
 
 	/**
