@@ -67,6 +67,11 @@ nothing, so a warm resolution step outside a creation costs one length check
 of the shared list. A step inside a creation also collects its keys in a small
 set.
 
+A creation can start the disposal, for example a factory that calls
+`disposeAsync()` of its own container. The plan then takes the lookups that
+running creations made so far, so the late value of such a factory is cleaned
+up before the services that it looked up.
+
 A lookup counts for the creation that runs at that moment, also when other
 code makes it, for example a singleton that kept its container and is called
 while another value is created. When two observed edges would form a cycle,

@@ -524,6 +524,61 @@ describe("a lookup against a declared edge", () => {
 	});
 });
 
+describe("a creation that starts the disposal", () => {
+	it("orders the cleanup of its late value by the lookups made before", async () => {
+		const events: string[] = [];
+		let pending: Promise<void> = Promise.resolve();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory("outbox", (current) => {
+				current.get("pool");
+				pending = current.disposeAsync();
+				return {
+					async [Symbol.asyncDispose](): Promise<void> {
+						events.push("outbox");
+					},
+				};
+			})
+			.build();
+
+		expect(() => container.get("outbox")).toThrow();
+		await pending;
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("orders a scoped late value by the lookups made before", async () => {
+		const events: string[] = [];
+		let pending: Promise<void> = Promise.resolve();
+		const container = new ContainerBuilder()
+			.registerScopedFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("pool");
+				},
+			}))
+			.registerScopedFactory("outbox", (current) => {
+				current.get("pool");
+				pending = current.disposeAsync();
+				return {
+					async [Symbol.asyncDispose](): Promise<void> {
+						events.push("outbox");
+					},
+				};
+			})
+			.build();
+		const scope = container.startScope();
+
+		expect(() => scope.get("outbox")).toThrow();
+		await pending;
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+});
+
 describe("tie-break inside a disposal layer", () => {
 	it("disposes the value that finished creation last first", () => {
 		const events: string[] = [];

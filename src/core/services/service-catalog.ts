@@ -45,6 +45,8 @@ export class ServiceCatalog {
 	 * value that is created. A step passes its keys on only when it succeeds.
 	 */
 	readonly creating: Set<string>[] = [];
+	/** The observed dependencies of each creation on `creating`; none for a step. */
+	private readonly owners: (Set<string> | undefined)[] = [];
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
@@ -82,6 +84,16 @@ export class ServiceCatalog {
 
 	/** The async disposal plan over all registrations. */
 	disposalPlan(): DisposalPlan {
+		// A creation can start the disposal, for example from its factory. Its
+		// lookups so far order the cleanup of its late value.
+		this.creating.forEach((keys, level) => {
+			const observed = this.owners[level];
+			if (observed) {
+				for (const key of keys) {
+					this.record(observed, key);
+				}
+			}
+		});
 		this.plan ??= createDisposalPlan(this.registrations);
 		return this.plan;
 	}
@@ -111,11 +123,16 @@ export class ServiceCatalog {
 	 * release, the plan stays as it is.
 	 */
 	track(observed: Set<string>, create: () => void): void {
-		for (const key of this.collect(create)) {
-			if (!observed.has(key) && this.registrations.length > 0) {
-				observed.add(key);
-				this.plan = this.layers = this.groupOf = undefined;
-			}
+		for (const key of this.collect(create, observed)) {
+			this.record(observed, key);
+		}
+	}
+
+	/** Adds `key` to `observed`. A new key drops the computed plan. */
+	private record(observed: Set<string>, key: string): void {
+		if (!observed.has(key) && this.registrations.length > 0) {
+			observed.add(key);
+			this.plan = this.layers = this.groupOf = undefined;
 		}
 	}
 
@@ -137,14 +154,19 @@ export class ServiceCatalog {
 		return value as T;
 	}
 
-	/** Runs `run` on its own level of the stack and returns the keys it resolved. */
-	private collect(run: () => void): Set<string> {
+	/**
+	 * Runs `run` on its own level of the stack and returns the keys it
+	 * resolved. `observed` names the creation that the level belongs to.
+	 */
+	private collect(run: () => void, observed?: Set<string>): Set<string> {
 		const keys = new Set<string>();
 		this.creating.push(keys);
+		this.owners.push(observed);
 		try {
 			run();
 		} finally {
 			this.creating.pop();
+			this.owners.pop();
 		}
 		return keys;
 	}
