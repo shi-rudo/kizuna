@@ -291,9 +291,12 @@ export class Container<TRegistry extends ServiceRegistry>
 			this.ensureRootOpen();
 			const resolver =
 				service.getLifetime() === "singleton" ? this.singletons : this;
-			return this.creating.length > 0
-				? this.catalog.observe(key, () => resolver.track(key, service))
-				: resolver.track(key, service);
+			const value =
+				this.creating.length > 0
+					? this.catalog.observe(key, () => resolver.track(key, service))
+					: resolver.track(key, service);
+			this.ensureRootOpenAfterCreation(service.getLifetime());
+			return value;
 		} catch (error) {
 			throw this.resolutionFailure(key, error);
 		}
@@ -654,6 +657,20 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/**
+	 * The root can start its disposal while a scope creates a value, for
+	 * example from a factory. The scope then hands out no cached value: it can
+	 * hold a singleton that the root closes. A transient value goes to the
+	 * caller, who owns it, as on a root container. A root container and its
+	 * singleton resolver close their own lifecycles, which reject a cached
+	 * value already.
+	 */
+	private ensureRootOpenAfterCreation(lifetime?: string): void {
+		if (this.kind === "scope" && lifetime !== "transient") {
+			this.ensureRootOpen();
+		}
+	}
+
+	/**
 	 * A scope stops resolving once its root starts its disposal, also for
 	 * services that it resolved before. They can hold singletons that the root
 	 * disposes. A resolution wraps the error with the key.
@@ -690,11 +707,14 @@ export class Container<TRegistry extends ServiceRegistry>
 				!this.owner && this.catalog.singletonKeys.has(typeName)
 					? Container.resolveSingletonKey
 					: Container.resolveMembers;
-			return this.creating.length > 0
-				? this.catalog.observe(typeName, () =>
-						this._resolution.track(typeName, resolveMembers, resolvers, this),
-					)
-				: this._resolution.track(typeName, resolveMembers, resolvers, this);
+			const values =
+				this.creating.length > 0
+					? this.catalog.observe(typeName, () =>
+							this._resolution.track(typeName, resolveMembers, resolvers, this),
+						)
+					: this._resolution.track(typeName, resolveMembers, resolvers, this);
+			this.ensureRootOpenAfterCreation();
+			return values;
 		} catch (error) {
 			throw this.resolutionFailure(typeName, error, "multi");
 		}

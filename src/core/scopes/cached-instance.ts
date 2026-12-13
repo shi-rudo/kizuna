@@ -107,6 +107,9 @@ export class CachedInstance {
 		this._factory.assertOpen();
 		if (!this._initialized) {
 			this.createFrom(source, resolver);
+			// A shutdown during the creation, for example from a diagnostics
+			// listener, closed this lifecycle. Its cleanup owns the value now.
+			this._factory.assertOpen();
 		}
 
 		return this._instance as T;
