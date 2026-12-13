@@ -53,7 +53,17 @@ It runs the same suite and fails when the coverage of `src` falls below a
 A Bun CI job runs `pnpm test:bun` on Bun `1.4.4`, on Linux amd64 and Linux
 arm64. Vitest runs its workers on Bun, so the code under test runs on Bun. The
 [runtime support test](../tests/runtime-support.test.ts) fails when the job
-runs the suite on another runtime or another Bun version. The job then runs the
+runs the suite on another runtime or another Bun version. The same job runs
+the [PostgreSQL integration tests](../tests/integration/postgres.test.ts) with
+`pnpm test:postgres` against a PostgreSQL `17` service container. They use the
+SQL client that Bun includes, so the package gets no database dependency. They
+cover a pool singleton with a reserved connection per request scope that is
+released when its scope is disposed, a pool that closes with no connection
+left open, an outbox that
+an undeclared lookup flushes before the pool closes, and an aborted disposal
+that leaves the pool open while a consumer still queries. Without
+`KIZUNA_TEST_POSTGRES_URL` the tests are skipped; with it on another runtime,
+a guard test fails. The job then runs the
 [built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), the
 validation check, and the ESM and CommonJS check on Bun. These checks import
 `dist` from the checkout through the package exports. Only the E2E workflow

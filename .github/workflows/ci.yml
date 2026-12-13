@@ -79,13 +79,29 @@ jobs:
         run: pnpm benchmark
 
   test-bun:
-    # Runs the test suite and the built package on Bun, on amd64 and arm64.
+    # Runs the test suite and the built package on Bun, on amd64 and arm64,
+    # and the integration tests against a real PostgreSQL.
     runs-on: ${{ matrix.runner }}
 
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kizuna
+          POSTGRES_PASSWORD: kizuna
+          POSTGRES_DB: kizuna
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kizuna"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
 
     steps:
       - name: Checkout code
@@ -118,6 +134,12 @@ jobs:
         env:
           KIZUNA_TEST_RUNTIME: bun
         run: pnpm test:bun
+
+      - name: Run PostgreSQL integration tests on Bun
+        # Pool, request scopes, cleanup order and abort against a real database.
+        env:
+          KIZUNA_TEST_POSTGRES_URL: postgres://kizuna:kizuna@localhost:5432/kizuna
+        run: pnpm test:postgres
 
       - name: Check the built package on Bun
         run: |

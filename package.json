@@ -42,6 +42,7 @@
 		"check:fix": "biome check --write",
 		"test": "vitest",
 		"test:bun": "bunx --bun vitest run",
+		"test:postgres": "bunx --bun vitest run tests/integration",
 		"test:examples": "tsc -p tsconfig.examples.json",
 		"test:types": "tsc -p tsconfig.type-tests.json",
 		"coverage": "vitest run --coverage",
