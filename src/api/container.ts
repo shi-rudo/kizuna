@@ -295,7 +295,7 @@ export class Container<TRegistry extends ServiceRegistry>
 				this.creating.length > 0
 					? this.catalog.observe(key, () => resolver.track(key, service))
 					: resolver.track(key, service);
-			this.ensureRootOpenAfterCreation();
+			this.ensureRootOpenAfterCreation(service.getLifetime());
 			return value;
 		} catch (error) {
 			throw this.resolutionFailure(key, error);
@@ -657,22 +657,24 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/**
-	 * A scope stops resolving once its root starts its disposal, also for
-	 * services that it resolved before. They can hold singletons that the root
-	 * disposes. A resolution wraps the error with the key.
-	 */
-	/**
 	 * The root can start its disposal while a scope creates a value, for
-	 * example from a factory. The scope then hands out nothing: the value can
-	 * hold a singleton that the root closes. A root container or its singleton
-	 * resolver closes its own lifecycles, which reject such a value already.
+	 * example from a factory. The scope then hands out no cached value: it can
+	 * hold a singleton that the root closes. A transient value goes to the
+	 * caller, who owns it, as on a root container. A root container and its
+	 * singleton resolver close their own lifecycles, which reject a cached
+	 * value already.
 	 */
-	private ensureRootOpenAfterCreation(): void {
-		if (this.kind === "scope") {
+	private ensureRootOpenAfterCreation(lifetime?: string): void {
+		if (this.kind === "scope" && lifetime !== "transient") {
 			this.ensureRootOpen();
 		}
 	}
 
+	/**
+	 * A scope stops resolving once its root starts its disposal, also for
+	 * services that it resolved before. They can hold singletons that the root
+	 * disposes. A resolution wraps the error with the key.
+	 */
 	private ensureRootOpen(): void {
 		if (this.ownership.root.isClosed) {
 			throw new ContainerDisposedError();

@@ -575,8 +575,9 @@ the root starts its disposal, a scope cannot resolve a service anymore, also a
 service that it has resolved before. Such a service can hold a singleton that
 the root disposes. The scope then throws a `ServiceResolutionError` whose cause
 is a `ContainerDisposedError`. This also applies when the root starts its
-disposal while the scope creates the value, for example from a factory: the
-scope keeps the value for its own cleanup but does not return it.
+disposal while the scope creates a singleton or scoped value, for example from
+a factory: the scope keeps the value for its own cleanup but does not return
+it. A transient value still goes to the caller, who owns it.
 `startScope()` and `ServiceContainerToken` of the scope throw the
 `ContainerDisposedError` itself. The scope can still dispose its services. At shutdown, stop accepting new requests and wait until
 the running requests have disposed their scopes. Then dispose the root

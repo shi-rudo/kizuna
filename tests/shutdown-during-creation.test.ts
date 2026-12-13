@@ -140,3 +140,19 @@ describe("a shutdown that starts while a value is created", () => {
 		expect(cleanups).toBe(1);
 	});
 });
+
+describe("a transient factory in a scope that disposes the root", () => {
+	it("returns its value to the caller, who owns it", () => {
+		let root: { dispose(): void } | undefined;
+		const container = new ContainerBuilder()
+			.registerTransientFactory("job", () => {
+				root?.dispose();
+				return { id: 1 };
+			})
+			.build();
+		root = container;
+		const scope = container.startScope();
+
+		expect(scope.get("job")).toEqual({ id: 1 });
+	});
+});
