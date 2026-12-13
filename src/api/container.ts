@@ -22,6 +22,7 @@ import {
 	ServiceResolutionError,
 	SingletonBorrowError,
 } from "../core/errors.js";
+import { ignoreUnawaitedFailure } from "../core/services/async-dispose.js";
 import {
 	type DisposalAttempt,
 	disposeByPlan,
@@ -74,6 +75,28 @@ const resolveService = (
 	service: ServiceWrapper,
 	container: Container<ServiceRegistry>,
 ): unknown => service.resolve(container);
+
+/** A failed getAll leaves no caller to handle transient Promise rejections. */
+function observeDiscardedTransients(
+	group: readonly ServiceWrapper[],
+	values: unknown[],
+): void {
+	values.forEach((value, index) => {
+		if (group[index].getLifetime() === "transient") {
+			// Only attach to real Promises. Calling a thenable's own then
+			// could start work that the caller never requested.
+			try {
+				void Promise.prototype.then.call(
+					value,
+					ignoreUnawaitedFailure,
+					ignoreUnawaitedFailure,
+				);
+			} catch {
+				// A non-Promise has no rejection to observe.
+			}
+		}
+	});
+}
 
 /**
  * How a container relates to its root, where it reports diagnostic events,
@@ -333,12 +356,17 @@ export class Container<TRegistry extends ServiceRegistry>
 		container: Container<ServiceRegistry>,
 	): unknown[] {
 		const values = new Array<unknown>(group.length);
-		for (let index = 0; index < group.length; index++) {
-			const service = group[index];
-			values[index] =
-				container.owner || service.getLifetime() !== "singleton"
-					? service.resolve(container)
-					: Container.resolveSingletonMember(service, container.singletons);
+		try {
+			for (let index = 0; index < group.length; index++) {
+				const service = group[index];
+				values[index] =
+					container.owner || service.getLifetime() !== "singleton"
+						? service.resolve(container)
+						: Container.resolveSingletonMember(service, container.singletons);
+			}
+		} catch (error) {
+			observeDiscardedTransients(group, values);
+			throw error;
 		}
 		return values;
 	}
@@ -698,6 +726,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		typeName: string,
 		resolvers: readonly ServiceWrapper[],
 	): any[] {
+		let values: unknown[] | undefined;
 		try {
 			this.ensureRootOpen();
 			if (this.owner) {
@@ -714,7 +743,7 @@ export class Container<TRegistry extends ServiceRegistry>
 				!this.owner && this.catalog.singletonKeys.has(typeName)
 					? Container.resolveSingletonKey
 					: Container.resolveMembers;
-			const values =
+			values =
 				this.creating.length > 0
 					? this.catalog.observe(typeName, () =>
 							this._resolution.track(typeName, resolveMembers, resolvers, this),
@@ -729,15 +758,18 @@ export class Container<TRegistry extends ServiceRegistry>
 				throw new ContainerDisposedError();
 			}
 			if (this.creating.length > 0) {
-				resolvers.forEach((service, index) => {
-					if (service.getLifetime() !== "transient") {
+				for (let index = 0; index < resolvers.length; index++) {
+					if (resolvers[index].getLifetime() !== "transient") {
 						this.catalog.resolvedValue(values[index]);
 					}
-				});
+				}
 			}
 			this.ensureRootOpenAfterCreation();
 			return values;
 		} catch (error) {
+			if (values) {
+				observeDiscardedTransients(resolvers, values);
+			}
 			throw this.resolutionFailure(typeName, error, "multi");
 		}
 	}

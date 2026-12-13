@@ -39,6 +39,7 @@ export class ServiceCatalog {
 	private plan: DisposalPlan | undefined;
 	private layers: readonly number[] | undefined;
 	private groupOf: readonly number[] | undefined;
+	private releasePending = false;
 	/**
 	 * The keys that each running creation and each resolution step inside it
 	 * resolved so far, the innermost last. The root, its scopes, and its
@@ -108,11 +109,6 @@ export class ServiceCatalog {
 	/** Adds the new lookups of running creations and returns what it added. */
 	private addRunningLookups(): [Set<string>, string][] {
 		const added: [Set<string>, string][] = [];
-		// After release, surviving scopes must use the saved plan even when
-		// the factory that closed the root has not returned yet.
-		if (this.registrations.length === 0) {
-			return added;
-		}
 		this.creating.forEach((keys, level) => {
 			const observed = this.owners[level];
 			if (observed) {
@@ -171,15 +167,21 @@ export class ServiceCatalog {
 	 * plan. After the release, the plan stays as it is.
 	 */
 	track(observed: Set<string>, create: CreateInstance): void {
-		const level = this.collect(create, observed);
-		for (const key of level.keys) {
-			this.record(observed, key);
+		try {
+			const level = this.collect(create, observed);
+			for (const key of level.keys) {
+				this.record(observed, key);
+			}
+		} finally {
+			if (this.releasePending && this.creating.length === 0) {
+				this.finishRelease();
+			}
 		}
 	}
 
 	/** Adds `key` to `observed`. A new key drops the computed plan. */
 	private record(observed: Set<string>, key: string): void {
-		if (!observed.has(key) && this.registrations.length > 0) {
+		if (!observed.has(key)) {
 			observed.add(key);
 			this.plan = this.layers = this.groupOf = undefined;
 		}
@@ -247,12 +249,22 @@ export class ServiceCatalog {
 	 * exist before the registrations go; the order data derives from it.
 	 */
 	release(): void {
-		// disposalPlan() can return a temporary plan for an unfinished
-		// creation. Keep only the stable edges for the surviving scopes.
-		this.plan ??= createDisposalPlan(this.registrations);
 		this.singleMap.clear();
 		this.groupMap.clear();
-		this.registrations.length = 0;
 		this.indices = undefined;
+		// A factory can close the root before it returns a value to its
+		// scope. Wait for the creation stack to unwind so successful lookups
+		// order that value's cleanup and failed creations leave no edges.
+		if (this.creating.length > 0) {
+			this.releasePending = true;
+		} else {
+			this.finishRelease();
+		}
+	}
+
+	private finishRelease(): void {
+		this.plan ??= createDisposalPlan(this.registrations);
+		this.registrations.length = 0;
+		this.releasePending = false;
 	}
 }

@@ -110,3 +110,35 @@ describe("a failed resolution does not clean up transient values", () => {
 		expect(connections[0]?.closed).toBe(false);
 	});
 });
+
+it("does not start a lazy thenable from a discarded group", async () => {
+	let started = false;
+	const root = new ContainerBuilder()
+		.addTransientFactory("jobs", () => ({
+			// biome-ignore lint/suspicious/noThenProperty: a lazy query starts on then()
+			then() {
+				started = true;
+			},
+		}))
+		.addTransientFactory("jobs", failingFactory)
+		.build();
+
+	expect(() => root.getAll("jobs")).toThrow(ServiceResolutionError);
+	root.dispose();
+	await Promise.resolve();
+	expect(started).toBe(false);
+});
+
+it("leaves a delivered transient Promise and its rejection to the caller", async () => {
+	const job = Promise.withResolvers<never>();
+	const root = new ContainerBuilder()
+		.addScopedFactory("jobs", () => ({}))
+		.addTransientFactory("jobs", () => job.promise)
+		.build();
+	const [, result] = root.getAll("jobs");
+
+	expect(result).toBe(job.promise);
+	job.reject(new Error("job failed"));
+	await expect(result).rejects.toThrow("job failed");
+	await root.disposeAsync();
+});

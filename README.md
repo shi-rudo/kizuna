@@ -1271,10 +1271,15 @@ If the last factory in a `getAll()` call closes the container, Kizuna rejects
 the whole group when it contains a cached service. An earlier member may
 already have been cleaned up.
 
+If `getAll()` throws, Kizuna handles rejections of transient Promises in
+the discarded group. It does not start lazy thenables or clean up transient
+values. When `getAll()` returns the group, the caller handles its Promises.
+
 The original owner still cleans up an alias, even if the factory returns it
 after shutdown starts or its Promise settles after `dispose()`. A scope
-that outlives its root can still clean up its own services. The application
-must dispose the scope.
+that outlives its root can still clean up its own services. Its cleanup
+order includes dependencies that a factory resolved before closing the root
+if the factory returned a value. The application must dispose the scope.
 
 A singleton factory that disposes its resolver disposes the root, even when
 a scope asked for the singleton. For a new value that the factory owns,

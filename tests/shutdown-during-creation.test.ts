@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	ContainerBuilder,
@@ -267,5 +269,85 @@ it("keeps a sibling scope disposable while the root-closing factory is still run
 	expect(() => scope.get("repo")).toThrow(ServiceResolutionError);
 	await disposal;
 	expect(cleaned).toBe(true);
+	scope.dispose();
+});
+
+describe.each([
+	false,
+	true,
+])("observed scope dependency with a warm plan: %s", (warm) => {
+	it("finishes the writer before releasing its connection after root disposal", async () => {
+		const events: string[] = [];
+		let closeRoot: () => void;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				dispose() {
+					events.push("release");
+				},
+			}))
+			.registerScopedFactory("writer", (current) => {
+				current.get("connection");
+				closeRoot();
+				return {
+					async dispose() {
+						await Promise.resolve();
+						events.push("flush");
+					},
+				};
+			})
+			.build();
+		closeRoot = () => root.dispose();
+		if (warm) {
+			const first = root.startScope();
+			first.get("connection");
+			await first.disposeAsync();
+			events.length = 0;
+		}
+		const scope = root.startScope();
+		expect(() => scope.get("writer")).toThrow(ServiceResolutionError);
+		await scope.disposeAsync();
+		expect(events).toEqual(["flush", "release"]);
+	});
+});
+
+it("handles rejected transient Promises when getAll cannot return the group", () => {
+	const fixture = fileURLToPath(
+		new URL("./fixtures/discarded-group.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [fixture], { stdio: "pipe" });
+});
+
+it("keeps a failed factory's lookup out of the surviving sibling's plan", () => {
+	const events: string[] = [];
+	let closeRoot: (() => void) | undefined;
+	const root = new ContainerBuilder()
+		.registerScopedFactory("connection", () => ({
+			dispose() {
+				events.push("connection");
+			},
+		}))
+		.registerScopedFactory("writer", (current) => {
+			if (closeRoot) {
+				current.get("connection");
+				closeRoot();
+				throw new Error("writer failed");
+			}
+			return {
+				dispose() {
+					events.push("writer");
+				},
+			};
+		})
+		.build();
+	const sibling = root.startScope();
+	sibling.get("writer");
+	sibling.get("connection");
+	const scope = root.startScope();
+	closeRoot = () => root.dispose();
+
+	expect(() => scope.get("writer")).toThrow(ServiceResolutionError);
+	sibling.dispose();
+	// No dependency in this scope, so the last creation closes first.
+	expect(events).toEqual(["connection", "writer"]);
 	scope.dispose();
 });
