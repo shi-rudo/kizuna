@@ -98,9 +98,11 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 * cleanup. This method then rejects with one `DisposalError`.
 	 *
 	 * With `options.signal`, the disposal stops waiting for a cleanup that has
-	 * not settled one task after the signal aborts. From then on, the order of
-	 * consumers before dependencies no longer holds, and a cleanup that the
-	 * disposal stopped waiting for can still run after it settled. A later call
+	 * not settled one task after the signal aborts. It starts no cleanup of a
+	 * service whose consumer cleanup it stopped waiting for, also not of the
+	 * services below it, so consumers still come before their dependencies.
+	 * These services stay open for good and are failures with `signal.reason`. A cleanup that the disposal stopped
+	 * waiting for can still run after it settled. A later call
 	 * while the disposal runs stops only its own wait when its signal aborts.
 	 */
 	disposeAsync(options?: DisposeAsyncOptions): Promise<void>;

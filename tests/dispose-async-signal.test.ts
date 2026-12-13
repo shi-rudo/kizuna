@@ -54,7 +54,7 @@ describe("disposeAsync() with an abort signal", () => {
 		]);
 	});
 
-	it("still starts the cleanup of the dependencies of a hook that never settles", async () => {
+	it("starts no cleanup of a dependency whose consumer it stopped waiting for", async () => {
 		const events: string[] = [];
 		const hanging = gatedCleanup("consumer", events);
 		const container = new ContainerBuilder()
@@ -75,11 +75,40 @@ describe("disposeAsync() with an abort signal", () => {
 		controller.abort(new Error("shutdown limit reached"));
 		const error = await disposal;
 
-		// The cleanup of the pool starts after the abort and settles within the
-		// one task that each cleanup gets, so it is no failure.
-		expect(events).toEqual(["consumer:start", "pool"]);
+		// The consumer may still write into the pool, so the pool stays open.
+		expect(events).toEqual(["consumer:start"]);
 		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"pool",
 			"consumer",
+		]);
+	});
+
+	it("still cleans up a dependency whose consumer settled after the abort", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory("consumer", ["pool"], () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("consumer");
+				},
+			}))
+			.build();
+		container.get("hanging");
+		container.get("consumer");
+
+		const error = await rejection(
+			container.disposeAsync({ signal: AbortSignal.abort(new Error("late")) }),
+		);
+
+		expect(events).toEqual(["hanging:start", "consumer", "pool"]);
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"hanging",
 		]);
 	});
 
