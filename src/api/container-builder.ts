@@ -108,11 +108,18 @@ type DependencyKeys<TRegistry, TParameters extends readonly unknown[]> = {
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 
-/** Values that a factory receives for its keys, in key order. */
+/**
+ * Values that a factory receives for its keys, in key order.
+ *
+ * A fixed element of the key tuple has a numeric index such as `"0"`, so its
+ * value is always present. A rest element or a key array without a fixed
+ * length gets `undefined` in its value type, because the array can be shorter
+ * than the parameter list of the factory.
+ */
 type InjectedValues<TRegistry, TKeys extends readonly unknown[]> = {
-	-readonly [I in keyof TKeys]: ResolvedDependency<
-		TRegistry[TKeys[I] & keyof TRegistry]
-	>;
+	-readonly [I in keyof TKeys]: I extends `${number}`
+		? ResolvedDependency<TRegistry[TKeys[I] & keyof TRegistry]>
+		: ResolvedDependency<TRegistry[TKeys[I] & keyof TRegistry]> | undefined;
 };
 
 /** Factory that receives the resolved values of its keys instead of a container. */

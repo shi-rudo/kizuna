@@ -208,6 +208,11 @@ TypeScript gets each parameter type from its key. An unknown key or a wrong
 parameter type does not compile. A multi-registration key gives an array of
 its services. A Promise factory dependency gives its Promise.
 
+Keep the key array a tuple, for example an inline array or an `as const`
+array. If the array has no fixed length, such as `string[]`, each value can be
+`undefined`, because the array can have fewer keys than the factory has
+parameters.
+
 The keys are declared dependencies, the same as constructor dependencies.
 `validate()` and `build()` report a missing key, a cycle, and a captive
 dependency. Cleanup order also uses the keys. The form works for every
@@ -1096,7 +1101,7 @@ The main class for configuring your dependency injection container.
 .registerTransientFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 ```
 
-`LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, `DependencyKeys`, and `InjectedValues` are internal types. The builder infers them from each call. `InjectedValues` maps each key in `TKeys` to the value that a constructor dependency on that key receives.
+`LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, `DependencyKeys`, and `InjectedValues` are internal types. The builder infers them from each call. `InjectedValues` maps each key in `TKeys` to the value that a constructor dependency on that key receives. For a rest element or a key array without a fixed length, the value type also includes `undefined`.
 
 #### Multi-Registration Methods
 

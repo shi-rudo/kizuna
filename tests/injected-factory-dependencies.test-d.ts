@@ -86,6 +86,108 @@ test("a key array that a variable holds keeps its tuple type", () => {
 	});
 });
 
+test("a key array without a fixed length gives values that can be absent", () => {
+	const labelBuilder = builder.registerSingletonFactory("label", () => "label");
+	const keys: "label"[] = [];
+
+	const container = labelBuilder
+		.registerSingletonFactory("singleton", keys, (value) => {
+			expectTypeOf(value).toEqualTypeOf<string | undefined>();
+			return value;
+		})
+		.registerScopedFactory("scoped", keys, (value) => value)
+		.registerTransientFactory("transient", keys, (value) => value)
+		.addSingletonFactory("group", keys, (value) => value)
+		.addScopedFactory("group", keys, (value) => value)
+		.addTransientFactory("group", keys, (value) => value)
+		.build();
+
+	expectTypeOf(container.get("singleton")).toEqualTypeOf<string | undefined>();
+	expectTypeOf(container.get("scoped")).toEqualTypeOf<string | undefined>();
+	expectTypeOf(container.get("transient")).toEqualTypeOf<string | undefined>();
+	expectTypeOf(container.getAll("group")).toEqualTypeOf<
+		(string | undefined)[]
+	>();
+
+	// @ts-expect-error The value of an empty key array is undefined.
+	const result: string = container.get("singleton");
+	void result;
+
+	labelBuilder.registerSingletonFactory("rest", keys, (...values) => {
+		expectTypeOf(values).toEqualTypeOf<(string | undefined)[]>();
+		return values.length;
+	});
+	const readonlyKeys: readonly "label"[] = keys;
+	labelBuilder.registerSingletonFactory("readonly", readonlyKeys, (value) => {
+		expectTypeOf(value).toEqualTypeOf<string | undefined>();
+		return 0;
+	});
+
+	// A fixed element before the rest is always present.
+	const mixed: readonly ["logger", ..."label"[]] = ["logger"];
+	labelBuilder.registerSingletonFactory("mixed", mixed, (logger, label) => {
+		expectTypeOf(logger).toEqualTypeOf<Logger>();
+		expectTypeOf(label).toEqualTypeOf<string | undefined>();
+		return 0;
+	});
+});
+
+test("a key array without a fixed length rejects a value that must be present", () => {
+	const labelBuilder = builder.registerSingletonFactory("label", () => "label");
+	const keys: "label"[] = [];
+
+	labelBuilder
+		.registerSingletonFactory(
+			"singleton",
+			keys,
+			// @ts-expect-error The value can be absent.
+			(value) => value.length,
+		)
+		.registerScopedFactory(
+			"scoped",
+			keys,
+			// @ts-expect-error The value can be absent.
+			(value) => value.length,
+		)
+		.registerTransientFactory(
+			"transient",
+			keys,
+			// @ts-expect-error The value can be absent.
+			(value) => value.length,
+		)
+		.addSingletonFactory(
+			"group",
+			keys,
+			// @ts-expect-error The value can be absent.
+			(value) => value.length,
+		)
+		.addScopedFactory(
+			"group",
+			keys,
+			// @ts-expect-error The value can be absent.
+			(value) => value.length,
+		)
+		.addTransientFactory(
+			"group",
+			keys,
+			// @ts-expect-error The value can be absent.
+			(value) => value.length,
+		);
+
+	labelBuilder.registerSingletonFactory(
+		"annotated",
+		// @ts-expect-error A parameter type without undefined does not compile.
+		keys,
+		(value: string) => value,
+	);
+	labelBuilder.addTransientFactory(
+		"annotatedGroup",
+		// @ts-expect-error A parameter type without undefined does not compile.
+		keys,
+		(value: string) => value,
+	);
+});
+
 test("wrong keys and wrong parameter types do not compile", () => {
 	// @ts-expect-error An unknown key does not compile.
 	builder.registerSingletonFactory("unknown", ["missing"], () => 0);
