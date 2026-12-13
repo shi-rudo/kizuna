@@ -1170,7 +1170,7 @@ interface ServiceContainer<TRegistry> {
   getAll<K extends keyof TRegistry>(key: K): T[];                        // Resolve all services of the key
   startScope(): ServiceContainer<TRegistry>;                  // Create new scope
   dispose(): void;                                            // Synchronous cleanup
-  disposeAsync(): Promise<void>;                              // Await async cleanup (DB pools, etc.)
+  disposeAsync(options?: DisposeAsyncOptions): Promise<void>; // Await async cleanup; options.signal stops the wait
   [Symbol.dispose](): void;                                   // TC39 `using` syntax
   [Symbol.asyncDispose](): Promise<void>;                     // TC39 `await using` syntax
 }
