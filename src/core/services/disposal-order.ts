@@ -374,6 +374,10 @@ export function captureCleanupStart(): CleanupStart {
  * At most `maxConcurrency` cleanups run at once; the others wait in the order
  * in which their groups became ready. A rejection does not stop other
  * cleanup. The failures follow registration order.
+ *
+ * With `signal`, a group below a consumer cleanup that the disposal stopped
+ * waiting for does not start. Its services with cleanup work are failures
+ * with `signal.reason`.
  */
 export async function disposeByPlan<
 	TService extends { disposeAsync(): Promise<void>; needsCleanup(): boolean },
@@ -483,8 +487,8 @@ export async function disposeByPlan<
 /**
  * Waits for one cleanup and records its failure. After an abort, it waits one
  * more task, so a cleanup that has nothing left to do still settles. A cleanup
- * that is still running then fails with `signal.reason`, and its later failure
- * goes to `reportLateFailure`, not to the result.
+ * that is still running then fails with `signal.reason`, `giveUp` runs, and its
+ * later failure goes to `reportLateFailure`, not to the result.
  */
 async function waitForCleanup(
 	cleanup: Promise<void>,
