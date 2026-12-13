@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ContainerBuilder, DisposalError } from "../../src";
 
-// Runs only on Bun with a real PostgreSQL, for example in the CI job
-// `test-postgres`. Without KIZUNA_TEST_POSTGRES_URL the suite is skipped.
+// Runs only on Bun with a real PostgreSQL, for example in the step
+// `pnpm test:postgres` of the CI job `test-bun`. Without
+// KIZUNA_TEST_POSTGRES_URL the suite is skipped. The fixed table name means
+// that two runs must not share one database at the same time.
 const url = process.env.KIZUNA_TEST_POSTGRES_URL;
 const runtime = globalThis as { Bun?: { SQL: SqlConstructor } };
 const enabled = url !== undefined && runtime.Bun !== undefined;
@@ -75,7 +77,7 @@ describe.skipIf(!enabled)("Kizuna with a real PostgreSQL on Bun", () => {
 		await admin.close();
 	});
 
-	it("closes the pool after its request scopes and leaves no connection open", async () => {
+	it("releases the connection of each request scope and closes the pool with no connection open", async () => {
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("pool", () => poolService(3))
 			.registerScopedFactory("connection", ["pool"], (sharedPool) =>

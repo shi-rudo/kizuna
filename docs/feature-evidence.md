@@ -57,8 +57,9 @@ runs the suite on another runtime or another Bun version. The same job runs
 the [PostgreSQL integration tests](../tests/integration/postgres.test.ts) with
 `pnpm test:postgres` against a PostgreSQL `17` service container. They use the
 SQL client that Bun includes, so the package gets no database dependency. They
-cover a pool singleton with a reserved connection per request scope, a pool
-that closes only after its scopes with no connection left open, an outbox that
+cover a pool singleton with a reserved connection per request scope that is
+released when its scope is disposed, a pool that closes with no connection
+left open, an outbox that
 an undeclared lookup flushes before the pool closes, and an aborted disposal
 that leaves the pool open while a consumer still queries. Without
 `KIZUNA_TEST_POSTGRES_URL` the tests are skipped; with it on another runtime,
