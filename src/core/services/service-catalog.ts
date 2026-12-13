@@ -45,6 +45,8 @@ export class ServiceCatalog {
 	 * value that is created. A step passes its keys on only when it succeeds.
 	 */
 	readonly creating: Set<string>[] = [];
+	/** The observed dependencies of each creation on `creating`; none for a step. */
+	private readonly owners: (Set<string> | undefined)[] = [];
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
@@ -82,8 +84,48 @@ export class ServiceCatalog {
 
 	/** The async disposal plan over all registrations. */
 	disposalPlan(): DisposalPlan {
-		this.plan ??= createDisposalPlan(this.registrations);
-		return this.plan;
+		// A creation can start the disposal, for example from its factory. Its
+		// lookups so far order the cleanup of its late value. They count for
+		// this plan only: the creation can still fail, and a failed creation
+		// keeps no edge.
+		const added = this.addRunningLookups();
+		if (added.length === 0) {
+			this.plan ??= createDisposalPlan(this.registrations);
+			return this.plan;
+		}
+		try {
+			return createDisposalPlan(this.registrations);
+		} finally {
+			for (const [observed, key] of added) {
+				observed.delete(key);
+			}
+		}
+	}
+
+	/** Adds the new lookups of running creations and returns what it added. */
+	private addRunningLookups(): [Set<string>, string][] {
+		const added: [Set<string>, string][] = [];
+		this.creating.forEach((keys, level) => {
+			const observed = this.owners[level];
+			if (observed) {
+				for (const key of keys) {
+					if (!observed.has(key)) {
+						observed.add(key);
+						added.push([observed, key]);
+					}
+				}
+			}
+		});
+		return added;
+	}
+
+	/** True while a running creation has lookups that the plan does not know. */
+	private hasRunningLookups(): boolean {
+		const added = this.addRunningLookups();
+		for (const [observed, key] of added) {
+			observed.delete(key);
+		}
+		return added.length > 0;
 	}
 
 	/** The sync disposal order of the services that `owner` holds at `indices`. */
@@ -91,31 +133,46 @@ export class ServiceCatalog {
 		indices: Iterable<number>,
 		owner: DisposalOwner<ServiceWrapper>,
 	): readonly number[] {
-		this.layers ??= createDisposalLayers(this.disposalPlan());
+		let layers: readonly number[];
+		if (this.hasRunningLookups()) {
+			layers = createDisposalLayers(this.disposalPlan());
+		} else {
+			this.layers ??= createDisposalLayers(this.disposalPlan());
+			layers = this.layers;
+		}
 		return createDisposalSequence(
 			indices,
-			this.layers,
+			layers,
 			(index) => owner.ownedAt(index)?.created ?? 0,
 		);
 	}
 
 	/** The group of each registration index in the disposal plan. */
 	disposalGroupOf(): readonly number[] {
+		if (this.hasRunningLookups()) {
+			return createGroupIndex(this.disposalPlan());
+		}
 		this.groupOf ??= createGroupIndex(this.disposalPlan());
 		return this.groupOf;
 	}
 
 	/**
 	 * Runs a creation. When it succeeds, the keys that it resolved become
-	 * dependencies in `observed`. A new key drops the computed plan. After the
+	 * dependencies in `observed`. A plan that is built while it runs uses its
+	 * lookups so far, but only for that plan. A new key drops the computed plan. After the
 	 * release, the plan stays as it is.
 	 */
 	track(observed: Set<string>, create: () => void): void {
-		for (const key of this.collect(create)) {
-			if (!observed.has(key) && this.registrations.length > 0) {
-				observed.add(key);
-				this.plan = this.layers = this.groupOf = undefined;
-			}
+		for (const key of this.collect(create, observed)) {
+			this.record(observed, key);
+		}
+	}
+
+	/** Adds `key` to `observed`. A new key drops the computed plan. */
+	private record(observed: Set<string>, key: string): void {
+		if (!observed.has(key) && this.registrations.length > 0) {
+			observed.add(key);
+			this.plan = this.layers = this.groupOf = undefined;
 		}
 	}
 
@@ -137,14 +194,19 @@ export class ServiceCatalog {
 		return value as T;
 	}
 
-	/** Runs `run` on its own level of the stack and returns the keys it resolved. */
-	private collect(run: () => void): Set<string> {
+	/**
+	 * Runs `run` on its own level of the stack and returns the keys it
+	 * resolved. `observed` names the creation that the level belongs to.
+	 */
+	private collect(run: () => void, observed?: Set<string>): Set<string> {
 		const keys = new Set<string>();
 		this.creating.push(keys);
+		this.owners.push(observed);
 		try {
 			run();
 		} finally {
 			this.creating.pop();
+			this.owners.pop();
 		}
 		return keys;
 	}
