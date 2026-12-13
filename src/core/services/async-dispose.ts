@@ -127,37 +127,38 @@ export function requireSynchronousDispose(
  * @internal
  */
 export async function invokeAsyncDispose(instance: unknown): Promise<void> {
+	const cleanup = selectAsyncCleanup(instance);
+	if (cleanup) {
+		await cleanup();
+	}
+}
+
+/**
+ * Returns the async cleanup of `instance`: its `[Symbol.asyncDispose]`, its
+ * `[Symbol.dispose]` or its `dispose()`, bound to it, or undefined without a
+ * hook. It reads each hook property at most once, so a caller can select the
+ * cleanup once and use it to schedule and to run the cleanup. A throwing
+ * property propagates.
+ *
+ * @internal
+ */
+export function selectAsyncCleanup(
+	instance: unknown,
+): (() => unknown) | undefined {
 	if (
 		instance === null ||
 		(typeof instance !== "object" && typeof instance !== "function")
 	) {
-		return;
+		return undefined;
 	}
-
 	const obj = instance as Record<PropertyKey, unknown>;
-
-	const asyncDisposeFn = obj[Symbol.asyncDispose];
-	if (typeof asyncDisposeFn === "function") {
-		await (asyncDisposeFn as () => unknown).call(instance);
-		return;
-	}
-
-	const syncDisposeSymbolFn = obj[Symbol.dispose];
-	if (typeof syncDisposeSymbolFn === "function") {
-		const result = (syncDisposeSymbolFn as () => unknown).call(instance);
-		if (isPromiseLike(result)) {
-			await result;
-		}
-		return;
-	}
-
-	const disposeFn = obj.dispose;
-	if (typeof disposeFn === "function") {
-		const result = (disposeFn as () => unknown).call(instance);
-		if (isPromiseLike(result)) {
-			await result;
+	for (const key of [Symbol.asyncDispose, Symbol.dispose, "dispose"]) {
+		const hook = obj[key];
+		if (typeof hook === "function") {
+			return () => hook.call(instance);
 		}
 	}
+	return undefined;
 }
 
 /**

@@ -1,13 +1,13 @@
 import type { DisposalMode, InstanceSource } from "../contracts.js";
 import type { ContainerDisposedError } from "../errors.js";
 import {
-	hasCleanupHook,
 	ignoreUnawaitedFailure,
 	invokeAsyncDispose,
 	invokeAsyncDisposeWhenFulfilled,
 	invokeSyncDispose,
 	isPromiseLike,
 	requireSynchronousDispose,
+	selectAsyncCleanup,
 	type UnawaitedFailureSink,
 } from "../services/async-dispose.js";
 import {
@@ -35,6 +35,11 @@ export class CachedInstance {
 	private _initialized = false;
 	/** True when the value is one that the creation resolved: its owner cleans it up. */
 	private _alias = false;
+	/**
+	 * The async cleanup of the cached value, selected once, so scheduling and
+	 * running the cleanup read each hook property once. Null until selected.
+	 */
+	private _cleanup: (() => unknown) | undefined | null = null;
 	/**
 	 * True while the factory runs, so disposal can wait for its value. The
 	 * call cannot nest: the container that resolves this lifecycle keeps its
@@ -83,8 +88,23 @@ export class CachedInstance {
 			this._lateValue !== undefined ||
 			(this._initialized &&
 				!this._alias &&
-				(isPromiseLike(this._instance) || hasCleanupHook(this._instance)))
+				(isPromiseLike(this._instance) || this.selectedCleanup() !== undefined))
 		);
+	}
+
+	/** Selects the async cleanup of the cached value once. */
+	private selectedCleanup(): (() => unknown) | undefined {
+		if (this._cleanup === null) {
+			try {
+				this._cleanup = selectAsyncCleanup(this._instance);
+			} catch (error) {
+				// The cleanup reports the failure when it runs.
+				this._cleanup = () => {
+					throw error;
+				};
+			}
+		}
+		return this._cleanup;
 	}
 
 	public setFactory(factory: ValueFactory): void {
@@ -218,8 +238,13 @@ export class CachedInstance {
 		const start = captureCleanupStart();
 
 		try {
-			if (this._initialized) {
+			if (this._initialized && isPromiseLike(this._instance)) {
 				await cleanUp(this._instance, start, () => this._alias);
+			} else if (this._initialized && !this._alias) {
+				const cleanup = this.selectedCleanup();
+				if (cleanup) {
+					await start(async () => cleanup());
+				}
 			} else if (this._creating) {
 				// The factory runs synchronously, so it has returned after one turn.
 				await Promise.resolve();
@@ -274,6 +299,7 @@ export class CachedInstance {
 		this._instance = undefined;
 		this._initialized = false;
 		this._alias = false;
+		this._cleanup = null;
 		this._lateValue = undefined;
 	}
 }

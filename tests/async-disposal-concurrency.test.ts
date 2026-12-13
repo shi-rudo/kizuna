@@ -274,3 +274,87 @@ describe("a cleanup with work waits for a slot", () => {
 		expect(whileHolding).toEqual(["holder:start"]);
 	});
 });
+
+describe("a cleanup hook behind a getter", () => {
+	it("is read once and called once", async () => {
+		let reads = 0;
+		let calls = 0;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("resource", () => ({
+				get dispose() {
+					reads++;
+					return reads === 1
+						? () => {
+								calls++;
+							}
+						: undefined;
+				},
+			}))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("resource");
+
+		await container.disposeAsync();
+
+		expect([reads, calls]).toEqual([1, 1]);
+	});
+
+	it("reports a value whose hook lookup throws and still cleans up the others", async () => {
+		const cleaned: string[] = [];
+		const failure = new Error("revoked");
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("broken", () => {
+				const { proxy, revoke } = Proxy.revocable({}, {});
+				revoke();
+				return proxy;
+			})
+			.registerSingletonFactory("other", () => ({
+				dispose(): void {
+					cleaned.push("other");
+				},
+			}))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("broken");
+		container.get("other");
+
+		const error = await container.disposeAsync().then(
+			() => undefined,
+			(rejection: unknown) => rejection,
+		);
+
+		void failure;
+		expect(cleaned).toEqual(["other"]);
+		expect(error).toMatchObject({
+			failures: [expect.objectContaining({ serviceKey: "broken" })],
+		});
+	});
+
+	it("takes no slot for a value whose hook property holds no function", async () => {
+		const events: string[] = [];
+		let finish: () => void = () => undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("holder", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("holder:start");
+					await new Promise<void>((resolve) => {
+						finish = resolve;
+					});
+				},
+			}))
+			.registerSingletonFactory("optional", () => ({ dispose: undefined }))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("holder");
+		container.get("optional");
+
+		const error = await container
+			.disposeAsync({ signal: AbortSignal.abort(new Error("late")) })
+			.then(
+				() => undefined,
+				(rejection: unknown) => rejection,
+			);
+		finish();
+
+		expect(error).toMatchObject({
+			failures: [expect.objectContaining({ serviceKey: "holder" })],
+		});
+	});
+});
