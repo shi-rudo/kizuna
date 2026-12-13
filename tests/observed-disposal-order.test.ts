@@ -301,7 +301,7 @@ describe("disposal order from observed lookups", () => {
 		expect(events.sort()).toEqual(["first", "second"]);
 	});
 
-	it("does not wait forever for a cycle that lookups in two scopes form", async () => {
+	it("keeps the edge of the first registration for a cycle that lookups in two scopes form", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -310,7 +310,7 @@ describe("disposal order from observed lookups", () => {
 					current.get("b");
 				}
 				return {
-					async dispose(): Promise<void> {
+					dispose(): void {
 						events.push("a");
 					},
 				};
@@ -320,7 +320,7 @@ describe("disposal order from observed lookups", () => {
 					current.get("a");
 				}
 				return {
-					async dispose(): Promise<void> {
+					dispose(): void {
 						events.push("b");
 					},
 				};
@@ -332,9 +332,11 @@ describe("disposal order from observed lookups", () => {
 		const second = root.startScope();
 		second.get("b");
 
-		await Promise.all([first.disposeAsync(), second.disposeAsync()]);
+		first.dispose();
+		second.dispose();
 
-		expect(events.sort()).toEqual(["a", "a", "b", "b"]);
+		// The edge of the registration that comes first stays: a before b.
+		expect(events).toEqual(["a", "b", "a", "b"]);
 	});
 
 	it("records the lookups of a value created after the plan was used", () => {

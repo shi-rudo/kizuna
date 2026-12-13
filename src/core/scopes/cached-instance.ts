@@ -1,6 +1,7 @@
 import type { DisposalMode, InstanceSource } from "../contracts.js";
 import type { ContainerDisposedError } from "../errors.js";
 import {
+	hasCleanupHook,
 	ignoreUnawaitedFailure,
 	invokeAsyncDispose,
 	invokeAsyncDisposeWhenFulfilled,
@@ -68,6 +69,19 @@ export class CachedInstance {
 
 	public get isDisposed(): boolean {
 		return this._factory.isDisposed;
+	}
+
+	/**
+	 * True while the factory runs, while a late value waits for its cleanup, or
+	 * while the cached value is a Promise or has a cleanup hook.
+	 */
+	public get needsCleanup(): boolean {
+		return (
+			this._creating ||
+			this._lateValue !== undefined ||
+			(this._initialized &&
+				(isPromiseLike(this._instance) || hasCleanupHook(this._instance)))
+		);
 	}
 
 	public setFactory(factory: ValueFactory): void {

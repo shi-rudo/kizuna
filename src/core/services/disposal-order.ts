@@ -376,7 +376,7 @@ export function captureCleanupStart(): CleanupStart {
  * cleanup. The failures follow registration order.
  */
 export async function disposeByPlan<
-	TService extends { disposeAsync(): Promise<void> },
+	TService extends { disposeAsync(): Promise<void>; needsCleanup(): boolean },
 >(
 	plan: DisposalPlan,
 	owner: DisposalOwner<TService>,
@@ -421,12 +421,17 @@ export async function disposeByPlan<
 						// The cleanup keeps its slot until it settles, also after an abort.
 						// A cleanup that still waits for a slot when the wait for it ends
 						// never starts: it cannot run after the disposal reported.
+						// A service without cleanup work needs no slot: its cleanup only
+						// closes the lifecycle and settles at once.
 						let gaveUp = false;
-						const cleanup = runCleanup(async () => {
+						const start = async (): Promise<void> => {
 							if (!gaveUp) {
 								await startCleanupOf(owner, () => service.disposeAsync());
 							}
-						});
+						};
+						const cleanup = service.needsCleanup()
+							? runCleanup(start)
+							: start();
 						tasks.push(
 							waitForCleanup(
 								cleanup,

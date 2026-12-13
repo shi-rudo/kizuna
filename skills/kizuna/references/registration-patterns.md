@@ -99,12 +99,15 @@ instead. List each fixed lookup key after it:
 ```typescript
 .registerSingletonFactory('database', (container) => {
   const config = container.get('config');
-  return container.get(config.replica ? 'replicaConnection' : 'primaryConnection');
+  const pool = container.get(config.replica ? 'replicaPool' : 'primaryPool');
+  return new DatabaseConnection(pool);
 }, 'config')
 ```
 
-Only `config` is a fixed key. The connection key depends on a value at
-runtime.
+Only `config` is a fixed key. The pool key depends on a value at runtime.
+
+Return a new value from a factory. A factory that returns the value of another
+registration makes both registrations own it, and Kizuna cleans it up twice.
 
 An undeclared container lookup stays invisible to validation. Cleanup order
 still sees it if the factory makes it before it returns, but not after an

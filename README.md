@@ -220,25 +220,34 @@ factory body, so list each fixed lookup key after the factory:
 ```typescript
 .registerSingletonFactory(
   'paymentGateway',
-  (container) =>
-    container.get('settings').provider === 'card'
-      ? container.get('cardGateway')
-      : container.get('invoiceGateway'),
+  (container) => {
+    const settings = container.get('settings');
+    const client = container.get(
+      settings.region === 'eu' ? 'euHttpClient' : 'usHttpClient',
+    );
+    return new PaymentGateway(client);
+  },
   'settings',
 )
 ```
 
-Here `settings` is the only fixed key. The gateway keys depend on a value at
-runtime, so validation and cleanup order cannot see them.
+Here `settings` is the only fixed key. The client key depends on a value at
+runtime, so validation cannot see it. Cleanup order sees a lookup that the
+factory makes before it returns, but not one after an `await` or after the
+creation.
 
-A lookup that is not in this list stays invisible to graph validation and
-cleanup order.
+A lookup that is not in this list stays invisible to graph validation.
+
+Return a new value from a factory. A factory that returns the value of another
+registration makes both registrations own that value, and Kizuna cleans it up
+once for each of them.
 
 A factory in the container form receives a container. A scoped or transient
 factory receives the container or scope that resolves the service. A singleton
-factory receives the singleton resolver of the root container. A factory with
-a key array receives values that the same container resolves. It receives the same resolver from the root container and from each
-scope, whichever of them resolves the singleton first.
+factory receives the singleton resolver of the root container. It receives the
+same resolver from the root container and from each scope, whichever of them
+resolves the singleton first. A factory with a key array receives values that
+the same container resolves.
 
 The singleton resolver resolves singleton and transient services. It rejects a
 scoped service with a `CaptiveDependencyError`. This rule also applies when the
@@ -1024,6 +1033,7 @@ It also exports these public types:
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
 - `DisposeAsyncOptions`
+- `DisposalSignal`
 - `DiagnosticListener`
 - `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`
