@@ -35,6 +35,8 @@ export class CachedInstance {
 	private _initialized = false;
 	/** True when the value is one that the creation resolved: its owner cleans it up. */
 	private _alias = false;
+	/** Settles when a Promise value decided whether it is an alias. */
+	private _aliasDecided: Promise<void> | undefined;
 	/**
 	 * True while the factory runs, so disposal can wait for its value. The
 	 * call cannot nest: the container that resolves this lifecycle keeps its
@@ -126,25 +128,25 @@ export class CachedInstance {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): void {
+		let returned: unknown;
 		const resolved = source.creating(resolver, () => {
 			const args = source.factoryArguments(resolver);
 			// Resolving the arguments can close this lifecycle.
-			this.create(this._factory.require(), args);
+			returned = this.create(this._factory.require(), args);
 		});
 		// A value that the creation resolved belongs to that dependency, which
-		// cleans it up. For a Promise value, the settled value decides.
+		// cleans it up. For a Promise value, the settled value also counts.
 		const value = this._instance;
-		if (isPromiseLike(value)) {
-			void Promise.resolve(value).then((settled) => {
-				this._alias = resolved.has(settled);
+		this._alias = resolved.has(returned);
+		if (!this._alias && isPromiseLike(value)) {
+			this._aliasDecided = Promise.resolve(value).then(async (settled) => {
+				this._alias = await isResolvedValue(resolved, settled);
 			}, ignoreUnawaitedFailure);
-		} else {
-			this._alias = resolved.has(value);
 		}
 		source.valueCreated(resolver, value);
 	}
 
-	private create(factory: ValueFactory, args: readonly unknown[]): void {
+	private create(factory: ValueFactory, args: readonly unknown[]): unknown {
 		// A factory error propagates unchanged. The container wraps it once.
 		let factoryValue: unknown;
 		this._creating = true;
@@ -167,6 +169,7 @@ export class CachedInstance {
 		});
 		this._instance = instance;
 		this._initialized = true;
+		return factoryValue;
 	}
 
 	/**
@@ -205,7 +208,12 @@ export class CachedInstance {
 
 		try {
 			if (this._initialized) {
-				await cleanUp(this._instance, start, () => this._alias);
+				await cleanUp(
+					this._instance,
+					start,
+					() => this._alias,
+					this._aliasDecided,
+				);
 			} else if (this._creating) {
 				// The factory runs synchronously, so it has returned after one turn.
 				await Promise.resolve();
@@ -260,6 +268,7 @@ export class CachedInstance {
 		this._instance = undefined;
 		this._initialized = false;
 		this._alias = false;
+		this._aliasDecided = undefined;
 		this._lateValue = undefined;
 	}
 }
@@ -272,9 +281,38 @@ async function cleanUp(
 	value: unknown,
 	start: CleanupStart,
 	isAlias: () => boolean = () => false,
+	aliasDecided?: Promise<void>,
 ): Promise<void> {
 	const settled = isPromiseLike(value) ? await value : value;
+	if (aliasDecided) {
+		await aliasDecided;
+	}
 	if (!isAlias()) {
 		await start(() => invokeAsyncDispose(settled));
 	}
+}
+
+/**
+ * True if `value` is a value that the creation resolved, or what a resolved
+ * Promise settles to. A rejected Promise counts as no match.
+ */
+async function isResolvedValue(
+	resolved: ReadonlySet<unknown>,
+	value: unknown,
+): Promise<boolean> {
+	if (resolved.has(value)) {
+		return true;
+	}
+	for (const candidate of resolved) {
+		if (isPromiseLike(candidate)) {
+			try {
+				if ((await candidate) === value) {
+					return true;
+				}
+			} catch {
+				// A rejected dependency has no value to share.
+			}
+		}
+	}
+	return false;
 }

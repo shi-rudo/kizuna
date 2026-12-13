@@ -298,6 +298,9 @@ export class Container<TRegistry extends ServiceRegistry>
 				this.creating.length > 0
 					? this.catalog.observe(key, () => resolver.track(key, service))
 					: resolver.track(key, service);
+			if (this.creating.length > 0 && service.getLifetime() !== "transient") {
+				this.catalog.resolvedValue(value);
+			}
 			this.ensureRootOpenAfterCreation(service.getLifetime());
 			return value;
 		} catch (error) {
@@ -716,6 +719,13 @@ export class Container<TRegistry extends ServiceRegistry>
 							this._resolution.track(typeName, resolveMembers, resolvers, this),
 						)
 					: this._resolution.track(typeName, resolveMembers, resolvers, this);
+			if (this.creating.length > 0) {
+				resolvers.forEach((service, index) => {
+					if (service.getLifetime() !== "transient") {
+						this.catalog.resolvedValue(values[index]);
+					}
+				});
+			}
 			this.ensureRootOpenAfterCreation();
 			return values;
 		} catch (error) {

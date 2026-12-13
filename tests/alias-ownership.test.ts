@@ -133,3 +133,61 @@ describe("ownership that the alias rule must not take away", () => {
 		expect(alias.cleanups).toBe(1);
 	});
 });
+
+describe("values that the alias rule leaves to the registration that returns them", () => {
+	it("cleans up a transient value that a scoped factory returns", () => {
+		const container = new ContainerBuilder()
+			.registerTransientFactory("conn", countingPool)
+			.registerScopedFactory("db", ["conn"], (conn) => conn)
+			.build();
+		const scope = container.startScope();
+		const db = scope.get("db");
+
+		scope.dispose();
+
+		expect(db.cleanups).toBe(1);
+	});
+
+	it("cleans up an element of an array that a singleton returns", () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("list", () => [countingPool()])
+			.registerScopedFactory("first", ["list"], (list) => list[0])
+			.build();
+		const scope = container.startScope();
+		const first = scope.get("first");
+
+		scope.dispose();
+
+		expect(first.cleanups).toBe(1);
+	});
+});
+
+describe("an alias of an async singleton", () => {
+	it("leaves the Promise of the singleton to its owner", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => countingPool())
+			.registerScopedFactory("db", ["pool"], (pool) => pool)
+			.build();
+		const scope = container.startScope();
+		const db = await scope.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(db.cleanups).toBe(1);
+	});
+
+	it("leaves the settled value of the singleton to its owner", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => countingPool())
+			.registerScopedFactory("db", ["pool"], async (pool) => pool)
+			.build();
+		const scope = container.startScope();
+		const db = await scope.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(db.cleanups).toBe(1);
+	});
+});

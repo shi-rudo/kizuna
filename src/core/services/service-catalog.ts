@@ -182,10 +182,10 @@ export class ServiceCatalog {
 	}
 
 	/**
-	 * Runs one resolution step of a creation. When it succeeds, its key and the
-	 * keys that it resolved count for the creation around it, and its value
-	 * counts as a value that the creation resolved. A failed step adds nothing:
-	 * a factory can catch its error.
+	 * Runs one resolution step of a creation. When it succeeds, its key, the
+	 * keys that it resolved, and the owned values that it resolved count for
+	 * the creation around it. A failed step adds nothing: a factory can catch
+	 * its error.
 	 */
 	observe<T>(key: string, resolve: () => T): T {
 		let value: T | undefined;
@@ -198,14 +198,18 @@ export class ServiceCatalog {
 		for (const inner of level.keys) {
 			keys.add(inner);
 		}
-		const values = this.resolved[top];
-		values.add(value);
-		if (Array.isArray(value)) {
-			for (const member of value) {
-				values.add(member);
-			}
+		for (const inner of level.values) {
+			this.resolved[top].add(inner);
 		}
 		return value as T;
+	}
+
+	/**
+	 * Records a value that a singleton or scoped registration owns and that the
+	 * running creation resolved. A creation that returns it is an alias.
+	 */
+	resolvedValue(value: unknown): void {
+		this.resolved[this.resolved.length - 1]?.add(value);
 	}
 
 	/**
