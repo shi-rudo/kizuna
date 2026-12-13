@@ -574,9 +574,11 @@ Dispose the root container only after the running requests have finished. Once
 the root starts its disposal, a scope cannot resolve a service anymore, also a
 service that it has resolved before. Such a service can hold a singleton that
 the root disposes. The scope then throws a `ServiceResolutionError` whose cause
-is a `ContainerDisposedError`. `startScope()` and `ServiceContainerToken` of
-the scope throw the `ContainerDisposedError` itself. The scope can still
-dispose its services. At shutdown, stop accepting new requests and wait until
+is a `ContainerDisposedError`. This also applies when the root starts its
+disposal while the scope creates the value, for example from a factory: the
+scope keeps the value for its own cleanup but does not return it.
+`startScope()` and `ServiceContainerToken` of the scope throw the
+`ContainerDisposedError` itself. The scope can still dispose its services. At shutdown, stop accepting new requests and wait until
 the running requests have disposed their scopes. Then dispose the root
 container.
 
@@ -1252,7 +1254,9 @@ that requests a singleton of a disposed root container, it throws a
 
 If a singleton or scoped factory disposes its own container or scope, Kizuna
 does not return the value that the factory creates. It cleans up the value and
-throws a `ContainerDisposedError`. The container of a singleton factory is the
+throws a `ContainerDisposedError`. The same applies when a diagnostics listener
+disposes the container while it receives `SERVICE_CREATED` for the value: the
+disposal cleans the value up once, and the resolution throws. The container of a singleton factory is the
 singleton resolver of the root container, so a singleton factory that disposes
 it disposes the root container, also when a scope asked for the singleton:
 
