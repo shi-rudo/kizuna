@@ -70,7 +70,9 @@ set.
 A creation can start the disposal, for example a factory that calls
 `disposeAsync()` of its own container. The plan then takes the lookups that
 running creations made so far, so the late value of such a factory is cleaned
-up before the services that it looked up.
+up before the services that it looked up. These lookups count for that plan
+only. The catalog does not keep them, because the creation can still fail,
+and a failed creation keeps no edge for later scopes.
 
 A lookup counts for the creation that runs at that moment, also when other
 code makes it, for example a singleton that kept its container and is called

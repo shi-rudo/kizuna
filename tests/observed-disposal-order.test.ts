@@ -551,6 +551,37 @@ describe("a creation that starts the disposal", () => {
 		expect(events).toEqual(["outbox", "pool"]);
 	});
 
+	it("keeps no edge of a creation that started a disposal and then failed", async () => {
+		const events: string[] = [];
+		let aLooksUpB = true;
+		const container = new ContainerBuilder()
+			.registerScopedFactory("a", (current) => {
+				if (aLooksUpB) {
+					current.get("b");
+					void current.disposeAsync();
+					throw new Error("a failed");
+				}
+				return recorded("a", events);
+			})
+			.registerScopedFactory("b", (current) => {
+				if (!aLooksUpB) {
+					current.get("a");
+				}
+				return recorded("b", events);
+			})
+			.build();
+		const first = container.startScope();
+		expect(() => first.get("a")).toThrow();
+		aLooksUpB = false;
+		const second = container.startScope();
+		second.get("b");
+
+		second.dispose();
+
+		// b uses a, so b is cleaned up first.
+		expect(events).toEqual(["b", "a"]);
+	});
+
 	it("orders a scoped late value by the lookups made before", async () => {
 		const events: string[] = [];
 		let pending: Promise<void> = Promise.resolve();
