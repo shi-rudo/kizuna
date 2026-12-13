@@ -42,6 +42,11 @@ gives an array, and a Promise factory value stays a Promise. A `const` type
 parameter infers literal keys from the array. An unknown key or a wrong
 parameter type does not compile.
 
+A key array without a fixed length, such as `string[]`, can be shorter than
+the parameter list of the factory. Each of its values therefore includes
+`undefined` in its type. Only a fixed element of a tuple gives a value that is
+always present.
+
 At runtime, `Array.isArray()` on the second argument selects the form. The
 keys go through the same path as constructor dependencies. Registration
 rejects each key that is not a non-empty string with an
