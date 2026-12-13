@@ -76,6 +76,19 @@ const resolveService = (
 	container: Container<ServiceRegistry>,
 ): unknown => service.resolve(container);
 
+/** A later failed lookup must not handle an earlier caller's rejection. */
+function discardGroup(
+	group: readonly ServiceWrapper[],
+	values: unknown[],
+): void {
+	// forEach skips the unfilled slots when a factory failed partway through.
+	values.forEach((value, index) => {
+		if (!group[index].groupValueDelivered) {
+			observeDiscardedPromise(value);
+		}
+	});
+}
+
 /**
  * How a container relates to its root, where it reports diagnostic events,
  * and how many async cleanups it runs at once. Scopes inherit the reporter
@@ -355,7 +368,7 @@ export class Container<TRegistry extends ServiceRegistry>
 						: Container.resolveSingletonMember(service, container.singletons);
 			}
 		} catch (error) {
-			values.forEach(observeDiscardedPromise);
+			discardGroup(group, values);
 			throw error;
 		}
 		return values;
@@ -732,9 +745,11 @@ export class Container<TRegistry extends ServiceRegistry>
 							this.trackGroup(typeName, resolvers),
 						)
 					: this.trackGroup(typeName, resolvers);
-			if (this.creating.length > 0) {
-				for (let index = 0; index < resolvers.length; index++) {
-					if (resolvers[index].getLifetime() !== "transient") {
+			for (let index = 0; index < resolvers.length; index++) {
+				const service = resolvers[index];
+				if (service.getLifetime() !== "transient") {
+					service.groupValueDelivered = true;
+					if (this.creating.length > 0) {
 						this.catalog.resolvedValue(values[index]);
 					}
 				}
@@ -761,7 +776,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			(this.isDisposed &&
 				group.some((service) => service.getLifetime() !== "transient"))
 		) {
-			values.forEach(observeDiscardedPromise);
+			discardGroup(group, values);
 			throw new ContainerDisposedError();
 		}
 		return values;

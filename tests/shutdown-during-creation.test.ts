@@ -410,3 +410,79 @@ it.each([
 	expect(events).toEqual(["flush", "release"]);
 	await root.disposeAsync();
 });
+
+describe.each([
+	"dispose",
+	"disposeAsync",
+] as const)("a then getter starts %s", (method) => {
+	it.each([
+		1, 2,
+	])("cleans a plain value when read %i closes its scope", async (trigger) => {
+		let reads = 0;
+		let cleanups = 0;
+		let shutdown: Promise<void> | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("client", (current) => ({
+				// biome-ignore lint/suspicious/noThenProperty: checking a value can run user code.
+				get then() {
+					if (++reads === trigger)
+						shutdown = Promise.resolve(current[method]());
+					return undefined;
+				},
+				dispose() {
+					cleanups++;
+				},
+			}))
+			.build();
+		const scope = root.startScope();
+		expect(() => scope.get("client")).toThrow(ContainerDisposedError);
+		await shutdown;
+		await scope.disposeAsync();
+		expect(cleanups).toBe(1);
+		await root.disposeAsync();
+	});
+
+	it("releases a pending resource when inspecting its dependency closes the scope", async () => {
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		let releases = 0;
+		const ready = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("state", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: alias detection reads this property.
+				get then() {
+					close?.();
+					return undefined;
+				},
+			}))
+			.registerScopedFactory("connection", async (current) => {
+				current.get("state");
+				close = () => {
+					close = undefined;
+					shutdown = Promise.resolve(current[method]());
+				};
+				await ready.promise;
+				return {
+					dispose() {
+						releases++;
+					},
+				};
+			})
+			.build();
+		const scope = root.startScope();
+		expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
+		ready.resolve();
+		await shutdown;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await scope.disposeAsync();
+		expect(releases).toBe(1);
+		await root.disposeAsync();
+	});
+});
+
+it("preserves rejection reporting for an alias delivered before another group lookup fails", () => {
+	const fixture = fileURLToPath(
+		new URL("./fixtures/shared-rejection.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [fixture], { stdio: "pipe" });
+});

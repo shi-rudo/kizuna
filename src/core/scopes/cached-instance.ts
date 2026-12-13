@@ -43,7 +43,8 @@ export class CachedInstance {
 	 */
 	private _cleanup: (() => unknown) | undefined | null = null;
 	/**
-	 * True while the factory runs, so disposal can wait for its value. The
+	 * True while the factory runs and its result is inspected, so disposal
+	 * can wait for the value even if a getter starts the shutdown. The
 	 * call cannot nest: the container that resolves this lifecycle keeps its
 	 * key on one resolution stack and rejects a second resolution as a cycle.
 	 */
@@ -148,7 +149,13 @@ export class CachedInstance {
 		source.creating(resolver, (resolved) => {
 			const args = source.factoryArguments(resolver);
 			// Resolving the arguments can close this lifecycle.
-			this.create(this._factory.require(), args, resolved);
+			const factory = this._factory.require();
+			this._creating = true;
+			try {
+				this.create(factory(...args), resolved);
+			} finally {
+				this._creating = false;
+			}
 		});
 		// A diagnostics listener can close the lifecycle and clear the cache
 		// before the caller receives the value.
@@ -160,27 +167,8 @@ export class CachedInstance {
 		}
 	}
 
-	private create(
-		factory: ValueFactory,
-		args: readonly unknown[],
-		resolved: ReadonlySet<unknown>,
-	): void {
-		// A factory error propagates unchanged. The container wraps it once.
-		let factoryValue: unknown;
-		this._creating = true;
-		try {
-			factoryValue = factory(...args);
-		} finally {
-			this._creating = false;
-		}
-		// Check ownership before discarding a late value. Even a factory
-		// that closed its scope can return a singleton owned by the root.
-		this._alias = resolved.has(factoryValue);
-		const closedBy = this._factory.closedBy;
-		if (closedBy && this._alias) {
-			observeDiscardedPromise(factoryValue);
-			throw this._factory.disposedError();
-		}
+	private create(factoryValue: unknown, resolved: ReadonlySet<unknown>): void {
+		const alias = resolved.has(factoryValue);
 		const instance = observePromiseRejection(factoryValue, () => {
 			// Until its own cleanup starts, a rejected value leaves the cache.
 			if (!this._factory.isDisposed && this._instance === instance) {
@@ -188,7 +176,7 @@ export class CachedInstance {
 				this._initialized = false;
 			}
 		});
-		if (!this._alias && isPromiseLike(instance)) {
+		if (!alias && isPromiseLike(instance)) {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
 			const settledValues = new Set<unknown>();
@@ -206,9 +194,17 @@ export class CachedInstance {
 				this._alias = resolved.has(settled) || settledValues.has(settled);
 			}, ignoreUnawaitedFailure);
 		}
+		// Reading then on the result or a dependency can close the scope
+		// and clear the cache. Decide ownership before storing anything.
+		const closedBy = this._factory.closedBy;
 		if (closedBy) {
+			if (alias) {
+				observeDiscardedPromise(instance);
+				throw this._factory.disposedError();
+			}
 			throw this.discardValueCreatedAfterClose(instance, closedBy);
 		}
+		this._alias = alias;
 		this._instance = instance;
 		this._initialized = true;
 	}
