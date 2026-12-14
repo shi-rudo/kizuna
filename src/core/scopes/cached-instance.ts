@@ -359,7 +359,16 @@ async function cleanUp(
 	start: CleanupStart,
 	isAlias: () => boolean,
 ): Promise<void> {
-	const settled = isPromiseLike(value) ? await value : value;
+	let settled: unknown;
+	try {
+		settled = isPromiseLike(value) ? await value : value;
+	} catch (error) {
+		// The owner of an aliased Promise reports its rejection.
+		if (isAlias()) {
+			return;
+		}
+		throw error;
+	}
 	if (!isAlias()) {
 		await start(() => invokeAsyncDispose(settled));
 	}
