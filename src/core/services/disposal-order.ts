@@ -536,7 +536,7 @@ export function watchAbort(signal: DisposalSignal): {
 	if (signal.aborted) {
 		abort();
 	} else {
-		signal.addEventListener("abort", abort);
+		signal.addEventListener("abort", abort, { once: true });
 	}
 	return {
 		aborted,

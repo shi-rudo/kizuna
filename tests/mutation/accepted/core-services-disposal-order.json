@@ -264,6 +264,30 @@
 			],
 			"kind": "equivalent",
 			"reason": "Both callers attach a handler to `aborted` in the same synchronous run: waitUnlessAborted through Promise.race, disposeByPlan through waitForCleanup of its first root group, which always has a task. The rejection is never unhandled."
+		},
+		{
+			"mutator": "ObjectLiteral",
+			"original": "{ once: true }",
+			"replacement": "{}",
+			"context": [
+				"} else {",
+				"signal.addEventListener(\"abort\", abort, { once: true });",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "stop() runs in a finally in both callers (disposeByPlan and waitUnlessAborted) and removes the listener, and an abort event fires once. The once option stays as protection against a leaked listener on a long-lived caller signal."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "true",
+			"replacement": "false",
+			"context": [
+				"} else {",
+				"signal.addEventListener(\"abort\", abort, { once: true });",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "stop() runs in a finally in both callers (disposeByPlan and waitUnlessAborted) and removes the listener, and an abort event fires once. The once option stays as protection against a leaked listener on a long-lived caller signal."
 		}
 	]
 }
