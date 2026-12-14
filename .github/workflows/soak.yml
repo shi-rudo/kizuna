@@ -1,0 +1,76 @@
+name: Soak test
+
+# A multi-hour lifecycle and resource test of the built package on Node.js
+# and on Bun. It fails on a double cleanup, an owned resource that is never
+# cleaned up, a cleanup after a dependency, an unexpected error, an unhandled
+# rejection, a planned path that never ran, or heap growth after garbage
+# collection (see tests/soak/lifecycle-soak.mjs).
+#
+# It runs only when started by hand, never on a push or a pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'Duration in minutes'
+        type: number
+        required: false
+        default: 180
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, bun]
+
+    env:
+      # The check below validates the number before the shell uses it.
+      SOAK_MINUTES: ${{ format('{0}', inputs.minutes) }}
+      KIZUNA_SOAK_SAMPLE_SECONDS: '60'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+
+      - name: Setup Bun
+        if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Build package
+        run: pnpm build
+
+      - name: Check duration
+        run: |
+          if ! [[ "$SOAK_MINUTES" =~ ^[1-9][0-9]*$ ]] || (( SOAK_MINUTES > 280 )); then
+            echo "minutes must be an integer from 1 to 280, received '$SOAK_MINUTES'" >&2
+            exit 1
+          fi
+
+      - name: Soak on Node.js
+        if: matrix.runtime == 'node'
+        run: KIZUNA_SOAK_SECONDS=$(( SOAK_MINUTES * 60 )) node --expose-gc tests/soak/lifecycle-soak.mjs
+
+      - name: Soak on Bun
+        if: matrix.runtime == 'bun'
+        run: KIZUNA_SOAK_SECONDS=$(( SOAK_MINUTES * 60 )) bun tests/soak/lifecycle-soak.mjs
