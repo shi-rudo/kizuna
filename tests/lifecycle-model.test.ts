@@ -610,10 +610,25 @@ describe("the lifecycle model", () => {
 							spec.deps.some((dep) => capturesScoped(specs, dep)),
 					);
 					const issues = (
-						builder.validate as unknown as () => readonly { code: string }[]
+						builder.validate as unknown as () => readonly {
+							code: string;
+							serviceKey: string;
+						}[]
 					)();
 					expect(new Set(issues.map((issue) => issue.code))).toEqual(
 						new Set(hasCaptive ? ["CAPTIVE_DEPENDENCY"] : []),
+					);
+					// Validation names each singleton that captures a scoped key.
+					expect(new Set(issues.map((issue) => issue.serviceKey))).toEqual(
+						new Set(
+							specs
+								.filter(
+									(spec) =>
+										spec.lifetime === "singleton" &&
+										spec.deps.some((dep) => capturesScoped(specs, dep)),
+								)
+								.map((spec) => spec.key),
+						),
 					);
 					const root = (
 						builder.build as unknown as (options: object) => DynamicContainer
