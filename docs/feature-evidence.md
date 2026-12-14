@@ -87,6 +87,21 @@ The [soak workflow](../.github/workflows/soak.yml) runs the built package for
 maintainer starts it by hand. `pnpm test:soak` runs it locally;
 `KIZUNA_SOAK_SECONDS` sets the duration.
 
+The [mutation workflow](../.github/workflows/mutation.yml) changes the code in
+`src` in small ways and runs the unit tests against each change. A maintainer
+starts it by hand; `pnpm test:mutation` runs it locally. A change that no
+test catches must have an entry in
+[`tests/mutation/accepted`](../tests/mutation/README.md). The run fails when
+such an entry is missing, incomplete, or fits more changes than its count, or
+when an entry matches no change that the tests miss. Each entry gives a kind and a reason:
+the change cannot be observed, changes only the text of a message, or
+changes only the speed. On the run of December 14, 2026, the tests caught
+1,944 of 2,124 changes, some of them by a timeout. The other 180 have
+entries (81 not observable, 56 message text, 43 speed); no test reaches 12
+of them. The check does not prove an entry right; a reviewer reads each
+reason. Tests that run the built package in a child process do not see a
+change in `src`.
+
 A separate CI job runs `pnpm check` once on Node.js `24.x`. It fails when
 formatting, import order, or lint rules report an error. Unused imports and
 shadowed variables count as errors.
