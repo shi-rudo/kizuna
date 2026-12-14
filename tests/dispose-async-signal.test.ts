@@ -270,6 +270,53 @@ describe("disposeAsync() with an abort signal", () => {
 		]);
 	});
 
+	it("lets the dependency of a consumer that never started take a slot that frees in time", async () => {
+		const events: string[] = [];
+		const controller = new AbortController();
+		const resource = (name: string) => ({
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push(name);
+			},
+		});
+		const container = new ContainerBuilder()
+			// Holds the only slot, and finishes one timer turn after the abort:
+			// after the consumer gave up its wait, before the dependency gives up.
+			.registerSingletonFactory("holder", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("holder:start");
+					await new Promise((resolve) =>
+						controller.signal.addEventListener("abort", resolve, {
+							once: true,
+						}),
+					);
+					await new Promise((resolve) => setTimeout(resolve, 0));
+					events.push("holder:end");
+				},
+			}))
+			.registerSingletonFactory("dependency", () => resource("dependency"))
+			.registerSingletonFactory("consumer", ["dependency"], () =>
+				resource("consumer"),
+			)
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("holder");
+		container.get("consumer");
+
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("shutdown limit reached"));
+		const error = await disposal;
+
+		// The consumer never started, so it runs no cleanup that could still use
+		// the dependency. The dependency takes the slot when the holder frees it.
+		expect(events).toEqual(["holder:start", "holder:end", "dependency"]);
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"holder",
+			"consumer",
+		]);
+	});
+
 	it("reports a cleanup that fails before the abort only in the DisposalError", async () => {
 		const diagnostics: DiagnosticEvent[] = [];
 		const failure = new Error("close failed");
