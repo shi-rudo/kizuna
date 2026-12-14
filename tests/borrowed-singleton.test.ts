@@ -145,6 +145,33 @@ describe("borrowSingletonFrom()", () => {
 		).toThrow("Cannot access services from a disposed container");
 	});
 
+	it("rejects a borrow after the builder was built", () => {
+		class Logger {}
+
+		const source = new ContainerBuilder()
+			.registerSingleton("Logger", Logger)
+			.build();
+		const builder = new ContainerBuilder();
+		builder.build();
+
+		expect(() => builder.borrowSingletonFrom(source, "Logger")).toThrow(
+			expect.objectContaining({ code: "BUILDER_ALREADY_BUILT" }),
+		);
+	});
+
+	it("rejects a borrow under a key that the builder already registered", () => {
+		class Logger {}
+
+		const source = new ContainerBuilder()
+			.registerSingleton("Logger", Logger)
+			.build();
+		const builder = new ContainerBuilder().registerSingleton("Logger", Logger);
+
+		expect(() => builder.borrowSingletonFrom(source, "Logger")).toThrow(
+			expect.objectContaining({ code: "REGISTRATION_CONFLICT", key: "Logger" }),
+		);
+	});
+
 	it("supports interface tokens", () => {
 		interface Clock {
 			now(): number;

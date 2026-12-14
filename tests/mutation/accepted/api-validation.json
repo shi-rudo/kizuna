@@ -1,0 +1,77 @@
+{
+	"file": "src/api/validation.ts",
+	"survivors": [
+		{
+			"mutator": "StringLiteral",
+			"original": "\"\"",
+			"replacement": "\"Stryker was here!\"",
+			"context": [
+				"`Container validation failed with ${immutableIssues.length} issue(s)` +",
+				"(summary ? `:\\n${summary}` : \"\"),",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "(issue) => `- [${issue.code}] ${issue.message}`",
+			"replacement": "() => undefined",
+			"context": [
+				"const summary = immutableIssues",
+				".map((issue) => `- [${issue.code}] ${issue.message}`)",
+				".join(\"\\n\");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`- [${issue.code}] ${issue.message}`",
+			"replacement": "``",
+			"context": [
+				"const summary = immutableIssues",
+				".map((issue) => `- [${issue.code}] ${issue.message}`)",
+				".join(\"\\n\");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"\\n\"",
+			"replacement": "\"\"",
+			"context": [
+				".map((issue) => `- [${issue.code}] ${issue.message}`)",
+				".join(\"\\n\");",
+				"super("
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`:\\n${summary}`",
+			"replacement": "``",
+			"context": [
+				"`Container validation failed with ${immutableIssues.length} issue(s)` +",
+				"(summary ? `:\\n${summary}` : \"\"),",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Container validation failed with ${immutableIssues.length} issue(s)`",
+			"replacement": "``",
+			"context": [
+				"super(",
+				"`Container validation failed with ${immutableIssues.length} issue(s)` +",
+				"(summary ? `:\\n${summary}` : \"\"),"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
+		}
+	]
+}
