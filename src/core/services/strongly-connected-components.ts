@@ -53,11 +53,7 @@ export function findStronglyConnectedComponents(
 		const stack = [root];
 		componentByNode[root] = componentIndex;
 
-		while (stack.length > 0) {
-			const node = stack.pop();
-			if (node === undefined) {
-				continue;
-			}
+		for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
 			component.push(node);
 
 			for (const consumer of reverseEdges[node]) {
