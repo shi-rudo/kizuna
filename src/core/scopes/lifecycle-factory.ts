@@ -43,7 +43,7 @@ export class LifecycleFactory {
 				`Cannot set factory on a disposed ${this._lifetime} lifecycle`,
 			);
 		}
-		if (!factory || typeof factory !== "function") {
+		if (typeof factory !== "function") {
 			throw new Error("Factory must be a valid function");
 		}
 		this._factory = factory;

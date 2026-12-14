@@ -31,18 +31,12 @@ export function observePromiseRejection<T>(
 	value: T,
 	onRejected: () => void,
 ): ObservedFactoryValue<T> {
-	if (
-		value === null ||
-		(typeof value !== "object" && typeof value !== "function")
-	) {
-		return value as ObservedFactoryValue<T>;
-	}
-
 	let then: unknown;
 	try {
-		then = Reflect.get(value, "then");
+		then = Reflect.get(value as object, "then");
 	} catch {
-		return value as ObservedFactoryValue<T>;
+		// A primitive and a throwing then getter leave then undefined: the
+		// value is a plain value. Reflect.get throws for every primitive.
 	}
 	if (typeof then !== "function") {
 		return value as ObservedFactoryValue<T>;

@@ -13,10 +13,7 @@
  * @internal
  */
 export function invokeSyncDispose(instance: unknown): unknown {
-	if (
-		instance === null ||
-		(typeof instance !== "object" && typeof instance !== "function")
-	) {
+	if (!isObjectLike(instance)) {
 		return undefined;
 	}
 
@@ -113,10 +110,7 @@ export async function invokeAsyncDispose(instance: unknown): Promise<void> {
 export function selectAsyncCleanup(
 	instance: unknown,
 ): (() => unknown) | undefined {
-	if (
-		instance === null ||
-		(typeof instance !== "object" && typeof instance !== "function")
-	) {
+	if (!isObjectLike(instance)) {
 		return undefined;
 	}
 	const obj = instance as Record<PropertyKey, unknown>;
@@ -146,22 +140,20 @@ export function selectAsyncCleanup(
  * @internal
  */
 export function hasCleanupHook(value: unknown): boolean {
-	if (
-		value === null ||
-		(typeof value !== "object" && typeof value !== "function")
-	) {
+	if (!isObjectLike(value)) {
 		return false;
 	}
 	const obj = value as Record<PropertyKey, unknown>;
+	let hooked = false;
 	try {
-		return (
+		hooked =
 			typeof obj[Symbol.asyncDispose] === "function" ||
 			typeof obj[Symbol.dispose] === "function" ||
-			typeof obj.dispose === "function"
-		);
+			typeof obj.dispose === "function";
 	} catch {
-		return false;
+		// A throwing hook getter counts as no hook.
 	}
+	return hooked;
 }
 
 /**
@@ -171,15 +163,25 @@ export function hasCleanupHook(value: unknown): boolean {
  * @internal
  */
 export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-	if (
-		value === null ||
-		(typeof value !== "object" && typeof value !== "function")
-	) {
+	if (!isObjectLike(value)) {
 		return false;
 	}
+	let then: unknown;
 	try {
-		return typeof (value as PromiseLike<unknown>).then === "function";
+		then = (value as PromiseLike<unknown>).then;
 	} catch {
-		return false;
+		// A throwing then getter leaves then undefined: the value is a plain value.
 	}
+	return typeof then === "function";
+}
+
+/**
+ * True for an object or a function. Only such a value has its own hooks or
+ * its own `then`: a primitive reads them from a shared prototype, and
+ * `null` and `undefined` have none.
+ */
+function isObjectLike(value: unknown): value is object {
+	return (
+		value !== null && (typeof value === "object" || typeof value === "function")
+	);
 }
