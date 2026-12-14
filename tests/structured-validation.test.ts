@@ -84,6 +84,59 @@ describe("structured container validation", () => {
 		);
 	});
 
+	it("omits registration indexes from issues about single registrations", () => {
+		const issues = new ContainerBuilder()
+			.registerScoped("scoped", Leaf)
+			.registerSingleton("captor", Consumer, "scoped")
+			.registerSingleton("first", Consumer, "second" as never)
+			.registerSingleton("second", Consumer, "first")
+			.validate();
+
+		expect(issues).toStrictEqual([
+			{
+				code: "CAPTIVE_DEPENDENCY",
+				dependencyKey: "scoped",
+				message: expect.any(String),
+				path: ["captor", "scoped"],
+				pathSegments: [{ key: "captor" }, { key: "scoped" }],
+				serviceKey: "captor",
+			},
+			{
+				code: "CIRCULAR_DEPENDENCY",
+				dependencyKey: "first",
+				message: expect.any(String),
+				path: ["first", "second", "first"],
+				pathSegments: [{ key: "first" }, { key: "second" }, { key: "first" }],
+				serviceKey: "first",
+			},
+		]);
+	});
+
+	it("reports each registration of a disposed container as disposed", () => {
+		const builder = new ContainerBuilder()
+			.registerSingleton("leaf", Leaf)
+			.addSingleton("plugins", Leaf);
+		builder.build().dispose();
+
+		expect(builder.validate()).toStrictEqual([
+			{
+				code: "DISPOSED_REGISTRATION",
+				message: expect.any(String),
+				path: ["leaf"],
+				pathSegments: [{ key: "leaf" }],
+				serviceKey: "leaf",
+			},
+			{
+				code: "DISPOSED_REGISTRATION",
+				message: expect.any(String),
+				path: ["plugins"],
+				pathSegments: [{ key: "plugins", registrationIndex: 0 }],
+				registrationIndex: 0,
+				serviceKey: "plugins",
+			},
+		]);
+	});
+
 	it("rejects an invalid graph before it creates a provider", () => {
 		const builder = new ContainerBuilder().registerSingleton(
 			"consumer",

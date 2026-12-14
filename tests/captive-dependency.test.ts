@@ -83,6 +83,42 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 		expect(captiveIssues(issues)).toHaveLength(0);
 	});
 
+	it("keeps the first position of a repeated dependency key in captive paths", () => {
+		class Three {
+			constructor(
+				public first: unknown,
+				public second: unknown,
+				public third: unknown,
+			) {}
+		}
+
+		const throughBridges = new ContainerBuilder()
+			.registerScoped("scoped", Dep)
+			.registerTransient("first", Consumer, "scoped")
+			.registerTransient("second", Consumer, "scoped")
+			.registerSingleton("root", Three, "first", "second", "first")
+			.validate();
+		const direct = new ContainerBuilder()
+			.registerScoped("firstScoped", Dep)
+			.registerScoped("secondScoped", Dep)
+			.registerSingleton(
+				"root",
+				Three,
+				"firstScoped",
+				"secondScoped",
+				"firstScoped",
+			)
+			.validate();
+
+		expect(captiveIssues(throughBridges).map((issue) => issue.path)).toEqual([
+			["root", "first", "scoped"],
+		]);
+		expect(captiveIssues(direct).map((issue) => issue.path)).toEqual([
+			["root", "firstScoped"],
+			["root", "secondScoped"],
+		]);
+	});
+
 	it("flags a singleton depending on a multi-registration key that contains a scoped service", () => {
 		class HandlerA {}
 		const issues = new ContainerBuilder()
