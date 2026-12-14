@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	BuilderAlreadyBuiltError,
+	CaptiveDependencyError,
 	CircularDependencyError,
 	ContainerBuilder,
 	ContainerDisposedError,
@@ -43,6 +44,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(ServiceNotRegisteredError);
 		expect(error).toMatchObject({
 			code: "SERVICE_NOT_REGISTERED",
+			name: "ServiceNotRegisteredError",
 			key: "missing",
 		});
 	});
@@ -69,6 +71,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(RegistrationKindError);
 		expect(error).toMatchObject({
 			code: "REGISTRATION_KIND_MISMATCH",
+			name: "RegistrationKindError",
 			key: "plugins",
 			registrationKind: "multi",
 		});
@@ -102,6 +105,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(ServiceResolutionError);
 		expect(error).toMatchObject({
 			code: "SERVICE_RESOLUTION_FAILED",
+			name: "ServiceResolutionError",
 			key: "broken",
 		});
 		expect((error as ServiceResolutionError).cause).toBe(failure);
@@ -154,7 +158,10 @@ describe("resolution error contracts", () => {
 		const error = captureError(() => container.get("logger"));
 
 		expect(error).toBeInstanceOf(ContainerDisposedError);
-		expect(error).toMatchObject({ code: "CONTAINER_DISPOSED" });
+		expect(error).toMatchObject({
+			code: "CONTAINER_DISPOSED",
+			name: "ContainerDisposedError",
+		});
 	});
 
 	it("wraps a singleton of a disposed root container for a live scope", () => {
@@ -185,7 +192,27 @@ describe("resolution error contracts", () => {
 		const error = captureError(() => container.get("a"));
 
 		expect(error).toBeInstanceOf(CircularDependencyError);
-		expect(error).toMatchObject({ code: "CIRCULAR_DEPENDENCY" });
+		expect(error).toMatchObject({
+			code: "CIRCULAR_DEPENDENCY",
+			name: "CircularDependencyError",
+			chain: ["a", "a"],
+		});
+	});
+
+	it("reports a scoped service that a singleton resolves with CAPTIVE_DEPENDENCY", () => {
+		const container = new ContainerBuilder()
+			.registerScoped("context", Logger)
+			.registerSingletonFactory("consumer", ["context"], (context) => context)
+			.build({ validation: "deferred" });
+
+		const error = captureError(() => container.startScope().get("consumer"));
+
+		expect(error).toBeInstanceOf(CaptiveDependencyError);
+		expect(error).toMatchObject({
+			code: "CAPTIVE_DEPENDENCY",
+			name: "CaptiveDependencyError",
+			chain: ["consumer", "context"],
+		});
 	});
 
 	it("keeps a code on disposal errors", () => {
@@ -203,6 +230,19 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(DisposalError);
 		expect(error).toMatchObject({ code: "DISPOSAL_FAILED" });
 	});
+
+	it("keeps no service context in a DisposalError created without failures", () => {
+		const failure = new Error("cleanup failed");
+
+		const error = new DisposalError([failure]);
+
+		expect(error).toMatchObject({
+			code: "DISPOSAL_FAILED",
+			name: "DisposalError",
+			errors: [failure],
+			failures: [],
+		});
+	});
 });
 
 describe("registration error contracts", () => {
@@ -216,6 +256,7 @@ describe("registration error contracts", () => {
 		expect(error).toBeInstanceOf(RegistrationConflictError);
 		expect(error).toMatchObject({
 			code: "REGISTRATION_CONFLICT",
+			name: "RegistrationConflictError",
 			key: "logger",
 			existingKind: "single",
 			requestedKind: "single",
@@ -261,7 +302,10 @@ describe("registration error contracts", () => {
 		);
 
 		expect(error).toBeInstanceOf(BuilderAlreadyBuiltError);
-		expect(error).toMatchObject({ code: "BUILDER_ALREADY_BUILT" });
+		expect(error).toMatchObject({
+			code: "BUILDER_ALREADY_BUILT",
+			name: "BuilderAlreadyBuiltError",
+		});
 	});
 
 	it("reports an empty registration key with INVALID_SERVICE_KEY", () => {
@@ -271,7 +315,11 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(InvalidServiceKeyError);
 		expect(error).toBeInstanceOf(TypeError);
-		expect(error).toMatchObject({ code: "INVALID_SERVICE_KEY", key: "" });
+		expect(error).toMatchObject({
+			code: "INVALID_SERVICE_KEY",
+			name: "InvalidServiceKeyError",
+			key: "",
+		});
 	});
 
 	it("reports an empty dependency key with INVALID_SERVICE_KEY", () => {
@@ -306,6 +354,7 @@ describe("registration error contracts", () => {
 		expect(error).toBeInstanceOf(TypeError);
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
+			name: "InvalidRegistrationError",
 			key: "service",
 		});
 	});
@@ -414,7 +463,9 @@ describe("build option error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_BUILD_OPTIONS",
+			name: "InvalidBuildOptionsError",
 			option: "validation",
+			value: "none",
 		});
 		expect(error).toBeInstanceOf(InvalidBuildOptionsError);
 	});
@@ -541,6 +592,7 @@ describe("singleton borrowing error contracts", () => {
 		expect(error).toBeInstanceOf(SingletonBorrowError);
 		expect(error).toMatchObject({
 			code: "SINGLETON_BORROW_FAILED",
+			name: "SingletonBorrowError",
 			key,
 			reason,
 		});

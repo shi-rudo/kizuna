@@ -113,6 +113,21 @@ describe("a factory that returns the value of another registration", () => {
 		expect(alias.cleanups).toBe(1);
 	});
 
+	it("leaves a root singleton open when a transient between them returns it", () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", countingPool)
+			.registerTransientFactory("lease", (current) => current.get("pool"))
+			.registerScopedFactory("alias", (current) => current.get("lease"))
+			.build();
+		const scope = container.startScope();
+		const alias = scope.get("alias");
+
+		scope.dispose();
+
+		expect(alias.cleanups).toBe(0);
+		expect(container.get("pool")).toBe(alias);
+	});
+
 	it("leaves a root singleton open when a scope disposes its alias with disposeAsync()", async () => {
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("pool", countingPool)

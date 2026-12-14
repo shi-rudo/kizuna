@@ -83,6 +83,32 @@ describe("multi-registration graph validation", () => {
 		);
 	});
 
+	it("identifies the multi-registration that starts a cycle as its dependency", () => {
+		const issues = new ContainerBuilder()
+			.addSingleton("first", Leaf)
+			.addSingleton("first", Consumer, "second" as never)
+			.addSingleton("second", Consumer, "first")
+			.validate()
+			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
+
+		expect(issues).toStrictEqual([
+			{
+				code: "CIRCULAR_DEPENDENCY",
+				dependencyKey: "first",
+				dependencyRegistrationIndex: 1,
+				message: expect.any(String),
+				path: ["first", "second", "first"],
+				pathSegments: [
+					{ key: "first", registrationIndex: 1 },
+					{ key: "second", registrationIndex: 0 },
+					{ key: "first", registrationIndex: 1 },
+				],
+				registrationIndex: 1,
+				serviceKey: "first",
+			},
+		]);
+	});
+
 	it("preserves an intermediate multi-registration identity in a cycle path", () => {
 		const issues = new ContainerBuilder()
 			.registerSingleton("root", Consumer, "group" as never)
