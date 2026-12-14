@@ -94,12 +94,15 @@ class Resource {
 		this.name = name;
 		this.kind = kind;
 		this.deps = [];
+		/** The stored Promises among the dependencies, for callers to await. */
+		this.pending = [];
 		for (const dep of deps.flat()) {
 			if (typeof dep?.then === "function") {
-				// A stored Promise: the order check needs the value it settles to.
-				dep.then(
-					(value) => this.deps.push(value),
-					() => undefined,
+				// The order check needs the value that the Promise settles to.
+				this.pending.push(
+					dep.then((value) => {
+						this.deps.push(value);
+					}),
 				);
 			} else {
 				this.deps.push(dep);
@@ -328,7 +331,7 @@ async function useFlaky(scope) {
 /** A request with async values that closes with disposeAsync(). */
 async function serveFull(scope) {
 	const handler = scope.get("handler");
-	await Promise.all(handler.deps);
+	await Promise.all(handler.pending);
 	await useFlaky(scope);
 	scope.get("id");
 	scope.get("audit");
@@ -411,7 +414,7 @@ async function runShortLivedRoot() {
 	const stragglers = [];
 	for (let index = 0; index < stragglersPerRoot; index++) {
 		const scope = root.startScope();
-		await Promise.all(scope.get("handler").deps);
+		await Promise.all(scope.get("handler").pending);
 		stragglers.push(scope);
 	}
 	await root.disposeAsync().catch(recordDisposalError);
