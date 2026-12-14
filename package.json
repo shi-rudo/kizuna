@@ -43,6 +43,7 @@
 		"test": "vitest",
 		"test:bun": "bunx --bun vitest run",
 		"test:postgres": "bunx --bun vitest run tests/integration",
+		"test:soak": "node --expose-gc tests/soak/lifecycle-soak.mjs",
 		"test:examples": "tsc -p tsconfig.examples.json",
 		"test:types": "tsc -p tsconfig.type-tests.json",
 		"coverage": "vitest run --coverage",
