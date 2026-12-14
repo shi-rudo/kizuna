@@ -173,6 +173,9 @@ export class CachedInstance {
 		source: InstanceSource<TResolver>,
 	): void {
 		const alias = resolved.has(factoryValue);
+		// A retry after a rejected alias must not inherit its flag: the
+		// cleanup of a late value reads it.
+		this._alias = alias;
 		const instance = observePromiseRejection(factoryValue, () => {
 			// A handler attached on the first failed lookup would also hide
 			// an ignored rejection from a later successful lookup.
@@ -220,7 +223,6 @@ export class CachedInstance {
 				closedBeforeInspection,
 			);
 		}
-		this._alias = alias;
 		this._instance = instance;
 		this._initialized = true;
 	}

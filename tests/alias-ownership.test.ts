@@ -323,3 +323,52 @@ it("keeps a delivered alias rejection visible and retries the failed creation", 
 	await root.disposeAsync();
 	expect(pool.cleanups).toBe(1);
 });
+
+describe.each([
+	"the factory",
+	"a then getter of the value",
+] as const)("a retry after a rejected alias when %s starts disposeAsync()", (route) => {
+	it("cleans up the retried value once and leaves the singleton to its owner", async () => {
+		const failure = new Error("pool unavailable");
+		const pool = countingPool();
+		let attempts = 0;
+		let shutdown: Promise<void> | undefined;
+		const startShutdown = () => {
+			shutdown ??= root.disposeAsync();
+		};
+		const resource = {
+			cleanups: 0,
+			dispose(): void {
+				resource.cleanups++;
+			},
+			// biome-ignore lint/suspicious/noThenProperty: inspecting the value starts shutdown
+			get then(): undefined {
+				if (route === "a then getter of the value") {
+					startShutdown();
+				}
+				return undefined;
+			},
+		};
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", () =>
+				attempts === 0 ? Promise.reject(failure) : Promise.resolve(pool),
+			)
+			.registerSingletonFactory("service", ["pool"], (value) => {
+				if (attempts++ === 0) {
+					return value;
+				}
+				if (route === "the factory") {
+					startShutdown();
+				}
+				return resource;
+			})
+			.build();
+		await expect(root.get("service")).rejects.toBe(failure);
+		await Promise.resolve();
+
+		expect(() => root.get("service")).toThrow(ContainerDisposedError);
+		await shutdown;
+
+		expect([resource.cleanups, pool.cleanups]).toEqual([1, 1]);
+	});
+});
