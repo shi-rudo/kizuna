@@ -92,8 +92,8 @@ The [mutation workflow](../.github/workflows/mutation.yml) changes the code in
 starts it by hand; `pnpm test:mutation` runs it locally. A change that no
 test catches must have an entry in
 [`tests/mutation/accepted`](../tests/mutation/README.md). The run fails when
-such an entry is missing, incomplete, or fits more than one change, or when
-an entry no longer matches a change. Each entry gives a kind and a reason:
+such an entry is missing, incomplete, or fits more changes than its count, or
+when an entry matches no change that the tests miss. Each entry gives a kind and a reason:
 the change cannot be observed, changes only the text of a message, or
 changes only the speed. On the run of December 14, 2026, the tests caught
 1,944 of 2,124 changes, some of them by a timeout. The other 180 have
