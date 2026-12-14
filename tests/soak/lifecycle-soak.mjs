@@ -1,14 +1,22 @@
 // A long-running lifecycle and resource test of the built package. It runs
 // on Node.js (with --expose-gc) and on Bun.
 //
-// The workload rebuilds a root container again and again. Each root serves
-// many concurrent request scopes with async factories, async cleanup hooks,
-// groups, transients, failing factories that a caller retries, and disposal
-// signals. Each root then closes after its scopes.
+// Each round serves request scopes on two roots: a long-lived root that stays
+// open for the whole run, as in a typical process, and a fresh root that
+// closes at the end of the round while a few scopes are still open. The
+// requests use async factories, async and sync cleanup hooks, groups,
+// transients, factories that fail and that the caller retries, nested scopes,
+// sync dispose(), cleanup hooks that throw, and abort signals that fire while
+// a slow cleanup runs. A diagnostics listener receives every event and
+// sometimes throws.
 //
 // At the end the run fails when:
-// - a resource is cleaned up twice, or an owned resource is never cleaned up;
+// - a resource is cleaned up twice, or after a dependency of the same
+//   container;
+// - an owned resource is never cleaned up, other than a service that an abort
+//   left open;
 // - an unexpected error or an unhandled rejection occurs;
+// - a planned path never ran, for example no abort fired;
 // - the heap after garbage collection grows from the first quarter of the run
 //   to the last quarter by more than 10 % plus 4 MiB.
 //
@@ -17,25 +25,46 @@
 
 import { ContainerBuilder } from "../../dist/index.mjs";
 
-const durationMs = Number(process.env.KIZUNA_SOAK_SECONDS ?? 60) * 1000;
-const sampleMs = Number(process.env.KIZUNA_SOAK_SAMPLE_SECONDS ?? 10) * 1000;
+function positiveNumber(name, fallback) {
+	const raw = process.env[name];
+	const value = raw === undefined ? fallback : Number(raw);
+	if (!Number.isFinite(value) || value <= 0) {
+		throw new Error(`${name} must be a positive number, received '${raw}'`);
+	}
+	return value;
+}
+
+const durationMs = positiveNumber("KIZUNA_SOAK_SECONDS", 60) * 1000;
+const sampleMs = positiveNumber("KIZUNA_SOAK_SAMPLE_SECONDS", 10) * 1000;
 const requestsPerRoot = 2_000;
 const concurrency = 50;
+const stragglersPerRoot = 5;
 
 const stats = {
+	rounds: 0,
 	roots: 0,
 	requests: 0,
 	created: 0,
 	cleaned: 0,
 	doubleCleanups: 0,
+	orderViolations: 0,
 	retriedFailures: 0,
+	syncDisposals: 0,
+	nestedScopes: 0,
+	stragglers: 0,
+	abortedDisposals: 0,
+	abortFailures: 0,
+	abortedCreated: 0,
+	abortedCleaned: 0,
+	hookFailuresThrown: 0,
+	hookFailuresReported: 0,
+	listenerEvents: 0,
+	listenerErrors: 0,
 	unexpectedErrors: [],
-	unhandledRejections: 0,
 };
 
 process.on("unhandledRejection", (reason) => {
-	stats.unhandledRejections++;
-	stats.unexpectedErrors.push(`unhandled: ${String(reason)}`);
+	stats.unexpectedErrors.push(`unhandled: ${String(reason?.stack ?? reason)}`);
 });
 
 const collectGarbage = () => {
@@ -49,14 +78,22 @@ const collectGarbage = () => {
 };
 
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A resource that counts its creation and its cleanup. */
+/**
+ * A resource that counts its creation and its cleanup. `kind` names the
+ * container that owns it, so the order check compares only resources of the
+ * same container.
+ */
 class Resource {
 	cleanups = 0;
+	/** True for a scoped resource of a disposal that an abort stops. */
+	aborted = false;
 
-	constructor(name, deps = []) {
+	constructor(name, kind, deps = []) {
 		this.name = name;
-		this.deps = deps;
+		this.kind = kind;
+		this.deps = deps.flat();
 		stats.created++;
 	}
 
@@ -64,8 +101,20 @@ class Resource {
 		this.cleanups++;
 		if (this.cleanups > 1) {
 			stats.doubleCleanups++;
-		} else {
-			stats.cleaned++;
+			return;
+		}
+		stats.cleaned++;
+		if (this.aborted) {
+			stats.abortedCleaned++;
+		}
+		for (const dep of this.deps) {
+			if (
+				dep instanceof Resource &&
+				dep.kind === this.kind &&
+				dep.cleanups > 0
+			) {
+				stats.orderViolations++;
+			}
 		}
 	}
 }
@@ -78,10 +127,33 @@ class AsyncResource extends Resource {
 	}
 }
 
+/** A resource whose async cleanup takes a while, so an abort can catch it. */
+class SlowResource extends Resource {
+	async [Symbol.asyncDispose]() {
+		await sleep(15);
+		this.release();
+	}
+}
+
 /** A resource with a sync cleanup hook. */
 class SyncResource extends Resource {
 	dispose() {
 		this.release();
+	}
+}
+
+class HookFailure extends Error {}
+
+/** A resource whose sync cleanup hook throws now and then, after it released. */
+let hookCalls = 0;
+class FlakyHookResource extends Resource {
+	dispose() {
+		this.release();
+		hookCalls++;
+		if (hookCalls % 97 === 0) {
+			stats.hookFailuresThrown++;
+			throw new HookFailure("cleanup hook failed");
+		}
 	}
 }
 
@@ -92,69 +164,99 @@ class Transient {
 	}
 }
 
+const diagnostics = {
+	level: "debug",
+	listener() {
+		stats.listenerEvents++;
+		if (stats.listenerEvents % 10_000 === 0) {
+			throw new Error("listener failed");
+		}
+	},
+	onListenerError() {
+		stats.listenerErrors++;
+	},
+};
+
 function buildRoot() {
 	let flaky = 0;
+	stats.roots++;
 	return (
 		new ContainerBuilder()
-			.registerSingletonFactory("config", () => new SyncResource("config"))
-			.registerSingletonFactory("clock", () => new SyncResource("clock"))
+			.registerSingletonFactory(
+				"config",
+				() => new SyncResource("config", "root"),
+			)
+			.registerSingletonFactory(
+				"clock",
+				() => new SyncResource("clock", "root"),
+			)
 			.registerSingletonFactory("logger", ["config", "clock"], (c, k) => {
-				return new SyncResource("logger", [c, k]);
+				return new SyncResource("logger", "root", [c, k]);
 			})
 			.registerSingletonFactory("pool", ["config", "logger"], async (c, l) => {
 				await nextTask();
-				return new AsyncResource("pool", [c, await l]);
+				return new AsyncResource("pool", "root", [c, l]);
 			})
 			.registerSingletonFactory(
 				"cache",
 				["config"],
-				(c) => new AsyncResource("cache", [c]),
+				(c) => new AsyncResource("cache", "root", [c]),
 			)
 			.addSingletonFactory(
 				"handlers",
 				["logger"],
-				(l) => new SyncResource("handler-a", [l]),
+				(l) => new SyncResource("handler-a", "root", [l]),
 			)
 			.addSingletonFactory(
 				"handlers",
 				["cache"],
-				(c) => new SyncResource("handler-b", [c]),
+				(c) => new SyncResource("handler-b", "root", [c]),
 			)
 			.addSingletonFactory(
 				"handlers",
 				["pool"],
-				(p) => new SyncResource("handler-c", [p]),
+				async (p) => new SyncResource("handler-c", "root", [await p]),
 			)
 			.registerSingletonFactory(
 				"repository",
 				["pool", "cache"],
 				async (p, c) => {
-					return new AsyncResource("repository", [await p, c]);
+					return new AsyncResource("repository", "root", [await p, c]);
 				},
 			)
 			.registerTransientFactory("id", ["clock"], (k) => new Transient(k))
 			.registerScopedFactory(
 				"context",
 				["clock", "id"],
-				(k, i) => new SyncResource("context", [k, i]),
+				(k, i) => new SyncResource("context", "scope", [k, i]),
+			)
+			.registerScopedFactory(
+				"audit",
+				["context"],
+				(c) => new FlakyHookResource("audit", "scope", [c]),
 			)
 			.registerScopedFactory(
 				"unitOfWork",
 				["pool", "context"],
 				async (p, c) => {
 					await nextTask();
-					return new AsyncResource("unitOfWork", [await p, c]);
+					return new AsyncResource("unitOfWork", "scope", [await p, c]);
 				},
+			)
+			.registerScopedFactory(
+				"exporter",
+				["context", "audit"],
+				(c, a) => new SlowResource("exporter", "scope", [c, a]),
 			)
 			.addScopedFactory(
 				"middleware",
 				["context"],
-				(c) => new SyncResource("auth", [c]),
+				(c) => new SyncResource("auth", "scope", [c]),
 			)
 			.addScopedFactory(
 				"middleware",
 				["logger"],
-				(l) => new SyncResource("trace", [l]),
+				(l) => new SyncResource("trace", "scope", [l]),
 			)
 			// Every 50th creation rejects. The caller retries, and the retry
 			// creates a new value.
@@ -164,12 +266,12 @@ function buildRoot() {
 				if (flaky % 50 === 0) {
 					throw new Error("temporary failure");
 				}
-				return new AsyncResource("flaky", [c]);
+				return new AsyncResource("flaky", "scope", [c]);
 			})
 			.registerScopedFactory(
 				"handler",
 				(scope) =>
-					new AsyncResource("handler", [
+					new AsyncResource("handler", "scope", [
 						scope.get("repository"),
 						scope.get("unitOfWork"),
 						scope.getAll("middleware"),
@@ -180,37 +282,106 @@ function buildRoot() {
 				"middleware",
 				"handlers",
 			)
-			.build({ maxAsyncDisposalConcurrency: 8 })
+			.build({ maxAsyncDisposalConcurrency: 8, diagnostics })
 	);
+}
+
+/** Counts the failures of a disposal. Only planned failures are expected. */
+function recordDisposalError(error) {
+	if (error?.code !== "DISPOSAL_FAILED") {
+		throw error;
+	}
+	for (const cause of error.errors) {
+		if (cause instanceof HookFailure) {
+			stats.hookFailuresReported++;
+		} else if (cause?.name === "TimeoutError") {
+			stats.abortFailures++;
+		} else {
+			throw error;
+		}
+	}
+}
+
+async function useFlaky(scope) {
+	try {
+		await scope.get("flaky");
+	} catch (error) {
+		if (error?.message !== "temporary failure") {
+			throw error;
+		}
+		stats.retriedFailures++;
+		await scope.get("flaky");
+	}
+}
+
+/** A request with async values that closes with disposeAsync(). */
+async function serveFull(scope) {
+	const handler = scope.get("handler");
+	await Promise.all(handler.deps);
+	await useFlaky(scope);
+	scope.get("id");
+	scope.get("audit");
+	if (stats.requests % 7 === 0) {
+		const child = scope.startScope();
+		child.get("context");
+		child.getAll("middleware");
+		stats.nestedScopes++;
+		await child.disposeAsync().catch(recordDisposalError);
+	}
+}
+
+/** A request with sync values only that closes with dispose(). */
+function serveLight(scope) {
+	scope.get("context");
+	scope.getAll("middleware");
+	scope.get("audit");
+	try {
+		scope.dispose();
+	} catch (error) {
+		recordDisposalError(error);
+	}
+	stats.syncDisposals++;
+}
+
+/** A request whose disposal aborts while a slow cleanup runs. */
+async function serveAborted(scope) {
+	const exporter = scope.get("exporter");
+	const unitOfWork = await scope.get("unitOfWork");
+	for (const resource of new Set([
+		exporter,
+		...exporter.deps,
+		unitOfWork,
+		...unitOfWork.deps,
+	])) {
+		if (resource instanceof Resource && resource.kind === "scope") {
+			resource.aborted = true;
+			stats.abortedCreated++;
+		}
+	}
+	stats.abortedDisposals++;
+	await scope
+		.disposeAsync({ signal: AbortSignal.timeout(2) })
+		.catch(recordDisposalError);
 }
 
 async function serve(root) {
 	const scope = root.startScope();
-	try {
-		const handler = scope.get("handler");
-		await Promise.all(handler.deps.flat());
+	const kind = stats.requests % 25;
+	stats.requests++;
+	if (kind === 0) {
+		await serveAborted(scope);
+	} else if (kind % 10 === 5) {
+		serveLight(scope);
+	} else {
 		try {
-			await scope.get("flaky");
-		} catch (error) {
-			if (error?.message !== "temporary failure") {
-				throw error;
-			}
-			stats.retriedFailures++;
-			await scope.get("flaky");
+			await serveFull(scope);
+		} finally {
+			await scope.disposeAsync().catch(recordDisposalError);
 		}
-		scope.get("id");
-	} finally {
-		// Most scopes close with a signal that does not fire in time.
-		const signal =
-			stats.requests % 3 === 0 ? AbortSignal.timeout(60_000) : undefined;
-		await scope.disposeAsync({ signal });
-		stats.requests++;
 	}
 }
 
-async function runRoot() {
-	const root = buildRoot();
-	stats.roots++;
+async function serveMany(root) {
 	let started = 0;
 	const worker = async () => {
 		while (started < requestsPerRoot) {
@@ -223,7 +394,23 @@ async function runRoot() {
 		}
 	};
 	await Promise.all(Array.from({ length: concurrency }, worker));
-	await root.disposeAsync();
+}
+
+/** A fresh root closes while a few scopes are still open; they close later. */
+async function runShortLivedRoot() {
+	const root = buildRoot();
+	await serveMany(root);
+	const stragglers = [];
+	for (let index = 0; index < stragglersPerRoot; index++) {
+		const scope = root.startScope();
+		await Promise.all(scope.get("handler").deps);
+		stragglers.push(scope);
+	}
+	await root.disposeAsync().catch(recordDisposalError);
+	for (const scope of stragglers) {
+		await scope.disposeAsync().catch(recordDisposalError);
+		stats.stragglers++;
+	}
 }
 
 const median = (values) => {
@@ -231,11 +418,14 @@ const median = (values) => {
 	return sorted[Math.floor(sorted.length / 2)];
 };
 
+const longLivedRoot = buildRoot();
 const samples = [];
 const start = Date.now();
 let nextSample = start;
 while (Date.now() - start < durationMs) {
-	await runRoot();
+	await serveMany(longLivedRoot);
+	await runShortLivedRoot();
+	stats.rounds++;
 	if (Date.now() >= nextSample) {
 		collectGarbage();
 		samples.push(process.memoryUsage().heapUsed);
@@ -245,7 +435,9 @@ while (Date.now() - start < durationMs) {
 		break;
 	}
 }
-await nextTask();
+await longLivedRoot.disposeAsync().catch(recordDisposalError);
+// Cleanups that an abort stopped waiting for finish later.
+await sleep(100);
 collectGarbage();
 samples.push(process.memoryUsage().heapUsed);
 
@@ -256,19 +448,50 @@ const checksHeap = quarter >= 1 && samples.length >= 5;
 const early = checksHeap ? median(samples.slice(1, 1 + quarter)) : 0;
 const late = checksHeap ? median(samples.slice(-quarter)) : 0;
 const heapLimit = early * 1.1 + 4 * 1024 * 1024;
+const leftOpen = stats.abortedCreated - stats.abortedCleaned;
+const leaked =
+	stats.created - stats.abortedCreated - (stats.cleaned - stats.abortedCleaned);
 const failures = [];
 if (stats.doubleCleanups > 0) {
 	failures.push(`${stats.doubleCleanups} double cleanups`);
 }
-if (stats.created !== stats.cleaned) {
+if (stats.orderViolations > 0) {
+	failures.push(`${stats.orderViolations} cleanups after a dependency`);
+}
+if (leaked !== 0) {
+	failures.push(`${leaked} resources were never cleaned up`);
+}
+// An abort leaves services open for good; each is a failure with the reason.
+if (leftOpen < 0 || leftOpen > stats.abortFailures) {
 	failures.push(
-		`${stats.created - stats.cleaned} resources were never cleaned up`,
+		`${leftOpen} resources of aborted disposals stayed open, but the aborts report only ${stats.abortFailures}`,
+	);
+}
+if (stats.hookFailuresReported !== stats.hookFailuresThrown) {
+	failures.push(
+		`${stats.hookFailuresThrown} hook failures thrown, ${stats.hookFailuresReported} reported`,
 	);
 }
 if (stats.unexpectedErrors.length > 0) {
 	failures.push(
 		`unexpected errors: ${stats.unexpectedErrors.slice(0, 3).join(" | ")}`,
 	);
+}
+for (const path of [
+	"rounds",
+	"requests",
+	"created",
+	"retriedFailures",
+	"syncDisposals",
+	"nestedScopes",
+	"stragglers",
+	"abortFailures",
+	"hookFailuresThrown",
+	"listenerErrors",
+]) {
+	if (stats[path] === 0) {
+		failures.push(`no ${path}: the planned path never ran`);
+	}
 }
 if (checksHeap && late > heapLimit) {
 	failures.push(
@@ -279,15 +502,14 @@ if (checksHeap && late > heapLimit) {
 const runtime = globalThis.Bun
 	? `bun ${globalThis.Bun.version}`
 	: `node ${process.version}`;
+const { unexpectedErrors, ...counts } = stats;
 console.log(
 	JSON.stringify({
 		runtime,
 		seconds: Math.round((Date.now() - start) / 1000),
-		roots: stats.roots,
-		requests: stats.requests,
-		created: stats.created,
-		cleaned: stats.cleaned,
-		retriedFailures: stats.retriedFailures,
+		...counts,
+		leftOpen,
+		leaked,
 		heapSamples: samples.length,
 		heapEarly: early,
 		heapLate: late,

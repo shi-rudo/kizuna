@@ -2,8 +2,9 @@ name: Soak test
 
 # A multi-hour lifecycle and resource test of the built package on Node.js
 # and on Bun. It fails on a double cleanup, an owned resource that is never
-# cleaned up, an unexpected error, an unhandled rejection, or heap growth
-# after garbage collection (see tests/soak/lifecycle-soak.mjs).
+# cleaned up, a cleanup after a dependency, an unexpected error, an unhandled
+# rejection, a planned path that never ran, or heap growth after garbage
+# collection (see tests/soak/lifecycle-soak.mjs).
 
 on:
   schedule:
@@ -12,8 +13,9 @@ on:
     inputs:
       minutes:
         description: 'Duration in minutes'
+        type: number
         required: false
-        default: '180'
+        default: 180
 
 permissions:
   contents: read
@@ -56,6 +58,13 @@ jobs:
 
       - name: Build package
         run: pnpm build
+
+      - name: Check duration
+        run: |
+          if ! [[ "$SOAK_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "minutes must be a positive integer, received '$SOAK_MINUTES'" >&2
+            exit 1
+          fi
 
       - name: Soak on Node.js
         if: matrix.runtime == 'node'

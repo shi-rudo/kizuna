@@ -10,10 +10,8 @@ const script = fileURLToPath(
 const bundle = fileURLToPath(new URL("../dist/index.mjs", import.meta.url));
 
 interface SoakSummary {
-	readonly roots: number;
-	readonly requests: number;
-	readonly created: number;
-	readonly cleaned: number;
+	readonly rounds: number;
+	readonly leaked: number;
 	readonly failures: readonly string[];
 }
 
@@ -22,7 +20,7 @@ interface SoakSummary {
  * soak workflow.
  */
 describe("the lifecycle soak test", () => {
-	it("serves and cleans up many scopes in a short run", () => {
+	it("runs every planned path and leaves nothing open in a short run", () => {
 		if (!existsSync(bundle)) {
 			throw new Error(
 				"dist/index.mjs not found. Run `pnpm build` before the soak test.",
@@ -48,7 +46,6 @@ describe("the lifecycle soak test", () => {
 			status: 0,
 			failures: [],
 		});
-		expect(summary.roots).toBeGreaterThan(0);
-		expect(summary.cleaned).toBe(summary.created);
+		expect([summary.rounds > 0, summary.leaked]).toEqual([true, 0]);
 	}, 60_000);
 });
