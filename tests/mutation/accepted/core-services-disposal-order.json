@@ -187,7 +187,7 @@
 				"for (const index of plan.groups[groupIndex].members) {"
 			],
 			"kind": "equivalent",
-			"reason": "Every owned member of a group that is not abandoned adds a task, so an empty task list only occurs for a group whose members were all abandoned. The disposal then settles these groups one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. Its dependency groups are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
+			"reason": "Every owned member of a group that is not abandoned adds a task, so an empty task list only occurs for a group whose members were all abandoned. The disposal then settles these groups one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. The dependency groups of such a group are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -231,7 +231,7 @@
 			"replacement": "false",
 			"context": ["}", "if (tasks.length === 0) {", "settle(groupIndex);"],
 			"kind": "equivalent",
-			"reason": "An empty task list only occurs for a group whose members were all abandoned. Promise.all([]) then settles it one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. Its dependency groups are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
+			"reason": "An empty task list only occurs for a group whose members were all abandoned. Promise.all([]) then settles it one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. The dependency groups of such a group are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
 		},
 		{
 			"mutator": "BlockStatement",
