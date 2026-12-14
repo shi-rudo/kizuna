@@ -16,6 +16,7 @@ import {
 import {
 	observeDiscardedPromise,
 	observePromiseRejection,
+	whenFulfilled,
 } from "../services/promise-value.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
@@ -199,22 +200,16 @@ export class CachedInstance {
 			const settledValues = new Set<unknown>();
 			for (const candidate of resolved) {
 				if (isPromiseLike(candidate)) {
-					try {
-						Promise.resolve(candidate).then(
-							(settled) => settledValues.add(settled),
-							ignoreUnawaitedFailure,
-						);
-					} catch {
-						// A dependency whose then throws cannot be observed. What it
-						// settles to stays unknown, and the value is still stored.
-					}
+					void whenFulfilled(candidate, (settled) =>
+						settledValues.add(settled),
+					);
 				}
 			}
 			// This runs before the cleanup reads the alias flag: the cleanup
 			// waits for the same value later.
-			void Promise.resolve(instance).then((settled) => {
+			void whenFulfilled(instance, (settled) => {
 				this._alias = resolved.has(settled) || settledValues.has(settled);
-			}, ignoreUnawaitedFailure);
+			});
 		}
 		// Reading then on the result or a dependency can close the scope
 		// and clear the cache. Decide ownership before storing anything.
@@ -268,6 +263,8 @@ export class CachedInstance {
 		const start = captureCleanupStart();
 
 		try {
+			// A value whose then getter throws here counts as a plain value, so
+			// what a Promise with such a getter settles to gets no cleanup.
 			if (this._initialized && isPromiseLike(this._instance)) {
 				await cleanUp(this._instance, start, () => this._alias);
 			} else if (this._initialized && !this._alias) {
@@ -340,9 +337,8 @@ export class CachedInstance {
 		value: PromiseLike<unknown>,
 		cleanup: (settled: unknown) => unknown,
 	): Promise<unknown> {
-		return Promise.resolve(value).then(
-			(settled) => (this._alias ? undefined : cleanup(settled)),
-			ignoreUnawaitedFailure,
+		return whenFulfilled(value, (settled) =>
+			this._alias ? undefined : cleanup(settled),
 		);
 	}
 
