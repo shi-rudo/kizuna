@@ -8,6 +8,46 @@
 			"context": ["*/", "close(): void {", "this.reference = null;"],
 			"kind": "equivalent",
 			"reason": "Every borrower rejects a resolution with ContainerDisposedError before it reaches getInstance() once close() ran, so the kept reference is never read. Only garbage collection could tell: the wrapper drops the whole lifecycle when it disposes it."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.close(); }",
+			"replacement": "{}",
+			"context": ["}", "dispose(): void {", "this.close();"],
+			"kind": "equivalent",
+			"reason": "The borrower closes every owned lifecycle before it disposes any of them, so close() already ran and set the reference to null."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.close();",
+			"replacement": ";",
+			"context": ["dispose(): void {", "this.close();", "}"],
+			"kind": "equivalent",
+			"reason": "The borrower closes every owned lifecycle before it disposes any of them, so close() already ran and set the reference to null."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.dispose(); }",
+			"replacement": "{}",
+			"context": [
+				"}",
+				"async disposeAsync(): Promise<void> {",
+				"this.dispose();"
+			],
+			"kind": "equivalent",
+			"reason": "The borrower closes every owned lifecycle before it disposes any of them, so close() already ran and set the reference to null."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.dispose();",
+			"replacement": ";",
+			"context": [
+				"async disposeAsync(): Promise<void> {",
+				"this.dispose();",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "The borrower closes every owned lifecycle before it disposes any of them, so close() already ran and set the reference to null."
 		}
 	]
 }

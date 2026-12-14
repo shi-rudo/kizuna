@@ -60,6 +60,114 @@
 			],
 			"kind": "equivalent",
 			"reason": "After clear() only cleanupWhenFulfilled() reads _alias, for a pending non-alias Promise value. The alias observer of that Promise was attached first and assigns _alias before that read; a rejected Promise has no cleanup."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._instance === instance",
+			"replacement": "true",
+			"context": [
+				"// waits for a slot, and reports the rejection.",
+				"if (!this._factory.closedBy && this._instance === instance) {",
+				"this._instance = undefined;"
+			],
+			"kind": "equivalent",
+			"reason": "Until the close, only this observer removes its own value from the cache, and create() stores a new value only in an empty cache, so the cache still holds this value whenever the observer runs on an open lifecycle. The check stays as protection."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._factory.isDisposed",
+			"replacement": "false",
+			"context": [
+				"public dispose(): void {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return; }",
+			"replacement": "{}",
+			"context": [
+				"public dispose(): void {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.clear(); }",
+			"replacement": "{}",
+			"context": ["}", "} finally {", "this.clear();"],
+			"occurrence": 1,
+			"kind": "equivalent",
+			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.clear();",
+			"replacement": ";",
+			"context": ["} finally {", "this.clear();", "}"],
+			"occurrence": 1,
+			"kind": "equivalent",
+			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._factory.isDisposed",
+			"replacement": "false",
+			"context": [
+				"public async disposeAsync(): Promise<void> {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return; }",
+			"replacement": "{}",
+			"context": [
+				"public async disposeAsync(): Promise<void> {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.clear(); }",
+			"replacement": "{}",
+			"context": ["}", "} finally {", "this.clear();"],
+			"occurrence": 2,
+			"kind": "equivalent",
+			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.clear();",
+			"replacement": ";",
+			"context": ["} finally {", "this.clear();", "}"],
+			"occurrence": 2,
+			"kind": "equivalent",
+			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this._instance = undefined; this._initialized = false; this._alias = false; this._cleanup = null; this._lateValue = undefined; }",
+			"replacement": "{}",
+			"context": [
+				"}",
+				"private clear(): void {",
+				"this._instance = undefined;"
+			],
+			"kind": "equivalent",
+			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
 		}
 	]
 }

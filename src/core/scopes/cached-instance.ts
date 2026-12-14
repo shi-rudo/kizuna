@@ -183,11 +183,9 @@ export class CachedInstance {
 				observeDiscardedPromise(instance);
 			}
 			// Until its container closes the lifecycle, a rejected value leaves
-			// the cache. The cache still holds this value: only this observer
-			// and the disposal remove it, and a new value needs an empty cache.
-			// After the close the disposal owns it, also while its cleanup
+			// the cache. After that the disposal owns it, also while its cleanup
 			// waits for a slot, and reports the rejection.
-			if (!this._factory.closedBy) {
+			if (!this._factory.closedBy && this._instance === instance) {
 				this._instance = undefined;
 				this._initialized = false;
 			}
@@ -233,10 +231,12 @@ export class CachedInstance {
 
 	/**
 	 * Invokes the synchronous cleanup hook of a created value. The lifecycle
-	 * stays disposed when the hook throws. The service wrapper drops its
-	 * lifecycle before it disposes it, so this runs once.
+	 * stays disposed when the hook throws.
 	 */
 	public dispose(): void {
+		if (this._factory.isDisposed) {
+			return;
+		}
 		this._factory.dispose("sync");
 
 		try {
@@ -253,9 +253,12 @@ export class CachedInstance {
 	 * for the value and invokes that value's cleanup hook. If the factory of
 	 * this lifecycle is still running, it first lets the factory return and
 	 * then cleans up that late value. Each hook starts through the cleanup
-	 * start of this call, also after a wait. Like `dispose()`, it runs once.
+	 * start of this call, also after a wait.
 	 */
 	public async disposeAsync(): Promise<void> {
+		if (this._factory.isDisposed) {
+			return;
+		}
 		this._factory.dispose("async");
 		const start = captureCleanupStart();
 
