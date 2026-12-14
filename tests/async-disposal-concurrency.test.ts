@@ -229,6 +229,38 @@ describe("a cleanup with work waits for a slot", () => {
 		expect(whileHolding).toEqual(["holder:start"]);
 	});
 
+	it.each([
+		"singleton",
+		"scoped",
+	] as const)("reports a %s Promise that rejects while its cleanup waits for a slot", async (lifetime) => {
+		const events: string[] = [];
+		const holder = holdingCleanup(events);
+		const pending = Promise.withResolvers<never>();
+		const failure = new Error("connection refused");
+		const builder = new ContainerBuilder().registerSingletonFactory(
+			"holder",
+			() => holder.value,
+		);
+		const container = (
+			lifetime === "singleton"
+				? builder.registerSingletonFactory("pending", () => pending.promise)
+				: builder.registerScopedFactory("pending", () => pending.promise)
+		).build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("holder");
+		container.get("pending").catch(() => undefined);
+		const disposal = container.disposeAsync().then(
+			() => [],
+			(error: AggregateError) => error.errors,
+		);
+		await settleMicrotasks();
+
+		pending.reject(failure);
+		await settleMicrotasks();
+		holder.finish();
+
+		expect(await disposal).toEqual([failure]);
+	});
+
 	it("waits for a slot for a factory that disposes its own container", async () => {
 		const events: string[] = [];
 		const holder = holdingCleanup(events);

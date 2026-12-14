@@ -228,9 +228,9 @@ If an active lifecycle stores a rejected Promise, it removes that Promise from
 the cache. The next resolution invokes the factory again. Consumers must handle
 the original rejection.
 
-If the cleanup of that lifecycle starts before the Promise settles, the
+If the disposal of its container starts before the Promise settles, the
 lifecycle keeps ownership. The async API reports a later rejection in its
-`DisposalError`.
+`DisposalError`, also while the cleanup still waits for a consumer or a slot.
 
 ### Errors and final state
 

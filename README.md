@@ -805,11 +805,15 @@ settles. A cleanup that still waits for a slot when the wait for it ends never
 starts, and it is a failure too. A cleanup that fails after the abort goes to
 the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`.
 
-After an abort, Kizuna starts no cleanup of a service whose consumer cleanup it
-stopped waiting for, also not of the services below it. The consumer may
-still use them, for example to flush data into a pool, so they stay open for
+After an abort, Kizuna starts no cleanup of a service whose running consumer
+cleanup it stopped waiting for, also not of the services below it. The
+consumer may still use them, for example to flush data into a pool, so they stay open for
 good: a later `disposeAsync()` call does not clean them up either. Each of
-them with cleanup work is a failure with `signal.reason`. A dependency
+them with cleanup work is a failure with `signal.reason`. A consumer cleanup
+that never started, because the wait for its slot ended, runs no code that
+could use its dependencies, so Kizuna does not hold them back: each one still
+starts when a slot frees in time, otherwise it is a failure with
+`signal.reason`. A dependency
 whose consumers settled still starts its cleanup. A cleanup that Kizuna
 stopped waiting for can still run after `disposeAsync()` settled, and a later
 `dispose()` or `disposeAsync()` call does not wait for it. The extra task is a
@@ -1428,13 +1432,16 @@ their exact factory value.
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then
 cleans the resolved value with the standard cleanup-hook priority.
 
-If a stored `Promise` rejects, its active lifecycle removes it from the cache.
+If a stored `Promise` rejects before its container starts disposal, the
+lifecycle removes it from the cache.
 The next `get()` call invokes the factory again. The lifecycle does not retry
 automatically. The stored `Promise` rethrows the original rejection. Consumers
 must handle it. An ignored rejection remains visible to the runtime.
 
 If disposal starts while a `Promise` is pending, the lifecycle keeps ownership.
-`disposeAsync()` reports a later rejection in its `DisposalError`.
+`disposeAsync()` reports a later rejection in its `DisposalError`, also when
+the rejection arrives while the cleanup still waits for a consumer or for a
+free slot.
 
 `dispose()` starts the cleanup chain but cannot wait for it. Its `DisposalError`
 contains a `TypeError` that tells the caller to use `disposeAsync()`.

@@ -372,3 +372,53 @@ describe.each([
 		expect([resource.cleanups, pool.cleanups]).toEqual([1, 1]);
 	});
 });
+
+describe("the rejection of a Promise that an alias returns", () => {
+	const failedKeys = (disposal: Promise<void>) =>
+		disposal.then(
+			() => [],
+			(error: DisposalError) =>
+				error.failures.map((failure) => failure.serviceKey),
+		);
+
+	it("is reported once, for its owner, when it rejects after the disposal started", async () => {
+		const pending = Promise.withResolvers<never>();
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("connection", () => pending.promise)
+			.registerSingletonFactory("alias", (current) => current.get("connection"))
+			.build();
+		root.get("alias").catch(() => undefined);
+		const disposal = failedKeys(root.disposeAsync());
+		await Promise.resolve();
+
+		pending.reject(new Error("connection refused"));
+
+		expect(await disposal).toEqual(["connection"]);
+	});
+
+	it("is reported once, for its owner, when the alias has a consumer with a slow cleanup", async () => {
+		const pending = Promise.withResolvers<never>();
+		const gate = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("connection", () => pending.promise)
+			.registerSingletonFactory("alias", (current) => current.get("connection"))
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("alias").catch(() => undefined);
+				return {
+					async [Symbol.asyncDispose](): Promise<void> {
+						await gate.promise;
+					},
+				};
+			})
+			.build();
+		root.get("consumer");
+		const disposal = failedKeys(root.disposeAsync());
+		await Promise.resolve();
+
+		pending.reject(new Error("connection refused"));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		gate.resolve();
+
+		expect(await disposal).toEqual(["connection"]);
+	});
+});

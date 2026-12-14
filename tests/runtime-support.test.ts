@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -101,6 +101,22 @@ describe("Bun support", () => {
 
 		expect(versions).toHaveLength(1);
 		expect(versions[0]).toMatch(/^\d+\.\d+\.\d+$/);
+	});
+
+	it("uses the CI Bun version in every workflow", () => {
+		const directory = join(repositoryRoot, ".github", "workflows");
+		const others = readdirSync(directory)
+			.filter((file) => file.endsWith(".yml"))
+			.flatMap((file) =>
+				[
+					...readFileSync(join(directory, file), "utf8").matchAll(
+						/bun-version:\s*(.+)/g,
+					),
+				].map((match) => `${file}: ${match[1].trim().replace(/['"]/g, "")}`),
+			)
+			.filter((entry) => !entry.endsWith(`: ${ciBunVersion()}`));
+
+		expect(others).toEqual([]);
 	});
 
 	it("runs the suite on the pinned Bun version when CI asks for Bun", () => {
