@@ -1,0 +1,29 @@
+{
+	"file": "src/core/services/async-task-runner.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "nextWaiting === waiting.length",
+			"replacement": "false",
+			"context": [
+				"const next = waiting[nextWaiting++];",
+				"if (nextWaiting === waiting.length) {",
+				"waiting.length = 0;"
+			],
+			"kind": "performance",
+			"reason": "Without the reset, the queue keeps the resolve functions of started tasks until the runner, which lives for one disposal, is dropped. The next waiting task is the same."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ waiting.length = 0; nextWaiting = 0; }",
+			"replacement": "{}",
+			"context": [
+				"const next = waiting[nextWaiting++];",
+				"if (nextWaiting === waiting.length) {",
+				"waiting.length = 0;"
+			],
+			"kind": "performance",
+			"reason": "Without the reset, the queue keeps the resolve functions of started tasks until the runner, which lives for one disposal, is dropped. The next waiting task is the same."
+		}
+	]
+}

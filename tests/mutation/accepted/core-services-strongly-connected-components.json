@@ -1,0 +1,53 @@
+{
+	"file": "src/core/services/strongly-connected-components.ts",
+	"survivors": [
+		{
+			"mutator": "ArrowFunction",
+			"original": "() => false",
+			"replacement": "() => undefined",
+			"context": [
+				"): number[][] {",
+				"const visited = edges.map(() => false);",
+				"const finishOrder: number[] = [];"
+			],
+			"kind": "equivalent",
+			"reason": "The flags are only read through `!visited[...]`, so undefined acts as false."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const visited = edges.map(() => false);",
+				"const finishOrder: number[] = [];",
+				"for (let root = 0; root < edges.length; root++) {"
+			],
+			"kind": "equivalent",
+			"reason": "The second pass reads the string as a root; componentByNode has no entry for it, which is not -1, so the pass skips it."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "true",
+			"replacement": "false",
+			"context": [
+				"}",
+				"visited[root] = true;",
+				"const stack: Array<{ node: number; nextEdge: number }> = ["
+			],
+			"kind": "equivalent",
+			"reason": "A cycle back to the root then pushes a second frame of the root inside the tree of the first, so the root still finishes last in its tree and the second pass skips its earlier entry. Checked against the original on 200,000 random graphs with self-loops: same components; their order does not matter, as both callers sort."
+		},
+		{
+			"mutator": "ArithmeticOperator",
+			"original": "finishOrder.length - 1",
+			"replacement": "finishOrder.length + 1",
+			"context": [
+				"const components: number[][] = [];",
+				"for (let index = finishOrder.length - 1; index >= 0; index--) {",
+				"const root = finishOrder[index];"
+			],
+			"kind": "equivalent",
+			"reason": "The two indices past the end hold undefined; componentByNode has no entry for undefined, which is not -1, so the pass skips them and continues at the last real entry."
+		}
+	]
+}

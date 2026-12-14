@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContainerBuilder, type DiagnosticEvent, DisposalError } from "../src";
+import {
+	ContainerBuilder,
+	type DiagnosticEvent,
+	DisposalError,
+	type DisposalSignal,
+} from "../src";
 
 const rejection = (promise: Promise<unknown>): Promise<unknown> =>
 	promise.then(
@@ -378,5 +383,72 @@ describe("disposeAsync() with an abort signal", () => {
 		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
 			"hanging",
 		]);
+	});
+
+	it("does not list a service without cleanup work below a consumer it stopped waiting for", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("plain", () => ({}))
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory(
+				"consumer",
+				["plain", "pool"],
+				() => hanging.value,
+			)
+			.build();
+		container.get("consumer");
+
+		const error = await rejection(
+			container.disposeAsync({ signal: AbortSignal.abort(new Error("late")) }),
+		);
+
+		expect(events).toEqual(["consumer:start"]);
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"pool",
+			"consumer",
+		]);
+	});
+
+	it("adds no abort listener when there is nothing to clean up", async () => {
+		const container = new ContainerBuilder()
+			.registerScopedFactory("request", () => ({}))
+			.build();
+		const scope = container.startScope();
+		const controller = new AbortController();
+		const added = vi.spyOn(controller.signal, "addEventListener");
+
+		await scope.disposeAsync({ signal: controller.signal });
+
+		expect(added).not.toHaveBeenCalled();
+	});
+
+	it("leaves no listener on the signal after the disposal", async () => {
+		const listeners = new Map<string, Set<() => void>>();
+		const signal: DisposalSignal = {
+			aborted: false,
+			addEventListener(type, listener) {
+				const forType = listeners.get(type) ?? new Set();
+				forType.add(listener);
+				listeners.set(type, forType);
+			},
+			removeEventListener(type, listener) {
+				listeners.get(type)?.delete(listener);
+			},
+		};
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {},
+			}))
+			.build();
+		container.get("pool");
+
+		await container.disposeAsync({ signal });
+
+		expect([...listeners.values()].flatMap((set) => [...set])).toEqual([]);
 	});
 });
