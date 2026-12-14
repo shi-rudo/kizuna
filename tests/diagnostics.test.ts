@@ -207,6 +207,26 @@ describe("UNAWAITED_CLEANUP_FAILED", () => {
 	});
 });
 
+/**
+ * Returns a value whose `then` is no function on the first read and a function
+ * on each later read. The function records each call in `adoptions`.
+ */
+const laterThenable = (adoptions: unknown[]): unknown => {
+	let reads = 0;
+	return {
+		// biome-ignore lint/suspicious/noThenProperty: the value checks how its result is inspected.
+		get then() {
+			reads++;
+			return reads === 1
+				? undefined
+				: (resolve: (value: unknown) => void) => {
+						adoptions.push(reads);
+						resolve(undefined);
+					};
+		},
+	};
+};
+
 // Records unhandled rejections until the returned function stops it.
 const recordUnhandledRejections = (): (() => unknown[]) => {
 	const reasons: unknown[] = [];
@@ -219,6 +239,24 @@ const recordUnhandledRejections = (): (() => unknown[]) => {
 		return reasons;
 	};
 };
+
+describe("a container without diagnostics", () => {
+	it("leaves no unhandled rejection when a cleanup that dispose() cannot wait for fails", async () => {
+		const stopRecording = recordUnhandledRejections();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("queue", () =>
+				failingAsyncCleanup(new Error("flush failed")),
+			)
+			.build();
+		container.get("queue");
+		const error = captureError(() => container.dispose());
+
+		await settle();
+
+		expect(error).toBeInstanceOf(DisposalError);
+		expect(stopRecording()).toEqual([]);
+	});
+});
 
 describe("listener errors", () => {
 	it("schedules no error when the listener throws and onListenerError is missing", async () => {
@@ -289,6 +327,45 @@ describe("listener errors", () => {
 			[failure, expect.objectContaining({ code: "CONTAINER_BUILT" })],
 			[failure, expect.objectContaining({ code: "SERVICE_CREATED" })],
 		]);
+	});
+
+	it("treats a listener result that is no thenable when checked as a plain value", async () => {
+		const adoptions: unknown[] = [];
+		const reported: unknown[] = [];
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: () => laterThenable(adoptions),
+					onListenerError: (error) => reported.push(error),
+				},
+			});
+
+		container.get("logger");
+		await settle();
+
+		expect({ adoptions, reported }).toEqual({ adoptions: [], reported: [] });
+	});
+
+	it("treats an onListenerError result that is no thenable when checked as a plain value", async () => {
+		const adoptions: unknown[] = [];
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: () => {
+						throw new Error("logger transport down");
+					},
+					onListenerError: () => laterThenable(adoptions),
+				},
+			});
+
+		container.get("logger");
+		await settle();
+
+		expect(adoptions).toEqual([]);
 	});
 
 	it("leaves no unhandled rejection when an async listener rejects without onListenerError", async () => {
@@ -576,7 +653,10 @@ describe("debug events", () => {
 
 		container.startScope();
 
-		expect(eventsWithCode(events, "SCOPE_STARTED")).toHaveLength(2);
+		expect(eventsWithCode(events, "SCOPE_STARTED")).toEqual([
+			expect.objectContaining({ level: "debug" }),
+			expect.objectContaining({ level: "debug" }),
+		]);
 	});
 
 	it("reports CONTAINER_DISPOSED for a scope and the root with the disposal mode", async () => {
@@ -590,6 +670,7 @@ describe("debug events", () => {
 
 		expect(eventsWithCode(events, "CONTAINER_DISPOSED")).toEqual([
 			expect.objectContaining({
+				level: "debug",
 				container: "scope",
 				mode: "sync",
 				failureCount: 0,
@@ -631,6 +712,7 @@ describe("debug events", () => {
 
 		expect(eventsWithCode(events, "SERVICE_CREATED")).toEqual([
 			expect.objectContaining({
+				level: "debug",
 				serviceKey: "logger",
 				lifetime: "singleton",
 				container: "root",

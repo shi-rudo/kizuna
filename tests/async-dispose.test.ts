@@ -587,7 +587,10 @@ describe("dispose() while disposeAsync() runs", () => {
 		const error = thrownBy(() => container.dispose());
 
 		expect(error).toBeInstanceOf(DisposalInProgressError);
-		expect(error).toMatchObject({ code: "DISPOSAL_IN_PROGRESS" });
+		expect(error).toMatchObject({
+			code: "DISPOSAL_IN_PROGRESS",
+			name: "DisposalInProgressError",
+		});
 		expect(resource.finished).toBe(false);
 		resource.finish();
 		await running;

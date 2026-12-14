@@ -1,0 +1,125 @@
+{
+	"file": "src/core/errors.ts",
+	"survivors": [
+		{
+			"mutator": "StringLiteral",
+			"original": "\"single\"",
+			"replacement": "\"\"",
+			"context": [
+				"cause: unknown,",
+				"registrationKind: RegistrationKind = \"single\",",
+				") {"
+			],
+			"kind": "equivalent",
+			"reason": "The default only selects the subject word of the message: \"\" is not \"multi\", so the message stays \"service\", and the class does not store the kind."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`",
+			"replacement": "``",
+			"context": [
+				"super(",
+				"`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "ArithmeticOperator",
+			"original": "chain.length - 1",
+			"replacement": "chain.length + 1",
+			"context": [
+				"super(",
+				"`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\" -> \"",
+			"replacement": "\"\"",
+			"context": [
+				"super(",
+				"`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"One or more services failed to dispose\"",
+			"replacement": "\"\"",
+			"context": [
+				"errors: Iterable<unknown>,",
+				"message = \"One or more services failed to dispose\",",
+				"failures: readonly DisposalFailure[] = [],"
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "registrationKind === \"multi\"",
+			"replacement": "false",
+			"context": [
+				") {",
+				"const subject = registrationKind === \"multi\" ? \"multi-service\" : \"service\";",
+				"super("
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"multi-service\"",
+			"replacement": "\"\"",
+			"context": [
+				") {",
+				"const subject = registrationKind === \"multi\" ? \"multi-service\" : \"service\";",
+				"super("
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"multi\"",
+			"replacement": "\"\"",
+			"context": [
+				") {",
+				"const subject = registrationKind === \"multi\" ? \"multi-service\" : \"service\";",
+				"super("
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Cannot dispose synchronously while disposeAsync() is still running. Await the running disposeAsync() call instead. A cleanup hook of the same container needs no disposal call.\"",
+			"replacement": "\"\"",
+			"context": [
+				"super(",
+				"\"Cannot dispose synchronously while disposeAsync() is still running. Await the running disposeAsync() call instead. A cleanup hook of the same container needs no disposal call.\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "requestedKind === \"multi\"",
+			"replacement": "true",
+			"context": [
+				"? `Key '${key}' is already registered as a multi-service. Cannot mix add*() and register*() for the same key.`",
+				": requestedKind === \"multi\"",
+				"? `Key '${key}' is already registered as a single service. Cannot mix register*() and add*() for the same key.`"
+			],
+			"kind": "message",
+			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		}
+	]
+}
