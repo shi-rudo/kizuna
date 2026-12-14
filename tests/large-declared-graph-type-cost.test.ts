@@ -1,0 +1,47 @@
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
+const fixtures = join(repositoryRoot, "tests", "fixtures");
+
+/**
+ * The type instantiations that the chained registry of the large declared
+ * graph adds to the library itself. Measured on 2026-12-14 with the pinned
+ * TypeScript version: 93,875. The budget leaves about 25 % for changes. A
+ * TypeScript upgrade can change the count; measure again then.
+ */
+const instantiationBudget = 117_000;
+
+function instantiations(project: string): number {
+	const result = spawnSync(
+		process.execPath,
+		[
+			join(repositoryRoot, "node_modules", "typescript", "bin", "tsc"),
+			"-p",
+			join(fixtures, project),
+			"--extendedDiagnostics",
+		],
+		{ cwd: repositoryRoot, encoding: "utf8" },
+	);
+	const output = `${result.stdout}${result.stderr}`;
+	if (result.status !== 0) {
+		throw new Error(`tsc failed for ${project}:\n${output}`);
+	}
+	const match = /Instantiations:\s+(\d+)/.exec(output);
+	if (!match) {
+		throw new Error(`tsc printed no instantiation count:\n${output}`);
+	}
+	return Number(match[1]);
+}
+
+describe("the type cost of a large declared graph", () => {
+	it("stays within its instantiation budget", () => {
+		const library = instantiations("tsconfig.library.json");
+
+		const graph = instantiations("tsconfig.large-graph.json");
+
+		expect(graph - library).toBeLessThanOrEqual(instantiationBudget);
+	});
+});
