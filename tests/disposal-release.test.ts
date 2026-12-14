@@ -3,9 +3,25 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { ContainerBuilder, ContainerDisposedError } from "../src";
 
-// A new context created after the flag is set has the gc() function.
-setFlagsFromString("--expose-gc");
-const collectGarbage = runInNewContext("gc") as () => void;
+declare const Bun: { gc(force: boolean): void } | undefined;
+
+/**
+ * Returns the gc() function of the runtime. On Node.js without --expose-gc,
+ * a new context created after the flag is set has it. Bun ignores the flag
+ * and has its own function.
+ */
+const garbageCollector = (): (() => void) => {
+	const exposed = (globalThis as { gc?: () => void }).gc;
+	if (typeof exposed === "function") {
+		return exposed;
+	}
+	if (typeof Bun !== "undefined") {
+		return () => Bun?.gc(true);
+	}
+	setFlagsFromString("--expose-gc");
+	return runInNewContext("gc") as () => void;
+};
+const collectGarbage = garbageCollector();
 
 const nextTask = (): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, 0));
@@ -59,8 +75,15 @@ describe("a container after a disposeAsync() that an abort stopped", () => {
 		await nextTask();
 		controller.abort(new Error("shutdown limit reached"));
 		await Promise.all(disposals);
-		await nextTask();
-		collectGarbage();
+		// Bun scans the stack conservatively, so a value can survive one run.
+		for (
+			let round = 0;
+			round < 5 && abandoned.some((value) => value.deref() !== undefined);
+			round++
+		) {
+			await nextTask();
+			collectGarbage();
+		}
 
 		expect(abandoned.map((value) => value.deref() === undefined)).toEqual([
 			true,

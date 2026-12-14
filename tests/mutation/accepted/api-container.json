@@ -67,7 +67,7 @@
 			"replacement": "{}",
 			"context": [");", "} finally {", "this.ownership.release();"],
 			"kind": "message",
-			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: when the root keeps its registrations, a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
+			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: with the mutant, the catalog keeps its registrations, so a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
 		},
 		{
 			"mutator": "CallExpression",
@@ -75,7 +75,7 @@
 			"replacement": ";",
 			"context": ["} finally {", "this.ownership.release();", "}"],
 			"kind": "message",
-			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: when the root keeps its registrations, a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
+			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: with the mutant, the catalog keeps its registrations, so a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
 		},
 		{
 			"mutator": "StringLiteral",

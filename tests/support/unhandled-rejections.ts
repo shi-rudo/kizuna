@@ -8,7 +8,7 @@ export async function unhandledRejectionsOf(
 	run: () => unknown,
 ): Promise<unknown[]> {
 	const reasons: unknown[] = [];
-	const others = process.listeners("unhandledRejection");
+	const others = process.rawListeners("unhandledRejection");
 	const record = (reason: unknown): void => {
 		reasons.push(reason);
 	};
@@ -22,7 +22,10 @@ export async function unhandledRejectionsOf(
 	} finally {
 		process.off("unhandledRejection", record);
 		for (const listener of others) {
-			process.on("unhandledRejection", listener);
+			process.on(
+				"unhandledRejection",
+				listener as NodeJS.UnhandledRejectionListener,
+			);
 		}
 	}
 	return reasons;
