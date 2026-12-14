@@ -11,6 +11,10 @@ const collectGarbage: () => void = (() => {
 	if (bun) {
 		return () => bun.gc(true);
 	}
+	const exposed = (globalThis as { gc?: () => void }).gc;
+	if (typeof exposed === "function") {
+		return exposed;
+	}
 	setFlagsFromString("--expose-gc");
 	return runInNewContext("gc") as () => void;
 })();
@@ -18,6 +22,24 @@ const collectGarbage: () => void = (() => {
 // A WeakRef keeps its target until the current task ends.
 const nextTask = (): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Collects garbage until no target is left or the attempts run out, and
+ * returns the targets that stay. A conservative stack scan can keep a target
+ * for one collection, so one collection is not enough.
+ */
+const collectTargets = async (
+	references: readonly WeakRef<object>[],
+): Promise<(object | undefined)[]> => {
+	for (let attempt = 0; attempt < 5; attempt++) {
+		await nextTask();
+		collectGarbage();
+		if (references.every((reference) => reference.deref() === undefined)) {
+			break;
+		}
+	}
+	return references.map((reference) => reference.deref());
+};
 
 describe("a disposed root container", () => {
 	it("keeps no reference to values that an aborted disposeAsync() never cleaned up", async () => {
@@ -37,12 +59,9 @@ describe("a disposed root container", () => {
 		controller.abort(new Error("shutdown timeout"));
 		await expect(disposal).rejects.toBeInstanceOf(DisposalError);
 
-		await nextTask();
-		collectGarbage();
-		await nextTask();
-		collectGarbage();
+		const kept = await collectTargets([pool, plugin]);
 
-		expect([pool.deref(), plugin.deref()]).toEqual([undefined, undefined]);
+		expect(kept).toEqual([undefined, undefined]);
 		// The container itself stays reachable until here.
 		expect(() => container.get("pool")).toThrow();
 	});
