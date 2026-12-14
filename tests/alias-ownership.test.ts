@@ -341,6 +341,7 @@ describe.each([
 			dispose(): void {
 				resource.cleanups++;
 			},
+			// biome-ignore lint/suspicious/noThenProperty: inspecting the value starts shutdown
 			get then(): undefined {
 				if (route === "a then getter of the value") {
 					startShutdown();
