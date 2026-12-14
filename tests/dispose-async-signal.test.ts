@@ -365,6 +365,34 @@ describe("disposeAsync() with an abort signal", () => {
 		expect(error).toBe(reason);
 	});
 
+	it("removes its abort listener from the signal of a later call once the cleanup finishes", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.build();
+		container.get("hanging");
+		const listeners = new Set<() => void>();
+		const signal = {
+			aborted: false,
+			addEventListener(_type: "abort", listener: () => void): void {
+				listeners.add(listener);
+			},
+			removeEventListener(_type: "abort", listener: () => void): void {
+				listeners.delete(listener);
+			},
+		};
+		const first = container.disposeAsync();
+		const later = container.disposeAsync({ signal });
+		await flushMicrotasks();
+		const listenersWhileWaiting = listeners.size;
+
+		hanging.settle().finish();
+		await Promise.all([first, later]);
+
+		expect([listenersWhileWaiting, listeners.size]).toEqual([1, 0]);
+	});
+
 	it("lists no service with nothing to clean up under a concurrency limit", async () => {
 		const events: string[] = [];
 		const hanging = gatedCleanup("hanging", events);

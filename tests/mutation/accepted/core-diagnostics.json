@@ -1,0 +1,145 @@
+{
+	"file": "src/core/diagnostics.ts",
+	"survivors": [
+		{
+			"mutator": "OptionalChaining",
+			"original": "onListenerError?.(error, event)",
+			"replacement": "onListenerError(error, event)",
+			"context": [
+				"try {",
+				"const result: unknown = onListenerError?.(error, event);",
+				"if (isPromiseLike(result)) {"
+			],
+			"kind": "equivalent",
+			"reason": "Without onListenerError, the call on undefined throws a TypeError that the surrounding catch discards; the call has no other effect, so the listener error is dropped in both cases."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Transient '${serviceKey}' created a value with a cleanup hook that Kizuna never invokes`",
+			"replacement": "``",
+			"context": [
+				"level: \"warn\",",
+				"message: `Transient '${serviceKey}' created a value with a cleanup hook that Kizuna never invokes`,",
+				"serviceKey,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Built a container with ${keyCount} keys and ${registrationCount} registrations`",
+			"replacement": "``",
+			"context": [
+				"level: \"debug\",",
+				"message: `Built a container with ${keyCount} keys and ${registrationCount} registrations`,",
+				"keyCount,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Started a scope\"",
+			"replacement": "\"\"",
+			"context": ["level: \"debug\",", "message: \"Started a scope\",", "});"],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`",
+			"replacement": "``",
+			"context": [
+				"level: \"debug\",",
+				"message: `Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`,",
+				"container,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "failureCount === 1",
+			"replacement": "true",
+			"context": [
+				"level: \"debug\",",
+				"message: `Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`,",
+				"container,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"failure\"",
+			"replacement": "\"\"",
+			"context": [
+				"level: \"debug\",",
+				"message: `Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`,",
+				"container,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "failureCount === 1",
+			"replacement": "false",
+			"context": [
+				"level: \"debug\",",
+				"message: `Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`,",
+				"container,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "failureCount === 1",
+			"replacement": "failureCount !== 1",
+			"context": [
+				"level: \"debug\",",
+				"message: `Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`,",
+				"container,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"failures\"",
+			"replacement": "\"\"",
+			"context": [
+				"level: \"debug\",",
+				"message: `Disposed a ${container} container with ${failureCount} ${failureCount === 1 ? \"failure\" : \"failures\"}`,",
+				"container,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Created '${serviceKey}'`",
+			"replacement": "``",
+			"context": [
+				"level: \"debug\",",
+				"message: `Created '${serviceKey}'`,",
+				"serviceKey,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Cleanup of '${serviceKey}' failed, and no caller waited for it`",
+			"replacement": "``",
+			"context": [
+				"level: \"error\",",
+				"message: `Cleanup of '${serviceKey}' failed, and no caller waited for it`,",
+				"serviceKey,"
+			],
+			"kind": "message",
+			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		}
+	]
+}

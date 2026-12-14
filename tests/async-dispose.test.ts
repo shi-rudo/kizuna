@@ -477,6 +477,28 @@ describe("concurrent disposeAsync() calls", () => {
 		expect(secondError).toBe(firstError);
 	});
 
+	it("reports one finished disposal when disposeAsync() is called again after it settled", async () => {
+		const disposed: unknown[] = [];
+		const container = new ContainerBuilder()
+			.registerSingleton("resource", SyncDisposableService)
+			.build({
+				diagnostics: {
+					level: "debug",
+					listener: (event) => {
+						if (event.code === "CONTAINER_DISPOSED") {
+							disposed.push(event.mode);
+						}
+					},
+				},
+			});
+		container.get("resource");
+
+		await container.disposeAsync();
+		await container.disposeAsync();
+
+		expect(disposed).toEqual(["async"]);
+	});
+
 	it("resolves a call after a failed disposal without running cleanup again", async () => {
 		const container = new ContainerBuilder()
 			.registerSingleton("resource", GatedCleanup)
@@ -565,7 +587,10 @@ describe("dispose() while disposeAsync() runs", () => {
 		const error = thrownBy(() => container.dispose());
 
 		expect(error).toBeInstanceOf(DisposalInProgressError);
-		expect(error).toMatchObject({ code: "DISPOSAL_IN_PROGRESS" });
+		expect(error).toMatchObject({
+			code: "DISPOSAL_IN_PROGRESS",
+			name: "DisposalInProgressError",
+		});
 		expect(resource.finished).toBe(false);
 		resource.finish();
 		await running;

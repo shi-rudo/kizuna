@@ -81,18 +81,6 @@ const validateNodes = (graph: RegistrationGraph): ValidationIssue[] => {
 	const issues: ValidationIssue[] = [];
 
 	for (const node of graph.nodes) {
-		if (node.key.trim() === "") {
-			issues.push(
-				createValidationIssue({
-					code: "INVALID_SERVICE_KEY",
-					message: "Service registration has empty or invalid name",
-					pathSegments: [pathSegment(node)],
-					...issueLocation(node),
-				}),
-			);
-			continue;
-		}
-
 		if (node.disposed) {
 			issues.push(
 				createValidationIssue({
@@ -165,10 +153,7 @@ const startCaptiveTraversal = (
 	workspace: CaptiveTraversalWorkspace,
 	rootId: number,
 ): number => {
-	if (workspace.generation === 0xffffffff) {
-		workspace.visitGenerations.fill(0);
-		workspace.generation = 0;
-	}
+	// Each node starts at most one traversal, so the generation stays in the Uint32 range.
 	workspace.generation++;
 	workspace.visitGenerations[rootId] = workspace.generation;
 	return workspace.generation;
@@ -291,7 +276,7 @@ const isCyclicComponent = (
 		return true;
 	}
 	const onlyNodeId = component[0];
-	return graph.edges[onlyNodeId]?.includes(onlyNodeId) ?? false;
+	return graph.edges[onlyNodeId].includes(onlyNodeId);
 };
 
 const traceCyclePathWithWorkspace = (

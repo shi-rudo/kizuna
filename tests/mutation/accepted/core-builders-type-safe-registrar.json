@@ -1,0 +1,65 @@
+{
+	"file": "src/core/builders/type-safe-registrar.ts",
+	"survivors": [
+		{
+			"mutator": "StringLiteral",
+			"original": "`Service '${this.serviceName}' needs a class`",
+			"replacement": "``",
+			"context": [
+				"this.serviceName,",
+				"`Service '${this.serviceName}' needs a class`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidRegistrationError. The error class, code, and key stay the same."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"private factory?: (...args: any[]) => any;",
+				"private dependencies: string[] = [];",
+				"private injects = false;"
+			],
+			"kind": "equivalent",
+			"reason": "useFactory() always assigns this field before build() can succeed: build() throws without a factory, and the factory is set only in useFactory() next to this field. The registrar is internal and never reused."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"private dependencies: string[] = [];",
+				"private injects = false;",
+				"constructor(serviceName: string) {"
+			],
+			"kind": "equivalent",
+			"reason": "useFactory() always assigns this field before build() can succeed: build() throws without a factory, and the factory is set only in useFactory() next to this field. The registrar is internal and never reused."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Service '${this.serviceName}' needs one factory function after its dependency keys`",
+			"replacement": "``",
+			"context": [
+				"this.serviceName,",
+				"`Service '${this.serviceName}' needs one factory function after its dependency keys`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidRegistrationError. The error class, code, and key stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Service '${this.serviceName}' needs a factory function`",
+			"replacement": "``",
+			"context": [
+				"this.serviceName,",
+				"`Service '${this.serviceName}' needs a factory function`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidRegistrationError. The error class, code, and key stay the same."
+		}
+	]
+}

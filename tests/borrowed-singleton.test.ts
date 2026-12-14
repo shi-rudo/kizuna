@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder, interfaceToken } from "../src";
+import { ContainerBuilder, interfaceToken, SingletonBorrowError } from "../src";
 
 describe("borrowSingletonFrom()", () => {
 	it("resolves the singleton from the source container", () => {
@@ -83,6 +83,51 @@ describe("borrowSingletonFrom()", () => {
 		).toThrow("The source returned an invalid singleton reference");
 	});
 
+	it.each([
+		null,
+		undefined,
+	])("rejects a borrow capability that returns %s as the reference", (reference) => {
+		const source = {
+			[Symbol.for("@shirudo/kizuna.borrowable-source.v1")]() {
+				return reference;
+			},
+		};
+
+		let error: unknown;
+		try {
+			new ContainerBuilder().borrowSingletonFrom(
+				source as never,
+				"Logger" as never,
+			);
+		} catch (caught) {
+			error = caught;
+		}
+
+		expect(error).toBeInstanceOf(SingletonBorrowError);
+		expect(error).toMatchObject({
+			code: "SINGLETON_BORROW_FAILED",
+			reason: "INVALID_REFERENCE",
+		});
+	});
+
+	it("accepts a reference that is a function with a resolve method", () => {
+		const logger = {};
+		const reference = Object.assign(() => undefined, {
+			resolve: () => logger,
+		});
+		const source = {
+			[Symbol.for("@shirudo/kizuna.borrowable-source.v1")]() {
+				return reference;
+			},
+		};
+
+		const borrower = new ContainerBuilder()
+			.borrowSingletonFrom(source as never, "Logger" as never)
+			.build();
+
+		expect(borrower.get("Logger" as never)).toBe(logger);
+	});
+
 	it("rejects a missing source key at runtime", () => {
 		class Logger {}
 
@@ -143,6 +188,33 @@ describe("borrowSingletonFrom()", () => {
 		expect(() =>
 			new ContainerBuilder().borrowSingletonFrom(source, "Logger"),
 		).toThrow("Cannot access services from a disposed container");
+	});
+
+	it("rejects a borrow after the builder was built", () => {
+		class Logger {}
+
+		const source = new ContainerBuilder()
+			.registerSingleton("Logger", Logger)
+			.build();
+		const builder = new ContainerBuilder();
+		builder.build();
+
+		expect(() => builder.borrowSingletonFrom(source, "Logger")).toThrow(
+			expect.objectContaining({ code: "BUILDER_ALREADY_BUILT" }),
+		);
+	});
+
+	it("rejects a borrow under a key that the builder already registered", () => {
+		class Logger {}
+
+		const source = new ContainerBuilder()
+			.registerSingleton("Logger", Logger)
+			.build();
+		const builder = new ContainerBuilder().registerSingleton("Logger", Logger);
+
+		expect(() => builder.borrowSingletonFrom(source, "Logger")).toThrow(
+			expect.objectContaining({ code: "REGISTRATION_CONFLICT", key: "Logger" }),
+		);
 	});
 
 	it("supports interface tokens", () => {

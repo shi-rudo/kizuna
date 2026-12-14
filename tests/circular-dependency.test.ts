@@ -11,6 +11,12 @@ class B {
 class C {
 	constructor(public b: unknown) {}
 }
+class Pair {
+	constructor(
+		public first: unknown,
+		public second: unknown,
+	) {}
+}
 
 describe("Circular dependency detection at resolve time", () => {
 	it("throws a CircularDependencyError with the dependency chain instead of overflowing the stack", () => {
@@ -171,6 +177,23 @@ describe("Circular dependency detection in deep resolution chains", () => {
 		expect(() => container.get("node-0")).not.toThrow();
 	});
 
+	// The keys of a finished deep resolution must not count for the next one.
+	it.each([
+		17, 18,
+	])("resolves a key of an earlier chain of depth %i deep in another chain", (depth) => {
+		let builder = chain(depth);
+		for (let index = 0; index < 17; index++) {
+			const next = index + 1 < 17 ? `other-${index + 1}` : "node-0";
+			builder = builder.registerTransientFactory(`other-${index}`, (c) =>
+				c.get(next),
+			);
+		}
+		const container = builder.build({ validation: "deferred" });
+		container.get("node-0");
+
+		expect(() => container.get("other-0")).not.toThrow();
+	});
+
 	it("detects a shallow cycle after a deep resolution", () => {
 		const container = chain(20)
 			.registerTransientFactory("a", (c) => c.get("b"))
@@ -215,6 +238,65 @@ describe("Circular dependency detection in validate()", () => {
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
 		expect(cycleIssues).toHaveLength(2);
+	});
+
+	it("starts a cycle path at the earliest registration in the cycle", () => {
+		const issues = new ContainerBuilder()
+			.registerSingleton("entry", C, "late" as never)
+			.registerSingleton("early", B, "late" as never)
+			.registerSingleton("late", A, "early")
+			.validate()
+			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
+
+		expect(issues).toEqual([
+			expect.objectContaining({
+				dependencyKey: "early",
+				path: ["early", "late", "early"],
+				serviceKey: "early",
+			}),
+		]);
+	});
+
+	it("reports cycles in the order of their earliest registration", () => {
+		const issues = new ContainerBuilder()
+			.registerSingleton("a", A, "b" as never)
+			.registerSingleton("b", B, "a")
+			.registerSingleton("c", Pair, "d" as never, "a")
+			.registerSingleton("d", C, "c")
+			.validate()
+			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
+
+		expect(issues.map((issue) => issue.path)).toEqual([
+			["a", "b", "a"],
+			["c", "d", "c"],
+		]);
+	});
+
+	it("reports a cycle that an earlier cycle depends on", () => {
+		const issues = new ContainerBuilder()
+			.registerSingleton("a", Pair, "c" as never, "b" as never)
+			.registerSingleton("b", B, "a")
+			.registerSingleton("c", C, "d" as never)
+			.registerSingleton("d", A, "c")
+			.validate()
+			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
+
+		expect(issues.map((issue) => issue.path)).toEqual([
+			["a", "b", "a"],
+			["c", "d", "c"],
+		]);
+	});
+
+	it("finds a cycle path past a dead end inside the cycle", () => {
+		const issues = new ContainerBuilder()
+			.registerSingleton("a", A, "b" as never)
+			.registerSingleton("b", Pair, "c" as never, "d" as never)
+			.registerSingleton("c", C, "b")
+			.registerSingleton("d", B, "a")
+			.validate()
+			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
+
+		expect(issues.map((issue) => issue.path)).toEqual([["a", "b", "d", "a"]]);
 	});
 
 	it("reports no cycles for an acyclic graph", () => {

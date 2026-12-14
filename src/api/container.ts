@@ -554,7 +554,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this._disposed = true;
 		this.closeOwnedLifecycles("sync");
 
-		let failures: readonly DisposalFailure[] = [];
+		let failures: readonly DisposalFailure[];
 		try {
 			failures = this.toDisposalFailures(
 				disposeInSequence(this.ownership.disposalSequence(), this.ownership),
@@ -617,7 +617,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this._cleaning = true;
 		this.closeOwnedLifecycles("async");
 
-		let failures: readonly DisposalFailure[] = [];
+		let failures: readonly DisposalFailure[];
 		try {
 			failures = this.toDisposalFailures(
 				await disposeByPlan(

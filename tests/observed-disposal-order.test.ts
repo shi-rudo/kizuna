@@ -441,6 +441,28 @@ describe("disposal order from observed lookups", () => {
 			"entry:end",
 		]);
 	});
+
+	it("waits for a consumer before the cleanup of a multi-registration key that its factory looked up", async () => {
+		const events: string[] = [];
+		const consumer = gatedResource("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("consumer", (current) => {
+				current.getAll("plugins");
+				return consumer.value;
+			})
+			.addSingletonFactory("plugins", () => recorded("first", events))
+			.addSingletonFactory("plugins", () => recorded("second", events))
+			.build();
+		container.get("consumer");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		consumer.finish();
+		await disposal;
+
+		expect(events.slice(0, 2)).toEqual(["consumer:start", "consumer:end"]);
+		expect(events.slice(2).sort()).toEqual(["first", "second"]);
+	});
 });
 
 describe("a lookup that fails during a creation", () => {
@@ -637,6 +659,158 @@ describe("a creation that starts the disposal", () => {
 		await pending;
 
 		expect(events).toEqual(["outbox", "pool"]);
+	});
+});
+
+describe("a disposal that starts while a value is created", () => {
+	it("disposes the root from a transient that a cached creation resolves", () => {
+		const events: string[] = [];
+		let disposalError: unknown = "not called";
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("job", (current) => {
+				current.get("pool");
+				try {
+					current.dispose();
+					disposalError = undefined;
+				} catch (error) {
+					disposalError = error;
+				}
+				return {};
+			})
+			.registerSingletonFactory("worker", (current) => ({
+				job: current.get("job"),
+			}))
+			.build();
+
+		expect(() => container.get("worker")).toThrow();
+
+		expect(disposalError).toBeUndefined();
+		expect(events).toEqual(["pool"]);
+	});
+
+	it("keeps a known edge when a later creation looks it up again, starts a disposal, and fails", async () => {
+		const events: string[] = [];
+		let bystander: { dispose(): void } | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("writer", (current) => {
+				current.get("connection");
+				if (bystander) {
+					bystander.dispose();
+					throw new Error("writer failed");
+				}
+				return {
+					async dispose(): Promise<void> {
+						await Promise.resolve();
+						events.push("flush");
+					},
+				};
+			})
+			.registerScopedFactory("connection", () => recorded("release", events))
+			.build();
+		const first = root.startScope();
+		first.get("writer");
+		const other = root.startScope();
+		other.get("connection");
+		bystander = other;
+		expect(() => root.startScope().get("writer")).toThrow();
+		events.length = 0;
+
+		await first.disposeAsync();
+
+		expect(events).toEqual(["flush", "release"]);
+	});
+
+	it("orders a late value by its lookups after an earlier disposal used the plan", async () => {
+		const events: string[] = [];
+		let pending: Promise<void> = Promise.resolve();
+		const root = new ContainerBuilder()
+			.registerScopedFactory("writer", (current) => {
+				current.get("connection");
+				pending = current.disposeAsync();
+				return {
+					async dispose(): Promise<void> {
+						await Promise.resolve();
+						events.push("flush");
+					},
+				};
+			})
+			.registerScopedFactory("connection", () => recorded("release", events))
+			.build();
+		const warm = root.startScope();
+		warm.get("connection");
+		await warm.disposeAsync();
+		events.length = 0;
+
+		expect(() => root.startScope().get("writer")).toThrow();
+		await pending;
+
+		expect(events).toEqual(["flush", "release"]);
+	});
+
+	it("orders a sync disposal during a creation without the lookups of an earlier failed creation", () => {
+		const events: string[] = [];
+		let duringCreation: (() => void) | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("writer", (current) => {
+				if (duringCreation) {
+					current.get("connection");
+					duringCreation();
+					throw new Error("writer failed");
+				}
+				return recorded("writer", events);
+			})
+			.registerScopedFactory("connection", () => recorded("connection", events))
+			.registerScopedFactory("clock", () => ({}))
+			.registerScopedFactory("job", (current) => {
+				current.get("clock");
+				duringCreation?.();
+				return {};
+			})
+			.build();
+		const first = root.startScope();
+		first.get("connection");
+		duringCreation = () => first.dispose();
+		expect(() => root.startScope().get("writer")).toThrow();
+		duringCreation = undefined;
+		events.length = 0;
+		const second = root.startScope();
+		second.get("writer");
+		second.get("connection");
+		duringCreation = () => second.dispose();
+
+		root.startScope().get("job");
+
+		// No edge between them, so the value created last goes first.
+		expect(events).toEqual(["connection", "writer"]);
+	});
+
+	it("lets a scope dispose its services when a nested creation disposed the root", async () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({}))
+			.registerScopedFactory("session", () => recorded("session", events))
+			.registerScopedFactory("connection", (current) => {
+				container.dispose();
+				return current.get("pool");
+			})
+			.registerScopedFactory("repo", (current) => {
+				current.get("pool");
+				try {
+					current.get("connection");
+				} catch {
+					// The repository works without a connection.
+				}
+				return {};
+			})
+			.build();
+		const scope = container.startScope();
+		scope.get("session");
+
+		expect(() => scope.get("repo")).toThrow();
+		await scope.disposeAsync();
+
+		expect(events).toEqual(["session"]);
 	});
 });
 
