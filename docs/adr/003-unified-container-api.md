@@ -121,8 +121,9 @@ TypeScript rejects unknown dependency keys in typed constructor registrations.
 JavaScript callers and unsafe casts can still create invalid graphs.
 
 `validate()` reports missing dependencies, captive dependencies, circular
-dependencies, invalid keys, and disposed registrations. It uses the declared
-dependency keys. It does not inspect constructor parameter names.
+dependencies, and disposed registrations. The builder rejects invalid keys at
+registration. `validate()` uses the declared dependency keys. It does not
+inspect constructor parameter names.
 
 By default, `build()` validates the graph before it creates the root container.
 Both `validate()` and eager `build()` report the same graph errors.

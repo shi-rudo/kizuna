@@ -65,7 +65,8 @@ The public codes are:
 
 `validate()` does not return `INVALID_SERVICE_KEY`: the builder throws an
 `InvalidServiceKeyError` with that code when a registration or dependency
-key is not a non-empty string, so no such registration reaches validation.
+key is empty, blank, or not a string, so no such registration reaches
+validation.
 The code stays in the `ValidationIssue` type.
 
 Each `pathSegments` entry identifies one key in the path. A registered

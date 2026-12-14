@@ -6,18 +6,6 @@
 			"original": "{ continue; }",
 			"replacement": "{}",
 			"context": [
-				"for (const target of nodesByKey.get(dependencyKey) ?? []) {",
-				"if (targetIds.has(target.id)) {",
-				"continue;"
-			],
-			"kind": "performance",
-			"reason": "Skips a target that an earlier repeated dependency key already added. A duplicate edge changes no result: every traversal (scoped reachability, captive search, strongly connected components, cycle trace) marks a node before it follows it, so a repeated edge is only read again."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ continue; }",
-			"replacement": "{}",
-			"context": [
 				"const nodeId = reachableStack.pop();",
 				"if (nodeId === undefined) {",
 				"continue;"
@@ -58,18 +46,6 @@
 			"reason": "Only cyclic components reach this point (more than one node, or a self-edge). A depth-first search from the lowest node inside such a component always meets an edge back to that node, because the root check runs before the visited check, so traceCyclePathWithWorkspace never returns undefined here."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "targetIds.has(target.id)",
-			"replacement": "false",
-			"context": [
-				"for (const target of nodesByKey.get(dependencyKey) ?? []) {",
-				"if (targetIds.has(target.id)) {",
-				"continue;"
-			],
-			"kind": "performance",
-			"reason": "Skips a target that an earlier repeated dependency key already added. A duplicate edge changes no result: every traversal (scoped reachability, captive search, strongly connected components, cycle trace) marks a node before it follows it, so a repeated edge is only read again."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
@@ -92,18 +68,6 @@
 			],
 			"kind": "message",
 			"reason": "nodeLabel() feeds only the message text of validation issues; code, keys, indexes, and path segments come from other fields."
-		},
-		{
-			"mutator": "CallExpression",
-			"original": "targetIds.add(target.id);",
-			"replacement": ";",
-			"context": [
-				"}",
-				"targetIds.add(target.id);",
-				"edges[node.id].push(target.id);"
-			],
-			"kind": "performance",
-			"reason": "Skips a target that an earlier repeated dependency key already added. A duplicate edge changes no result: every traversal (scoped reachability, captive search, strongly connected components, cycle trace) marks a node before it follows it, so a repeated edge is only read again."
 		},
 		{
 			"mutator": "StringLiteral",
