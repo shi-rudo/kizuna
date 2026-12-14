@@ -1,0 +1,149 @@
+{
+	"file": "src/core/scopes/cached-instance.ts",
+	"survivors": [
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"/** True when the value is one that the creation resolved: its owner cleans it up. */",
+				"private _alias = false;",
+				"/**"
+			],
+			"kind": "equivalent",
+			"reason": "create() assigns _alias before any read that counts: needsCleanup, dispose() and disposeAsync() read it only for an initialized value or a late value, and both exist only after create() ran."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._creating",
+			"replacement": "true",
+			"context": [
+				"}",
+				"} else if (this._creating) {",
+				"// The factory runs synchronously, so it has returned after one turn."
+			],
+			"kind": "performance",
+			"reason": "A lifecycle with no value and no running factory then waits one more microtask before it settles. Its cleanup has no work, and an aborted disposal waits one more task before it gives up on a cleanup, so only the timing changes."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"this._instance = undefined;",
+				"this._initialized = false;",
+				"this._alias = false;"
+			],
+			"kind": "equivalent",
+			"reason": "clear() runs only at the end of dispose() and disposeAsync(). The service wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again, and the rejection observer evicts nothing once the lifecycle is closed."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._instance === instance",
+			"replacement": "true",
+			"context": [
+				"// waits for a slot, and reports the rejection.",
+				"if (!this._factory.closedBy && this._instance === instance) {",
+				"this._instance = undefined;"
+			],
+			"kind": "equivalent",
+			"reason": "Once create() attaches this observer, it stores the value unless the lifecycle closes first: observing the value and the dependencies goes through whenFulfilled(), which never throws. Until the close, only this observer removes its own value, and a new value is created only into an empty cache. So whenever the observer runs on an open lifecycle, the cache still holds this value. The check stays as protection."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._factory.isDisposed",
+			"replacement": "false",
+			"context": [
+				"public dispose(): void {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return; }",
+			"replacement": "{}",
+			"context": [
+				"public dispose(): void {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.clear(); }",
+			"replacement": "{}",
+			"context": ["}", "} finally {", "this.clear();"],
+			"occurrence": 1,
+			"kind": "equivalent",
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.clear();",
+			"replacement": ";",
+			"context": ["} finally {", "this.clear();", "}"],
+			"occurrence": 1,
+			"kind": "equivalent",
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._factory.isDisposed",
+			"replacement": "false",
+			"context": [
+				"public async disposeAsync(): Promise<void> {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return; }",
+			"replacement": "{}",
+			"context": [
+				"public async disposeAsync(): Promise<void> {",
+				"if (this._factory.isDisposed) {",
+				"return;"
+			],
+			"kind": "equivalent",
+			"reason": "The service wrapper drops its lifecycle before it disposes it, and each lifecycle has one wrapper, so the guard never fires today. It stays as protection against a double cleanup."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.clear(); }",
+			"replacement": "{}",
+			"context": ["}", "} finally {", "this.clear();"],
+			"occurrence": 2,
+			"kind": "equivalent",
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.clear();",
+			"replacement": ";",
+			"context": ["} finally {", "this.clear();", "}"],
+			"occurrence": 2,
+			"kind": "equivalent",
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this._instance = undefined; this._initialized = false; this._alias = false; this._cleanup = null; this._lateValue = undefined; }",
+			"replacement": "{}",
+			"context": [
+				"}",
+				"private clear(): void {",
+				"this._instance = undefined;"
+			],
+			"kind": "equivalent",
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
+		}
+	]
+}

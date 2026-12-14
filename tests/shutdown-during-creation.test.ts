@@ -190,6 +190,42 @@ describe.each([
 	});
 });
 
+it("resolves no later member of a group after a member closed the root", async () => {
+	let root: { disposeAsync(): Promise<void> } | undefined;
+	let shutdown: Promise<void> | undefined;
+	let release: () => void = () => undefined;
+	let lateMembers = 0;
+	const container = new ContainerBuilder()
+		.addTransientFactory("batch", () => {
+			shutdown = root?.disposeAsync();
+			return {};
+		})
+		.addSingletonFactory("batch", () => ({}))
+		.addTransientFactory("batch", () => {
+			lateMembers++;
+			return {};
+		})
+		// Its slow cleanup keeps the singleton member undisposed while the
+		// root closes.
+		.registerSingletonFactory("holder", ["batch"], () => ({
+			async [Symbol.asyncDispose](): Promise<void> {
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+			},
+		}))
+		.build();
+	container.get("holder");
+	const scope = container.startScope();
+	lateMembers = 0;
+	root = container;
+
+	expect(() => scope.getAll("batch")).toThrow(ServiceResolutionError);
+	expect(lateMembers).toBe(0);
+	release();
+	await shutdown;
+});
+
 describe.each([
 	false,
 	true,
@@ -478,6 +514,44 @@ describe.each([
 		await scope.disposeAsync();
 		expect(releases).toBe(1);
 		await root.disposeAsync();
+	});
+
+	it("leaves a dependency to its owner when a late Promise settles to it", async () => {
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		let cleanups = 0;
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => ({
+				dispose() {
+					cleanups++;
+				},
+			}))
+			.registerSingletonFactory("state", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: alias detection reads this property.
+				get then() {
+					close?.();
+					return undefined;
+				},
+			}))
+			.registerScopedFactory("connection", (current) => {
+				current.get("state");
+				const ready = current.get("pool");
+				close = () => {
+					close = undefined;
+					shutdown = Promise.resolve(current[method]());
+				};
+				return ready.then((settled) => settled);
+			})
+			.build();
+		await root.get("pool");
+		const scope = root.startScope();
+
+		expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
+		await shutdown;
+		await scope.disposeAsync();
+		expect(cleanups).toBe(0);
+		await root.disposeAsync();
+		expect(cleanups).toBe(1);
 	});
 });
 

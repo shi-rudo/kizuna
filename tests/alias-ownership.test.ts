@@ -264,6 +264,26 @@ describe("values that the alias rule leaves to the registration that returns the
 
 		expect(first.cleanups).toBe(1);
 	});
+
+	it("cleans up a plain value that a scoped factory returns when a dependency Promise settled to it", async () => {
+		const pool = countingPool();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("ready", async () => pool)
+			.registerScopedFactory("conn", ["ready"], () => pool)
+			.build();
+		await container.get("ready");
+		const scope = container.startScope();
+		scope.get("conn");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		scope.dispose();
+		expect(pool.cleanups).toBe(1);
+
+		// The factory got the value in another way, so it belongs to the
+		// scoped service as well: both owners clean it up.
+		await container.disposeAsync();
+		expect(pool.cleanups).toBe(2);
+	});
 });
 
 describe("an alias of an async singleton", () => {
