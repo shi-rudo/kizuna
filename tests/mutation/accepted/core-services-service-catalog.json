@@ -2,6 +2,42 @@
 	"file": "src/core/services/service-catalog.ts",
 	"survivors": [
 		{
+			"mutator": "ConditionalExpression",
+			"original": "index === undefined",
+			"replacement": "false",
+			"context": [
+				"const index = this.indices.get(root);",
+				"if (index === undefined) {",
+				"throw new Error(`Unknown registration '${root.getName()}'`);"
+			],
+			"kind": "equivalent",
+			"reason": "Its only caller, ScopeOwnership.serviceFor(), passes wrappers from catalog.singles and catalog.groups, which the builder always records in the registration order, and a released root throws in ensureRootOpen() before it gets there. So the branch is unreachable; the throw stays as protection against a silent wrong disposal order."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ throw new Error(`Unknown registration '${root.getName()}'`); }",
+			"replacement": "{}",
+			"context": [
+				"const index = this.indices.get(root);",
+				"if (index === undefined) {",
+				"throw new Error(`Unknown registration '${root.getName()}'`);"
+			],
+			"kind": "equivalent",
+			"reason": "Its only caller, ScopeOwnership.serviceFor(), passes wrappers from catalog.singles and catalog.groups, which the builder always records in the registration order, and a released root throws in ensureRootOpen() before it gets there. So the branch is unreachable; the throw stays as protection against a silent wrong disposal order."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Unknown registration '${root.getName()}'`",
+			"replacement": "``",
+			"context": [
+				"if (index === undefined) {",
+				"throw new Error(`Unknown registration '${root.getName()}'`);",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "Its only caller, ScopeOwnership.serviceFor(), passes wrappers from catalog.singles and catalog.groups, which the builder always records in the registration order, and a released root throws in ensureRootOpen() before it gets there. So the branch is unreachable; the throw stays as protection against a silent wrong disposal order."
+		},
+		{
 			"mutator": "ArrayDeclaration",
 			"original": "[...this.groupMap]",
 			"replacement": "[]",
@@ -131,7 +167,7 @@
 				"this.finishRelease();"
 			],
 			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
 			"mutator": "CallExpression",
@@ -143,7 +179,7 @@
 				"}"
 			],
 			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
 			"mutator": "BlockStatement",
@@ -155,7 +191,7 @@
 				"if (this.releasePending && this.creating.length === 0) {"
 			],
 			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -167,7 +203,7 @@
 				"this.finishRelease();"
 			],
 			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -179,7 +215,7 @@
 				"observed.add(key);"
 			],
 			"kind": "performance",
-			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() runs only before the deferred release finishes, because finishRelease() waits until the creation stack is empty and no creation starts after the root closed."
+			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() adds a key only before the deferred release finishes, because finishRelease() waits until the creation stack is empty. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing."
 		},
 		{
 			"mutator": "OptionalChaining",
@@ -203,7 +239,7 @@
 				"this.releasePending = true;"
 			],
 			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
 			"mutator": "BooleanLiteral",
@@ -215,7 +251,7 @@
 				"} else {"
 			],
 			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
 			"mutator": "BooleanLiteral",
@@ -227,7 +263,7 @@
 				"}"
 			],
 			"kind": "equivalent",
-			"reason": "With releasePending left true, only the end of a later creation calls finishRelease() again, and no creation runs after the root closed. A second call would also change nothing: the plan stays by ??= and the list is already empty."
+			"reason": "With releasePending left true, the end of a later creation calls finishRelease() again. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan stays by ??=, the list is already empty, and the second call changes nothing."
 		}
 	]
 }
