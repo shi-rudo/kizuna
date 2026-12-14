@@ -1,0 +1,13 @@
+{
+	"file": "src/core/scopes/borrowed-singleton.ts",
+	"survivors": [
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.reference = null; }",
+			"replacement": "{}",
+			"context": ["*/", "close(): void {", "this.reference = null;"],
+			"kind": "equivalent",
+			"reason": "Every borrower rejects a resolution with ContainerDisposedError before it reaches getInstance() once close() ran, so the kept reference is never read. Only garbage collection could tell: the wrapper drops the whole lifecycle when it disposes it."
+		}
+	]
+}

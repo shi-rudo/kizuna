@@ -83,6 +83,36 @@ describe("disposeAsync() with an abort signal", () => {
 		]);
 	});
 
+	it("reports no failure for an alias below a consumer it stopped waiting for", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				dispose(): void {
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory("alias", ["pool"], (pool) => pool)
+			.registerSingletonFactory("consumer", ["alias"], () => hanging.value)
+			.build();
+		container.get("consumer");
+		const controller = new AbortController();
+
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("shutdown limit reached"));
+		const error = await disposal;
+
+		// The alias owns no cleanup, so the disposal skipped no work of its own.
+		expect(events).toEqual(["consumer:start"]);
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"pool",
+			"consumer",
+		]);
+	});
+
 	it("still cleans up a dependency whose consumer settled after the abort", async () => {
 		const events: string[] = [];
 		const hanging = gatedCleanup("hanging", events);
