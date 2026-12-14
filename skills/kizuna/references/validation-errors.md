@@ -63,6 +63,11 @@ The public codes are:
 - `CAPTIVE_DEPENDENCY`
 - `CIRCULAR_DEPENDENCY`
 
+`validate()` does not return `INVALID_SERVICE_KEY`: the builder throws an
+`InvalidServiceKeyError` with that code when a registration or dependency
+key is not a non-empty string, so no such registration reaches validation.
+The code stays in the `ValidationIssue` type.
+
 Each `pathSegments` entry identifies one key in the path. A registered
 multi-service entry contains its zero-based `registrationIndex`. A dependency
 can also have a `dependencyRegistrationIndex`. Kizuna derives `path` from the
