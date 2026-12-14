@@ -1,0 +1,42 @@
+{
+	"file": "src/core/services/service-ownership.ts",
+	"survivors": [
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"import type { ServiceWrapper } from \"./service-wrapper.js\";",
+				"const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };",
+				"/**"
+			],
+			"kind": "equivalent",
+			"reason": "emptyPlan only goes to disposeByPlan(), which returns at once when `groups` is empty and never reads `rootGroups` then.",
+			"occurrence": 2
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.created.size === 0",
+			"replacement": "false",
+			"context": [
+				"disposalPlan(): DisposalPlan {",
+				"if (this.created.size === 0) {",
+				"return emptyPlan;"
+			],
+			"kind": "performance",
+			"reason": "For a scope that created nothing, createDisposalSubplan() with no selected index returns a plan without groups, and disposeByPlan() returns at once for it, like for emptyPlan. The fast path only skips building the shared plan and the subplan."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return emptyPlan; }",
+			"replacement": "{}",
+			"context": [
+				"disposalPlan(): DisposalPlan {",
+				"if (this.created.size === 0) {",
+				"return emptyPlan;"
+			],
+			"kind": "performance",
+			"reason": "For a scope that created nothing, createDisposalSubplan() with no selected index returns a plan without groups, and disposeByPlan() returns at once for it, like for emptyPlan. The fast path only skips building the shared plan and the subplan."
+		}
+	]
+}

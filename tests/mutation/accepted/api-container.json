@@ -1,0 +1,153 @@
+{
+	"file": "src/api/container.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.creating.length > 0",
+			"replacement": "true",
+			"context": [
+				": this.track(key, service);",
+				"if (this.creating.length > 0 && service.getLifetime() !== \"transient\") {",
+				"this.catalog.resolvedValue(value);"
+			],
+			"kind": "performance",
+			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "this.creating.length > 0",
+			"replacement": "this.creating.length >= 0",
+			"context": [
+				": this.track(key, service);",
+				"if (this.creating.length > 0 && service.getLifetime() !== \"transient\") {",
+				"this.catalog.resolvedValue(value);"
+			],
+			"kind": "performance",
+			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "new Array<unknown>(group.length)",
+			"replacement": "new Array()",
+			"context": [
+				"): unknown[] {",
+				"const values = new Array<unknown>(group.length);",
+				"try {"
+			],
+			"kind": "performance",
+			"reason": "The loop fills every index in order, so the returned array is the same dense array; on a failure the array is only read by discardGroup(), whose forEach visits the same filled indices. Only the preallocation is lost."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"multi\"",
+			"replacement": "\"\"",
+			"context": [
+				"} catch (error) {",
+				"throw this.resolutionFailure(key, error, \"multi\");",
+				"}"
+			],
+			"kind": "message",
+			"reason": "ServiceResolutionError uses the registration kind only to choose \"multi-service\" or \"service\" in its message; class, code, key and cause stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"sync\"",
+			"replacement": "\"\"",
+			"context": [
+				"this._disposed = true;",
+				"this.closeOwnedLifecycles(\"sync\");",
+				"let failures: readonly DisposalFailure[];"
+			],
+			"kind": "equivalent",
+			"reason": "The mode only sets closedBy on each owned lifecycle. With \"\" the lifecycles look open until disposeInSequence() calls dispose() on every owned service in the same synchronous call, which sets closedBy to \"sync\". In that window only cleanup hooks run, and they can reach a service only through get(), getAll(), a scope or a borrowed reference, which all throw because _disposed and the root's isClosed are set first. The failure sink operation is \"dispose\" for any mode but \"async\"."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.ownership.release(); }",
+			"replacement": "{}",
+			"context": [");", "} finally {", "this.ownership.release();"],
+			"kind": "message",
+			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: with the mutant, the catalog keeps its registrations, so a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.ownership.release();",
+			"replacement": ";",
+			"context": ["} finally {", "this.ownership.release();", "}"],
+			"kind": "message",
+			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: with the mutant, the catalog keeps its registrations, so a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"delivered\"",
+			"replacement": "\"\"",
+			"context": [
+				"if (service.getLifetime() !== \"transient\") {",
+				"service.groupDelivery = \"delivered\";",
+				"if (this.creating.length > 0) {"
+			],
+			"kind": "equivalent",
+			"reason": "groupDelivery is read only by `=== \"discarded\"` in CachedInstance and by `??= \"discarded\"` in discardGroup(). \"\" and \"delivered\" are both non-nullish and not \"discarded\", so both reads behave the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.creating.length > 0",
+			"replacement": "true",
+			"context": [
+				"service.groupDelivery = \"delivered\";",
+				"if (this.creating.length > 0) {",
+				"this.catalog.resolvedValue(values[index]);"
+			],
+			"kind": "performance",
+			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "this.creating.length > 0",
+			"replacement": "this.creating.length >= 0",
+			"context": [
+				"service.groupDelivery = \"delivered\";",
+				"if (this.creating.length > 0) {",
+				"this.catalog.resolvedValue(values[index]);"
+			],
+			"kind": "performance",
+			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"multi\"",
+			"replacement": "\"\"",
+			"context": [
+				"} catch (error) {",
+				"throw this.resolutionFailure(typeName, error, \"multi\");",
+				"}"
+			],
+			"kind": "message",
+			"reason": "ServiceResolutionError uses the registration kind only to choose \"multi-service\" or \"service\" in its message; class, code, key and cause stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!this.owner && this.catalog.singletonKeys.has(key)",
+			"replacement": "false",
+			"context": [
+				"const resolveMembers =",
+				"!this.owner && this.catalog.singletonKeys.has(key)",
+				"? Container.resolveSingletonKey"
+			],
+			"kind": "performance",
+			"reason": "Without the key step, resolveMembers() puts each singleton member on the stack of the singleton resolver under the same key through resolveSingletonMember(), so the same keys are on the same stacks during each singleton creation: cycles, captive checks, paths and reported stacks are the same. Only one track() step per member replaces one per key, which the comment of resolveSingletonKey() names as the reason."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"single\"",
+			"replacement": "\"\"",
+			"context": [
+				"error: unknown,",
+				"registrationKind: RegistrationKind = \"single\",",
+				"): unknown {"
+			],
+			"kind": "equivalent",
+			"reason": "ServiceResolutionError only compares the registration kind with \"multi\" to choose the word in its message, so \"\" gives the same message as \"single\"; the kind is not stored on the error."
+		}
+	]
+}

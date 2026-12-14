@@ -156,6 +156,22 @@ describe("a singleton that resolves a scoped service", () => {
 		expect(error).toMatchObject({ chain: ["handlers", "requestContext"] });
 	});
 
+	it("is rejected for a singleton of a multi-registration key that also holds a transient service", () => {
+		const root = new ContainerBuilder()
+			.registerScopedFactory("requestContext", () => new RequestContext())
+			.addSingletonFactory("handlers", (container) => ({
+				context: container.get("requestContext"),
+			}))
+			.addTransientFactory("handlers", () => ({}))
+			.build();
+		const scope = root.startScope();
+
+		const error = captureError(() => scope.getAll("handlers"));
+
+		expect(error).toBeInstanceOf(CaptiveDependencyError);
+		expect(error).toMatchObject({ chain: ["handlers", "requestContext"] });
+	});
+
 	it("is rejected for a multi-registration key that holds a scoped service", () => {
 		const root = new ContainerBuilder()
 			.addSingletonFactory("handlers", () => ({ name: "audit" }))
