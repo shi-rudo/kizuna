@@ -15,18 +15,6 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "isPromiseLike(candidate)",
-			"replacement": "true",
-			"context": [
-				"for (const candidate of resolved) {",
-				"if (isPromiseLike(candidate)) {",
-				"void whenFulfilled(candidate, (settled) =>"
-			],
-			"kind": "equivalent",
-			"reason": "After the fix, a throw from Promise.resolve or then is caught. For a value that is not Promise-like, Promise.resolve reads then once, as isPromiseLike does, and settles to the candidate itself, which resolved.has already covers. Only a then getter that changes between reads, or a read of constructor, could tell the difference."
-		},
-		{
-			"mutator": "ConditionalExpression",
 			"original": "this._creating",
 			"replacement": "true",
 			"context": [

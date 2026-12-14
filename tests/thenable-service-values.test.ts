@@ -129,4 +129,31 @@ describe("a dependency that is a Promise whose own then is not callable", () => 
 		await expect(container.get("consumer")).resolves.toBe("value");
 		await container.disposeAsync();
 	});
+
+	it("leaves the value it settles to to an async consumer that returns it", async () => {
+		let cleanups = 0;
+		const pool = {
+			dispose() {
+				cleanups++;
+			},
+		};
+		const dependency = Promise.resolve(pool);
+		// biome-ignore lint/suspicious/noThenProperty: the test hides the inherited then
+		Object.defineProperty(dependency, "then", {
+			value: undefined,
+			configurable: true,
+		});
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("dependency", () => dependency)
+			.registerSingletonFactory("consumer", ["dependency"], async () => pool)
+			.build();
+		container.get("dependency");
+		await container.get("consumer");
+
+		await container.disposeAsync();
+
+		// The dependency is a plain value for Kizuna, so the consumer got the
+		// pool in another way and owns it.
+		expect(cleanups).toBe(1);
+	});
 });
