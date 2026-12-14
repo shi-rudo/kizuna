@@ -411,6 +411,28 @@ describe("disposal order from observed lookups", () => {
 		// The later lookup adds no edge, so "pool" shares the first layer with "app".
 		expect(events).toEqual(["app", "pool", "reader"]);
 	});
+
+	it("waits for a consumer before the cleanup of a multi-registration key that its factory looked up", async () => {
+		const events: string[] = [];
+		const consumer = gatedResource("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("consumer", (current) => {
+				current.getAll("plugins");
+				return consumer.value;
+			})
+			.addSingletonFactory("plugins", () => recorded("first", events))
+			.addSingletonFactory("plugins", () => recorded("second", events))
+			.build();
+		container.get("consumer");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		consumer.finish();
+		await disposal;
+
+		expect(events.slice(0, 2)).toEqual(["consumer:start", "consumer:end"]);
+		expect(events.slice(2).sort()).toEqual(["first", "second"]);
+	});
 });
 
 describe("a lookup that fails during a creation", () => {

@@ -1,0 +1,65 @@
+{
+	"file": "src/api/resolution-stack.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "keys.length >= indexThreshold",
+			"replacement": "true",
+			"context": [
+				"const keys = this.keys;",
+				"if (keys.length >= indexThreshold) {",
+				"return this.trackIndexed(key, resolve, target, resolver);"
+			],
+			"kind": "performance",
+			"reason": "The stack gives the same answer with the linear scan and with the set at every depth: the set holds exactly the keys on the stack while it exists. These mutants only move the depth where the set is used (never, always, or below the threshold), which changes the cost of a step, not the result."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "keys.length >= indexThreshold",
+			"replacement": "false",
+			"context": [
+				"const keys = this.keys;",
+				"if (keys.length >= indexThreshold) {",
+				"return this.trackIndexed(key, resolve, target, resolver);"
+			],
+			"kind": "performance",
+			"reason": "The stack gives the same answer with the linear scan and with the set at every depth: the set holds exactly the keys on the stack while it exists. These mutants only move the depth where the set is used (never, always, or below the threshold), which changes the cost of a step, not the result."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "keys.length >= indexThreshold",
+			"replacement": "keys.length < indexThreshold",
+			"context": [
+				"const keys = this.keys;",
+				"if (keys.length >= indexThreshold) {",
+				"return this.trackIndexed(key, resolve, target, resolver);"
+			],
+			"kind": "performance",
+			"reason": "The stack gives the same answer with the linear scan and with the set at every depth: the set holds exactly the keys on the stack while it exists. These mutants only move the depth where the set is used (never, always, or below the threshold), which changes the cost of a step, not the result."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return this.trackIndexed(key, resolve, target, resolver); }",
+			"replacement": "{}",
+			"context": [
+				"const keys = this.keys;",
+				"if (keys.length >= indexThreshold) {",
+				"return this.trackIndexed(key, resolve, target, resolver);"
+			],
+			"kind": "performance",
+			"reason": "The stack gives the same answer with the linear scan and with the set at every depth: the set holds exactly the keys on the stack while it exists. These mutants only move the depth where the set is used (never, always, or below the threshold), which changes the cost of a step, not the result."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "keys.length > indexThreshold",
+			"replacement": "false",
+			"context": [
+				"keys.pop();",
+				"if (keys.length > indexThreshold) {",
+				"index.delete(key);"
+			],
+			"kind": "performance",
+			"reason": "The set is dropped after every indexed step instead of only when the stack is back to 16 keys. The next step deeper than 16 keys builds it again from the current keys, so it stays exact; only the rebuild costs time."
+		}
+	]
+}
