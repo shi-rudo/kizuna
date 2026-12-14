@@ -8,7 +8,8 @@ import type { Parameters } from "fast-check";
  *   KIZUNA_PBT_SEED=<seed> KIZUNA_PBT_PATH=<path> \
  *   KIZUNA_PBT_REPLAY=<replayPath> pnpm vitest run <file>
  *
- * `KIZUNA_PBT_RUNS` sets the number of runs, for a longer local search.
+ * `KIZUNA_PBT_RUNS` sets the number of runs, for a longer local search. A long
+ * search needs a longer test timeout, for example `--testTimeout=600000`.
  */
 export function propertyRuns<T>(defaultRuns: number): Parameters<T> {
 	const seed = process.env.KIZUNA_PBT_SEED;
