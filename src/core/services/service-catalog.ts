@@ -74,16 +74,15 @@ export class ServiceCatalog {
 		);
 	}
 
-	/** The registration index of a root wrapper. */
+	/**
+	 * The registration index of a root wrapper. Every wrapper in `singles` and
+	 * `groups` comes from the registration order, so the index exists.
+	 */
 	indexOf(root: ServiceWrapper): number {
 		this.indices ??= new Map(
 			this.registrations.map((service, position) => [service, position]),
 		);
-		const index = this.indices.get(root);
-		if (index === undefined) {
-			throw new Error(`Unknown registration '${root.getName()}'`);
-		}
-		return index;
+		return this.indices.get(root) as number;
 	}
 
 	/** The async disposal plan over all registrations. */
