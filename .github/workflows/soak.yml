@@ -5,10 +5,10 @@ name: Soak test
 # cleaned up, a cleanup after a dependency, an unexpected error, an unhandled
 # rejection, a planned path that never ran, or heap growth after garbage
 # collection (see tests/soak/lifecycle-soak.mjs).
+#
+# It runs only when started by hand, never on a push or a pull request.
 
 on:
-  schedule:
-    - cron: '23 1 * * 0'
   workflow_dispatch:
     inputs:
       minutes:
@@ -31,8 +31,8 @@ jobs:
         runtime: [node, bun]
 
     env:
-      # format() keeps a manual 0, so the check below rejects it.
-      SOAK_MINUTES: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.minutes) || '180' }}
+      # format() keeps a 0, so the check below rejects it.
+      SOAK_MINUTES: ${{ format('{0}', inputs.minutes) }}
       KIZUNA_SOAK_SAMPLE_SECONDS: '60'
 
     steps:
