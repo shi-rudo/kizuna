@@ -6,19 +6,27 @@ import { propertyRuns } from "./support/property-runs";
 /**
  * Deterministic tests of async interleavings. A scheduler from the
  * property-testing tool decides when each async factory settles, when each
- * cleanup hook finishes, when each disposal starts, and when an abort signal
- * fires. Each case replays from its seed and path.
+ * cleanup hook finishes, when each disposal starts, when a second disposal
+ * call and a lookup during disposal happen, and when an abort signal fires.
+ * Each case replays from its seed and path.
  *
  * The checks hold for every order that the scheduler picks:
  *
- * - each disposal settles;
- * - a cleanup never starts twice;
+ * - each disposal settles, and no cleanup starts twice;
  * - inside one container, a dependency starts its cleanup only after each
  *   consumer cleanup that received it has finished;
  * - the limit of concurrent cleanups holds for each disposal;
- * - without an abort, each fulfilled value is cleaned up once, and a rejected
- *   value has no cleanup. A disposal fails only with the factory rejections
- *   that it waited for.
+ * - a lookup after a disposal started fails, and a second disposal call while
+ *   the first runs gets the same result;
+ * - without an abort that gives up on a cleanup, each fulfilled value is
+ *   cleaned up once, a rejected value never, and each disposal reports exactly
+ *   the factory rejections that arrived after it started;
+ * - after an abort, a disposal reports only factory rejections and the abort
+ *   reason, and each owned value that it never cleaned up is such a failure.
+ *
+ * In a case with an abort, one cleanup can hang until every disposal settled,
+ * and one cleanup can need a real timer turn, so the one task of grace after
+ * the abort can run out.
  */
 
 type Lifetime = "singleton" | "scoped";
@@ -30,14 +38,36 @@ interface KeySpec {
 	readonly rejects: boolean;
 }
 
+/** One stored Promise: its container and when it rejected. */
+interface FactoryRecord {
+	readonly key: string;
+	readonly container: number;
+	rejectedAt?: number;
+	/** True once the stored Promise settled either way. */
+	settled?: boolean;
+	error?: unknown;
+}
+
 interface Tracker {
-	/** The key whose cleanup never settles, in a case with an abort. */
+	/** The key whose cleanup settles only after every disposal settled. */
 	readonly hangingKey: string | undefined;
+	/**
+	 * Releases the hanging cleanup after every disposal settled, so a cleanup
+	 * that waited for its slot could start then if the disposal let it.
+	 */
+	readonly release: PromiseWithResolvers<void>;
+	/** The key whose cleanup needs a real timer turn, in a case with an abort. */
+	readonly slowKey: string | undefined;
 	/** The running cleanups of each container; each disposal has its own limit. */
 	readonly running: number[];
 	maxRunning: number;
 	tick: number;
 	readonly values: AsyncValue[];
+	readonly records: FactoryRecord[];
+	/** The tick at which the disposal of each container started. */
+	readonly disposalStart: number[];
+	/** The tick at which the first disposal call of each container settled. */
+	readonly disposalEnd: number[];
 }
 
 class AsyncValue {
@@ -64,12 +94,17 @@ class AsyncValue {
 		);
 		try {
 			if (this.spec.key === this.tracker.hangingKey) {
-				await new Promise(() => {});
+				await this.tracker.release.promise;
 			}
 			await this.scheduler.schedule(
 				Promise.resolve(),
 				`cleanup ${this.spec.key}@${this.container}`,
 			);
+			if (this.spec.key === this.tracker.slowKey) {
+				// Timers run in order, so the outcome against the grace timer
+				// of an abort stays the same for the same schedule.
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			}
 		} finally {
 			this.tracker.running[this.container]--;
 			this.ends.push(++this.tracker.tick);
@@ -118,20 +153,6 @@ class FactoryFailure extends Error {
 	constructor(readonly key: string) {
 		super(`${key} failed`);
 	}
-}
-
-/** A disposal that fails only because it waited for rejected factory Promises. */
-function isFactoryRejectionOnly(outcome: unknown): boolean {
-	if (outcome === "fulfilled") {
-		return true;
-	}
-	const errors = (outcome as { code?: string; errors?: unknown[] }).errors;
-	return (
-		(outcome as { code?: string }).code === "DISPOSAL_FAILED" &&
-		Array.isArray(errors) &&
-		errors.length > 0 &&
-		errors.every((error) => error instanceof FactoryFailure)
-	);
 }
 
 interface DynamicContainer {
@@ -184,12 +205,26 @@ const scenarioArbitrary = fc.record({
 	/** The root waits for the scopes, as an application should do. */
 	rootAfterScopes: fc.boolean(),
 	abort: fc.boolean(),
-	/** With an abort, the cleanup of this key never settles. */
+	/** With an abort, the cleanup of this key settles only after the disposals. */
 	hangPick: fc.option(fc.nat(), { nil: undefined }),
+	/** With an abort, the cleanup of this key needs a real timer turn. */
+	slowPick: fc.option(fc.nat(), { nil: undefined }),
+	/** A second disposal call on this container. */
+	secondPick: fc.option(fc.nat(), { nil: undefined }),
+	/** A lookup on this container and key after its disposal started. */
+	lookupPick: fc.option(fc.tuple(fc.nat(), fc.nat()), { nil: undefined }),
 });
 
+/**
+ * A dependency starts only after each started consumer cleanup finished. A
+ * consumer whose cleanup never started, because an abort ended the wait for
+ * its slot, runs no cleanup that could still use the dependency.
+ */
 function checkOrder(values: readonly AsyncValue[]): void {
 	for (const consumer of values) {
+		if (consumer.starts.length === 0) {
+			continue;
+		}
 		for (const dep of consumer.deps) {
 			if (dep.container !== consumer.container || dep.starts.length === 0) {
 				continue;
@@ -203,25 +238,41 @@ function checkOrder(values: readonly AsyncValue[]): void {
 	}
 }
 
+const errorsOf = (outcome: unknown): unknown[] =>
+	outcome === "fulfilled"
+		? []
+		: ((outcome as { errors?: unknown[] }).errors ?? []);
+
+function errorCode(error: unknown): string | undefined {
+	const code = (error as { code?: string } | undefined)?.code;
+	const causeCode = (error as { cause?: { code?: string } } | undefined)?.cause
+		?.code;
+	return code === "SERVICE_RESOLUTION_FAILED" ? causeCode : code;
+}
+
 describe("async interleavings of creation and disposal", () => {
 	it("keep the cleanup guarantees in every scheduled order", async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				scenarioArbitrary,
 				fc.scheduler(),
-				async (
-					{ specs, scopeCount, limit, rootAfterScopes, abort, hangPick },
-					s,
-				) => {
+				async (scenario, s) => {
+					const { specs, scopeCount, limit, rootAfterScopes, abort } = scenario;
+					const pickKey = (pick: number | undefined) =>
+						abort && pick !== undefined
+							? specs[pick % specs.length].key
+							: undefined;
 					const tracker: Tracker = {
-						hangingKey:
-							abort && hangPick !== undefined
-								? specs[hangPick % specs.length].key
-								: undefined,
+						hangingKey: pickKey(scenario.hangPick),
+						release: Promise.withResolvers<void>(),
+						slowKey: pickKey(scenario.slowPick),
 						running: [],
 						maxRunning: 0,
 						tick: 0,
 						values: [],
+						records: [],
+						disposalStart: [],
+						disposalEnd: [],
 					};
 					let resolving = 0;
 					const root = buildRoot(specs, s, tracker, () => resolving, limit);
@@ -234,7 +285,25 @@ describe("async interleavings of creation and disposal", () => {
 						resolving = index;
 						for (const spec of specs) {
 							if (index === 0 || spec.lifetime === "scoped") {
-								resolved.push(container.get(spec.key).catch(() => undefined));
+								// The Promise that get() returns is the stored one. Its
+								// rejection time decides whether a disposal reports it.
+								const record: FactoryRecord = {
+									key: spec.key,
+									container: index,
+								};
+								tracker.records.push(record);
+								resolved.push(
+									container.get(spec.key).then(
+										() => {
+											record.settled = true;
+										},
+										(error: unknown) => {
+											record.settled = true;
+											record.rejectedAt = ++tracker.tick;
+											record.error = error;
+										},
+									),
+								);
 							}
 						}
 					});
@@ -247,27 +316,95 @@ describe("async interleavings of creation and disposal", () => {
 							.schedule(Promise.resolve(), "abort")
 							.then(() => controller.abort(new Error("timeout")));
 					}
-					const outcome = (promise: Promise<void>) =>
-						promise.then(
-							() => "fulfilled",
-							(error: unknown) => error,
-						);
+
+					// The first disposal call of each container, its start, and its result.
+					const started = containers.map(() => Promise.withResolvers<void>());
+					const settled = containers.map(() => false);
+					const dispose = (index: number): Promise<unknown> => {
+						tracker.disposalStart[index] = ++tracker.tick;
+						started[index].resolve();
+						return containers[index]
+							.disposeAsync({ signal })
+							.then(
+								() => "fulfilled",
+								(error: unknown) => error,
+							)
+							.finally(() => {
+								settled[index] = true;
+								tracker.disposalEnd[index] = ++tracker.tick;
+							});
+					};
 					const scopeDisposals = containers
 						.slice(1)
-						.map((scope, index) =>
+						.map((_, index) =>
 							s
 								.schedule(Promise.resolve(), `dispose scope ${index + 1}`)
-								.then(() => outcome(scope.disposeAsync({ signal }))),
+								.then(() => dispose(index + 1)),
 						);
 					const rootDisposal = (
 						rootAfterScopes
 							? Promise.all(scopeDisposals)
 							: s.schedule(Promise.resolve(), "dispose root")
-					).then(() => outcome(root.disposeAsync({ signal })));
-					const all = Promise.all([...scopeDisposals, rootDisposal]);
+					).then(() => dispose(0));
+					const firstCalls = [rootDisposal, ...scopeDisposals];
 
-					const outcomes = await s.waitFor(all);
-					await s.waitFor(Promise.all(resolved));
+					const extra: Promise<unknown>[] = [];
+					if (scenario.secondPick !== undefined) {
+						const index = scenario.secondPick % containers.length;
+						extra.push(
+							started[index].promise
+								.then(() => s.schedule(Promise.resolve(), "second disposal"))
+								.then(async () => {
+									const firstSettled = settled[index];
+									// Work of the container that was still open at this call.
+									const openWork =
+										tracker.records.some(
+											(record) => record.container === index && !record.settled,
+										) ||
+										tracker.values.some(
+											(value) =>
+												value.container === index && value.ends.length === 0,
+										);
+									const second = await containers[index].disposeAsync().then(
+										() => "fulfilled",
+										(error: unknown) => error,
+									);
+									const first = await firstCalls[index];
+									// While the first call runs, the second gets its result.
+									// After it finished, the second call is a no-op.
+									if (firstSettled) {
+										expect(second).toBe("fulfilled");
+									} else if (second !== first) {
+										expect(second).toBe("fulfilled");
+										expect(openWork, "open work at a no-op call").toBe(false);
+									}
+								}),
+						);
+					}
+					if (scenario.lookupPick !== undefined) {
+						const index = scenario.lookupPick[0] % containers.length;
+						const key = specs[scenario.lookupPick[1] % specs.length].key;
+						extra.push(
+							started[index].promise
+								.then(() => s.schedule(Promise.resolve(), "lookup"))
+								.then(() => {
+									let error: unknown;
+									try {
+										void containers[index].get(key).catch(() => undefined);
+									} catch (caught) {
+										error = caught;
+									}
+									expect(errorCode(error)).toBe("CONTAINER_DISPOSED");
+								}),
+						);
+					}
+
+					const outcomes = await s.waitFor(Promise.all(firstCalls));
+					await s.waitFor(Promise.all([...extra, ...resolved]));
+					tracker.release.resolve();
+					// Let the released cleanup finish and free its slot.
+					await s.waitFor(new Promise((resolve) => setTimeout(resolve, 0)));
+					await s.waitFor(new Promise((resolve) => setTimeout(resolve, 0)));
 
 					for (const value of tracker.values) {
 						expect(
@@ -276,20 +413,71 @@ describe("async interleavings of creation and disposal", () => {
 						).toBeLessThanOrEqual(1);
 					}
 					checkOrder(tracker.values);
+					// No cleanup starts after its disposal reported its result.
+					for (const value of tracker.values) {
+						if (value.starts.length > 0) {
+							expect(
+								value.starts[0] < tracker.disposalEnd[value.container],
+								`${value.spec.key}@${value.container} started after its disposal settled`,
+							).toBe(true);
+						}
+					}
 					if (limit !== undefined) {
 						expect(tracker.maxRunning).toBeLessThanOrEqual(limit);
 					}
-					if (!abort) {
-						const anyRejects = specs.some((spec) => spec.rejects);
-						for (const result of outcomes) {
-							if (anyRejects) {
-								expect(isFactoryRejectionOnly(result), String(result)).toBe(
-									true,
-								);
-							} else {
-								expect(result).toBe("fulfilled");
-							}
+
+					// The factory rejections that arrived after each disposal started.
+					const lateRejections = (index: number) =>
+						tracker.records
+							.filter(
+								(record) =>
+									record.container === index &&
+									record.rejectedAt !== undefined &&
+									record.rejectedAt > tracker.disposalStart[index],
+							)
+							.map((record) => (record.error as FactoryFailure).key)
+							.sort();
+					const reason = controller.signal.reason;
+					const canGiveUp =
+						abort &&
+						(tracker.hangingKey !== undefined || tracker.slowKey !== undefined);
+					outcomes.forEach((outcome, index) => {
+						const errors = errorsOf(outcome);
+						if (outcome !== "fulfilled") {
+							expect((outcome as { code?: string }).code, String(outcome)).toBe(
+								"DISPOSAL_FAILED",
+							);
 						}
+						const reported = errors
+							.filter((error) => error instanceof FactoryFailure)
+							.map((error) => (error as FactoryFailure).key)
+							.sort();
+						if (!canGiveUp) {
+							expect(
+								errors.every((error) => error instanceof FactoryFailure),
+							).toBe(true);
+							expect(reported, `rejections reported by ${index}`).toEqual(
+								lateRejections(index),
+							);
+							return;
+						}
+						expect(
+							errors.every(
+								(error) => error instanceof FactoryFailure || error === reason,
+							),
+						).toBe(true);
+						// A pending factory Promise can become an abort failure instead.
+						const expected = lateRejections(index);
+						expect(reported.every((key) => expected.includes(key))).toBe(true);
+						const abortFailures = errors.filter(
+							(error) => error === reason,
+						).length;
+						const neverCleaned = tracker.values.filter(
+							(value) => value.container === index && value.starts.length === 0,
+						).length;
+						expect(neverCleaned).toBeLessThanOrEqual(abortFailures);
+					});
+					if (!canGiveUp) {
 						for (const value of tracker.values) {
 							expect(
 								value.starts.length,
