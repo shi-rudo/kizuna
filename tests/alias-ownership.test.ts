@@ -323,3 +323,29 @@ it("keeps a delivered alias rejection visible and retries the failed creation", 
 	await root.disposeAsync();
 	expect(pool.cleanups).toBe(1);
 });
+
+it("cleans up a retried value after a rejected alias when the retry starts disposeAsync()", async () => {
+	const failure = new Error("pool unavailable");
+	const resource = countingPool();
+	let attempts = 0;
+	let shutdown: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", () =>
+			attempts === 0 ? Promise.reject(failure) : Promise.resolve("pool"),
+		)
+		.registerSingletonFactory("service", ["pool"], (pool) => {
+			if (attempts++ === 0) {
+				return pool;
+			}
+			shutdown = root.disposeAsync();
+			return resource;
+		})
+		.build();
+	await expect(root.get("service")).rejects.toBe(failure);
+	await Promise.resolve();
+
+	expect(() => root.get("service")).toThrow(ContainerDisposedError);
+	await shutdown;
+
+	expect(resource.cleanups).toBe(1);
+});
