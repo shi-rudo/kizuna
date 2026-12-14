@@ -31,7 +31,8 @@ jobs:
         runtime: [node, bun]
 
     env:
-      SOAK_MINUTES: ${{ inputs.minutes || '180' }}
+      # format() keeps a manual 0, so the check below rejects it.
+      SOAK_MINUTES: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.minutes) || '180' }}
       KIZUNA_SOAK_SAMPLE_SECONDS: '60'
 
     steps:
@@ -61,8 +62,8 @@ jobs:
 
       - name: Check duration
         run: |
-          if ! [[ "$SOAK_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
-            echo "minutes must be a positive integer, received '$SOAK_MINUTES'" >&2
+          if ! [[ "$SOAK_MINUTES" =~ ^[1-9][0-9]*$ ]] || (( SOAK_MINUTES > 280 )); then
+            echo "minutes must be an integer from 1 to 280, received '$SOAK_MINUTES'" >&2
             exit 1
           fi
 

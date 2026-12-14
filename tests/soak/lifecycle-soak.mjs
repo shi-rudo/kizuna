@@ -93,7 +93,18 @@ class Resource {
 	constructor(name, kind, deps = []) {
 		this.name = name;
 		this.kind = kind;
-		this.deps = deps.flat();
+		this.deps = [];
+		for (const dep of deps.flat()) {
+			if (typeof dep?.then === "function") {
+				// A stored Promise: the order check needs the value it settles to.
+				dep.then(
+					(value) => this.deps.push(value),
+					() => undefined,
+				);
+			} else {
+				this.deps.push(dep);
+			}
+		}
 		stats.created++;
 	}
 
@@ -346,13 +357,10 @@ function serveLight(scope) {
 /** A request whose disposal aborts while a slow cleanup runs. */
 async function serveAborted(scope) {
 	const exporter = scope.get("exporter");
-	const unitOfWork = await scope.get("unitOfWork");
-	for (const resource of new Set([
-		exporter,
-		...exporter.deps,
-		unitOfWork,
-		...unitOfWork.deps,
-	])) {
+	await scope.get("unitOfWork");
+	// The abort catches the slow exporter. It and the services below it may
+	// stay open; the unit of work is a separate branch and must close.
+	for (const resource of new Set([exporter, ...exporter.deps])) {
 		if (resource instanceof Resource && resource.kind === "scope") {
 			resource.aborted = true;
 			stats.abortedCreated++;
