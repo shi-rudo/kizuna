@@ -1,5 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compareSurvivors } from "../scripts/mutation-report.mjs";
+import {
+	compareSurvivors,
+	readAcceptedSurvivors,
+} from "../scripts/mutation-report.mjs";
 
 const source = [
 	"export function close(state) {",
@@ -8,6 +14,7 @@ const source = [
 	"\t}",
 	'\tthrow new Error("not open");',
 	"}",
+	'export const fail = () => new Error("not open");',
 ].join("\n");
 
 const mutant = (
@@ -36,6 +43,15 @@ const message = (status: string) =>
 		{ line: 5, column: 28 },
 	);
 
+const sameMessageElsewhere = (status: string) =>
+	mutant(
+		status,
+		"StringLiteral",
+		'""',
+		{ line: 7, column: 37 },
+		{ line: 7, column: 47 },
+	);
+
 const block = (status: string) =>
 	mutant(
 		status,
@@ -57,6 +73,7 @@ const messageEntry = {
 	mutator: "StringLiteral",
 	original: '"not open"',
 	replacement: '""',
+	context: 'throw new Error("not open");',
 	kind: "message",
 	reason: "Tests assert on error codes, not on message text.",
 };
@@ -68,7 +85,7 @@ describe("compareSurvivors", () => {
 			accepted: [],
 		});
 
-		expect(result).toEqual({ unexplained: [], stale: [], invalid: [] });
+		expect(result).toMatchObject({ unexplained: [], stale: [], invalid: [] });
 	});
 
 	it("reports a surviving mutant that no entry explains", () => {
@@ -84,6 +101,7 @@ describe("compareSurvivors", () => {
 				mutator: "ConditionalExpression",
 				original: "state.closed",
 				replacement: "false",
+				context: "if (state.closed) {",
 				status: "Survived",
 			},
 		]);
@@ -105,7 +123,7 @@ describe("compareSurvivors", () => {
 			accepted: accepted(messageEntry),
 		});
 
-		expect(result).toEqual({ unexplained: [], stale: [], invalid: [] });
+		expect(result).toMatchObject({ unexplained: [], stale: [], invalid: [] });
 	});
 
 	it("does not let an entry explain a different replacement", () => {
@@ -155,5 +173,70 @@ describe("compareSurvivors", () => {
 		});
 
 		expect(result.invalid).toHaveLength(2);
+	});
+
+	it("does not let an entry explain the same mutant on another line", () => {
+		const result = compareSurvivors({
+			report: report(message("Killed"), sameMessageElsewhere("Survived")),
+			accepted: accepted(messageEntry),
+		});
+
+		expect(result.unexplained).toHaveLength(1);
+		expect(result.stale).toHaveLength(1);
+	});
+
+	it("needs an entry for a mutant that the source tells the run to skip", () => {
+		const result = compareSurvivors({
+			report: report(message("Ignored")),
+			accepted: [],
+		});
+
+		expect(result.unexplained[0]?.status).toBe("Ignored");
+	});
+
+	it("lists mutants that crashed the test run", () => {
+		const result = compareSurvivors({
+			report: report(conditional("RuntimeError"), message("CompileError")),
+			accepted: [],
+		});
+
+		expect(result.crashed.map((row) => row.status)).toEqual([
+			"RuntimeError",
+			"CompileError",
+		]);
+		expect(result.unexplained).toEqual([]);
+	});
+
+	it.each([0, -1, 1.5, "2"])("rejects the count %j", (count) => {
+		const result = compareSurvivors({
+			report: report(message("Survived")),
+			accepted: accepted({ ...messageEntry, count }),
+		});
+
+		expect(result.invalid).toHaveLength(1);
+	});
+});
+
+describe("readAcceptedSurvivors", () => {
+	it("reads every JSON file of the folder", () => {
+		const dir = mkdtempSync(join(tmpdir(), "accepted-"));
+		writeFileSync(
+			join(dir, "a.json"),
+			JSON.stringify({ file: "src/a.ts", survivors: [] }),
+		);
+		writeFileSync(join(dir, ".gitkeep"), "");
+
+		const result = readAcceptedSurvivors(dir);
+
+		rmSync(dir, { recursive: true, force: true });
+		expect(result).toEqual([{ file: "src/a.ts", survivors: [] }]);
+	});
+
+	it("treats a missing folder as no entries", () => {
+		const result = readAcceptedSurvivors(
+			join(tmpdir(), "no-such-accepted-dir"),
+		);
+
+		expect(result).toEqual([]);
 	});
 });

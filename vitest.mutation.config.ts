@@ -1,7 +1,9 @@
 import { defineConfig, mergeConfig } from "vitest/config";
 import base from "./vitest.config";
 
-// The mutation run changes src/. Tests that read dist/ or only check types cannot see a mutant.
+// The mutation run changes src/ inside the test process. Tests that read dist/,
+// build a bundle, check only types, or need Bun and PostgreSQL cannot see a
+// mutant. Child processes that tests start also import dist/.
 export default mergeConfig(
 	base,
 	defineConfig({

@@ -7,11 +7,18 @@ time, and runs the tests against each mutant (`stryker.config.mjs`,
 Then `scripts/check-mutation-report.mjs` compares the survivors with the
 entries in `accepted/`. The run fails when:
 
-- a mutant survives and no entry explains it, or
+- a mutant survives, is not covered by any test, or is skipped by a comment in
+  the source, and no entry explains it, or
 - an entry explains no surviving mutant (the entry is stale), or
-- an entry has no valid `kind` or no `reason`.
+- an entry has no valid `kind`, `reason`, `context`, or `count`.
 
-Run `pnpm build` first: some tests run fixtures against `dist/`.
+The check also lists the mutants that crashed the test run. They do not fail
+the check, because no assertion decided them; read them anyway.
+
+The script builds the package first. Some tests start fixtures in a child
+process, and the fixtures import `dist/`. A mutant in `src/` does not reach
+them, so a mutant that only such a fixture covers survives. Kill it with a
+test that runs in the test process; do not accept it as `equivalent`.
 
 ## When a mutant survives
 
@@ -32,6 +39,7 @@ There is one file per source file, for example
 			"mutator": "StringLiteral",
 			"original": "\"not open\"",
 			"replacement": "\"\"",
+			"context": "throw new Error(\"not open\");",
 			"kind": "message",
 			"reason": "Callers branch on the error code, not on the message."
 		}
@@ -39,9 +47,11 @@ There is one file per source file, for example
 }
 ```
 
-`original` is the mutated code on one line, with whitespace collapsed. Copy
-`mutator`, `original`, and `replacement` from the output of the check. An
-optional `count` explains more than one identical mutant.
+`original` is the mutated code on one line, with whitespace collapsed.
+`context` is the whole source line on which the mutant starts, so an entry
+cannot explain the same mutant at another place. Copy `mutator`, `original`,
+`replacement`, and `context` from the output of the check. An optional
+`count` (a positive integer) explains more than one identical mutant.
 
 | `kind` | Use it when |
 | --- | --- |
