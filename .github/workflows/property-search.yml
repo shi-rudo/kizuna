@@ -1,0 +1,62 @@
+name: Property search
+
+# The suite runs the property tests with a fixed seed. This workflow explores
+# random seeds with many more runs. A failure prints the seed, the path, and
+# the replay path that repeat it locally.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Runs per property test'
+        required: false
+        default: '20000'
+
+permissions:
+  contents: read
+
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node, bun]
+
+    env:
+      KIZUNA_PBT_RANDOM: '1'
+      KIZUNA_PBT_RUNS: ${{ inputs.runs || '20000' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+
+      - name: Setup Bun
+        if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Search on Node.js
+        if: matrix.runtime == 'node'
+        run: pnpm vitest run lifecycle-model async-interleavings --testTimeout=3600000
+
+      - name: Search on Bun
+        if: matrix.runtime == 'bun'
+        run: bunx --bun vitest run lifecycle-model async-interleavings --testTimeout=3600000
