@@ -54,8 +54,20 @@ const contextOf = (lines, line) => [
 	nonBlank(lines, line - 1, 1),
 ];
 
-const keyOf = (file, mutator, original, replacement, context) =>
-	JSON.stringify([file, mutator, original, replacement, context]);
+// An entry without an occurrence fits every mutant with the same key. The
+// occurrence, the position among those mutants in file order starting at 1,
+// tells identical mutants apart, also two on the same line.
+const keyOf = (
+	file,
+	mutator,
+	original,
+	replacement,
+	context,
+	occurrence = null,
+) =>
+	JSON.stringify([file, mutator, original, replacement, context, occurrence]);
+
+const isPositiveInteger = (value) => Number.isInteger(value) && value >= 1;
 
 const isValidEntry = (entry) =>
 	survivorKinds.includes(entry.kind) &&
@@ -64,8 +76,8 @@ const isValidEntry = (entry) =>
 	Array.isArray(entry.context) &&
 	entry.context.length === 3 &&
 	entry.context.every((line) => typeof line === "string") &&
-	(entry.count === undefined ||
-		(Number.isInteger(entry.count) && entry.count >= 1));
+	(entry.count === undefined || isPositiveInteger(entry.count)) &&
+	(entry.occurrence === undefined || isPositiveInteger(entry.occurrence));
 
 /** Reads every JSON file of the folder. A missing folder has no entries. */
 export const readAcceptedSurvivors = (dir) =>
@@ -95,6 +107,7 @@ export const compareSurvivors = ({ report, accepted }) => {
 				entry.original,
 				entry.replacement,
 				entry.context,
+				entry.occurrence,
 			);
 			const slot = budget.get(key) ?? { file, entry, left: 0, total: 0 };
 			slot.left += entry.count ?? 1;
@@ -119,7 +132,17 @@ export const compareSurvivors = ({ report, accepted }) => {
 				replacement,
 				context,
 			);
-			matches.set(key, (matches.get(key) ?? 0) + 1);
+			const occurrence = (matches.get(key) ?? 0) + 1;
+			matches.set(key, occurrence);
+			const occurrenceKey = keyOf(
+				file,
+				mutant.mutatorName,
+				original,
+				replacement,
+				context,
+				occurrence,
+			);
+			matches.set(occurrenceKey, 1);
 			const settled = !unsettled.has(mutant.status);
 			if (settled && !crashes.has(mutant.status)) {
 				continue;
@@ -127,6 +150,7 @@ export const compareSurvivors = ({ report, accepted }) => {
 			const row = {
 				file,
 				line: mutant.location.start.line,
+				occurrence,
 				mutator: mutant.mutatorName,
 				original,
 				replacement,
@@ -137,8 +161,10 @@ export const compareSurvivors = ({ report, accepted }) => {
 				crashed.push(row);
 				continue;
 			}
-			const slot = budget.get(key);
-			if (slot && slot.left > 0) {
+			const slot = [budget.get(occurrenceKey), budget.get(key)].find(
+				(candidate) => candidate && candidate.left > 0,
+			);
+			if (slot) {
 				slot.left -= 1;
 				continue;
 			}

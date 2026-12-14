@@ -52,10 +52,12 @@ There is one file per source file, for example
 `context` is the source line on which the mutant starts, with the nearest
 non-blank line before and after it, so an entry does not move to the same
 mutant at another place when tests change. If an entry still fits more
-mutants than its `count`, the check fails and lists it as ambiguous. Copy
-`mutator`, `original`, `replacement`, and `context` from the output of the
-check. An optional `count` (a positive integer) explains more than one
-identical mutant.
+mutants than its `count`, the check fails and lists it as ambiguous. Then
+add `occurrence` from the output of the check: the position of the mutant
+among the identical ones in the file, counted from 1 in file order. The entry
+then fits only that mutant. Copy `mutator`, `original`,
+`replacement`, and `context` from the output of the check. An optional
+`count` (a positive integer) explains more than one identical mutant.
 
 | `kind` | Use it when |
 | --- | --- |
