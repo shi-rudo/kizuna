@@ -96,15 +96,26 @@ export const readAcceptedSurvivors = (dir) =>
 
 /**
  * @param {{ report: { files: Record<string, { source: string, mutants: any[] }> },
- *   accepted: { file: string, survivors: any[] }[] }} input
+ *   accepted: { file: string, survivors: any[] }[],
+ *   onlyReportedFiles?: boolean }} input
  */
-export const compareSurvivors = ({ report, accepted }) => {
+export const compareSurvivors = ({
+	report,
+	accepted,
+	onlyReportedFiles = false,
+}) => {
 	const invalid = [];
 	const budget = new Map();
 	for (const { file, survivors } of accepted) {
+		// A run over some files cannot judge the entries of the others. A full
+		// run keeps them, so the entries of a removed file show as stale.
+		const skipped = onlyReportedFiles && !Object.hasOwn(report.files, file);
 		for (const entry of survivors) {
 			if (!isValidEntry(entry)) {
 				invalid.push({ file, ...entry });
+				continue;
+			}
+			if (skipped) {
 				continue;
 			}
 			const key = keyOf(
