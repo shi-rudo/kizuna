@@ -20,6 +20,31 @@ export function observeDiscardedPromise(value: unknown): void {
 }
 
 /**
+ * Runs `onFulfilled` with what `value` settles to and ignores a rejection.
+ * It never throws: a real Promise whose own `then` throws is observed through
+ * the intrinsic then, and a value that neither then accepts stays unobserved.
+ * @internal
+ */
+export function whenFulfilled(
+	value: unknown,
+	onFulfilled: (settled: unknown) => unknown,
+): Promise<unknown> {
+	try {
+		return Promise.resolve(value).then(onFulfilled, ignoreUnawaitedFailure);
+	} catch {
+		try {
+			return Promise.prototype.then.call(
+				value,
+				onFulfilled,
+				ignoreUnawaitedFailure,
+			);
+		} catch {
+			return Promise.resolve(undefined);
+		}
+	}
+}
+
+/**
  * Returns a Promise-like service value that runs a callback before it rejects.
  *
  * Reads `then` once and invokes it asynchronously. Non-Promise values remain
