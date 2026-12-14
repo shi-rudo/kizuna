@@ -354,6 +354,18 @@ describe("compareSurvivors", () => {
 
 		expect(result.stale).toEqual([]);
 	});
+
+	it("still reports an invalid entry of a file that a partial report skips", () => {
+		const result = compareSurvivors({
+			report: report(),
+			accepted: [
+				{ file: "src/other.ts", survivors: [{ ...messageEntry, reason: "" }] },
+			],
+			onlyReportedFiles: true,
+		});
+
+		expect(result.invalid).toHaveLength(1);
+	});
 });
 
 describe("readAcceptedSurvivors", () => {

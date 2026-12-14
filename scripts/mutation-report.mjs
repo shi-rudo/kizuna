@@ -109,12 +109,13 @@ export const compareSurvivors = ({
 	for (const { file, survivors } of accepted) {
 		// A run over some files cannot judge the entries of the others. A full
 		// run keeps them, so the entries of a removed file show as stale.
-		if (onlyReportedFiles && !Object.hasOwn(report.files, file)) {
-			continue;
-		}
+		const skipped = onlyReportedFiles && !Object.hasOwn(report.files, file);
 		for (const entry of survivors) {
 			if (!isValidEntry(entry)) {
 				invalid.push({ file, ...entry });
+				continue;
+			}
+			if (skipped) {
 				continue;
 			}
 			const key = keyOf(

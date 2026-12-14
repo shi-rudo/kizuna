@@ -4,12 +4,17 @@
 // --only-reported-files is for a run over some files (--mutate): it skips the
 // entries of files that the report does not contain.
 import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { compareSurvivors, readAcceptedSurvivors } from "./mutation-report.mjs";
 
-const args = process.argv.slice(2);
-const onlyReportedFiles = args.includes("--only-reported-files");
-const reportPath =
-	args.find((arg) => !arg.startsWith("--")) ?? "reports/mutation/mutation.json";
+// An unknown option fails instead of falling back to the full check.
+const { values, positionals } = parseArgs({
+	options: { "only-reported-files": { type: "boolean", default: false } },
+	allowPositionals: true,
+	strict: true,
+});
+const onlyReportedFiles = values["only-reported-files"];
+const reportPath = positionals[0] ?? "reports/mutation/mutation.json";
 const acceptedDir = "tests/mutation/accepted";
 
 const report = JSON.parse(readFileSync(reportPath, "utf8"));

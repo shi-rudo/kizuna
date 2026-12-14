@@ -16,10 +16,13 @@ entries in `accepted/`. The run fails when:
 The check also lists the mutants that crashed the test run. They do not fail
 the check, because no assertion decided them; read them anyway.
 
-To check a run over some files (`pnpm exec stryker run --mutate <files>`),
-use `node scripts/check-mutation-report.mjs --only-reported-files`. It skips
-the entries of files that the run did not mutate. The full run does not use
-it, so the entries of a removed or renamed file show as stale.
+To check a run over some files, run `pnpm build`, then
+`pnpm exec stryker run --mutate <files>`, then
+`node scripts/check-mutation-report.mjs --only-reported-files`. The check
+skips the entries of files that the run did not mutate, but still reports
+invalid entries. Mutate whole files: with a line range, the entries of that
+file outside the range show as stale. The full run does not use the option,
+so the entries of a removed or renamed file show as stale.
 
 The script builds the package first. Some tests start fixtures in a child
 process, and the fixtures import `dist/`. A mutant in `src/` does not reach
