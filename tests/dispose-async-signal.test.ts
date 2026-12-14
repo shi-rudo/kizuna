@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import {
 	ContainerBuilder,
@@ -478,5 +479,47 @@ describe("disposeAsync() with an abort signal", () => {
 		await container.disposeAsync({ signal });
 
 		expect([...listeners.values()].flatMap((set) => [...set])).toEqual([]);
+	});
+
+	it("drops its listener from the signal at the abort while a cleanup still runs", async () => {
+		const events: string[] = [];
+		const slow = gatedCleanup("slow", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("slow", () => slow.value)
+			.build();
+		container.get("slow");
+		const controller = new AbortController();
+
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+		controller.abort(new Error("shutdown limit reached"));
+
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+		slow.settle().finish();
+		await disposal;
+	});
+
+	it("drops the listener of a waiting call at the abort while the disposal still runs", async () => {
+		const events: string[] = [];
+		const slow = gatedCleanup("slow", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("slow", () => slow.value)
+			.build();
+		container.get("slow");
+		const first = container.disposeAsync();
+		const controller = new AbortController();
+
+		const second = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+		controller.abort(new Error("shutdown limit reached"));
+
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+		await second;
+		slow.settle().finish();
+		await first;
 	});
 });

@@ -11,7 +11,7 @@
 				"waiting.length = 0;"
 			],
 			"kind": "performance",
-			"reason": "Without the reset, the queue keeps the resolve functions of started tasks until the runner, which lives for one disposal, is dropped. The next waiting task is the same."
+			"reason": "Without the reset, the queue keeps the resolve functions of started tasks for as long as the runner lives. After an abort, a cleanup that never settles keeps the runner alive, but the extra memory is bounded by the queued tasks of one disposal. The next waiting task is the same."
 		},
 		{
 			"mutator": "BlockStatement",
@@ -23,7 +23,7 @@
 				"waiting.length = 0;"
 			],
 			"kind": "performance",
-			"reason": "Without the reset, the queue keeps the resolve functions of started tasks until the runner, which lives for one disposal, is dropped. The next waiting task is the same."
+			"reason": "Without the reset, the queue keeps the resolve functions of started tasks for as long as the runner lives. After an abort, a cleanup that never settles keeps the runner alive, but the extra memory is bounded by the queued tasks of one disposal. The next waiting task is the same."
 		}
 	]
 }

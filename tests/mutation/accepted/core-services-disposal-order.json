@@ -187,7 +187,7 @@
 				"for (const index of plan.groups[groupIndex].members) {"
 			],
 			"kind": "equivalent",
-			"reason": "Every owned member of a group that is not abandoned adds a task, so an empty task list only occurs for a group whose members were all abandoned. Such a group then settles one microtask later. Its dependency groups are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
+			"reason": "Every owned member of a group that is not abandoned adds a task, so an empty task list only occurs for a group whose members were all abandoned. The disposal then settles these groups one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. Its dependency groups are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -231,7 +231,7 @@
 			"replacement": "false",
 			"context": ["}", "if (tasks.length === 0) {", "settle(groupIndex);"],
 			"kind": "equivalent",
-			"reason": "An empty task list only occurs for a group whose members were all abandoned. Promise.all([]) then settles it one microtask later; its dependency groups are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
+			"reason": "An empty task list only occurs for a group whose members were all abandoned. Promise.all([]) then settles it one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. Its dependency groups are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
 		},
 		{
 			"mutator": "BlockStatement",
@@ -239,7 +239,7 @@
 			"replacement": "{}",
 			"context": ["}", "if (tasks.length === 0) {", "settle(groupIndex);"],
 			"kind": "equivalent",
-			"reason": "Without the block, an empty task list falls through to Promise.all([]), which settles the group one microtask later. This only occurs for a group whose members were all abandoned; its dependency groups are abandoned too, so the result stays the same."
+			"reason": "Without the block, an empty task list falls through to Promise.all([]), which settles the group one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. This only occurs for a group whose members were all abandoned; its dependency groups are abandoned too, so the result stays the same."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -264,30 +264,6 @@
 			],
 			"kind": "equivalent",
 			"reason": "Both callers attach a handler to `aborted` in the same synchronous run: waitUnlessAborted through Promise.race, disposeByPlan through waitForCleanup of its first root group, which always has a task. The rejection is never unhandled."
-		},
-		{
-			"mutator": "ObjectLiteral",
-			"original": "{ once: true }",
-			"replacement": "{}",
-			"context": [
-				"} else {",
-				"signal.addEventListener(\"abort\", abort, { once: true });",
-				"}"
-			],
-			"kind": "equivalent",
-			"reason": "stop() runs in a finally in both callers (disposeByPlan and waitUnlessAborted) and removes the listener, and an abort event fires once. The once option stays as protection against a leaked listener on a long-lived caller signal."
-		},
-		{
-			"mutator": "BooleanLiteral",
-			"original": "true",
-			"replacement": "false",
-			"context": [
-				"} else {",
-				"signal.addEventListener(\"abort\", abort, { once: true });",
-				"}"
-			],
-			"kind": "equivalent",
-			"reason": "stop() runs in a finally in both callers (disposeByPlan and waitUnlessAborted) and removes the listener, and an abort event fires once. The once option stays as protection against a leaked listener on a long-lived caller signal."
 		}
 	]
 }
