@@ -18,6 +18,9 @@ export type CleanupMode = "sync" | "async";
 /** Records every created resource and every cleanup. */
 export class Probe {
 	readonly created: Resource[] = [];
+	/** The most async cleanups that ran at the same time. */
+	maxRunning = 0;
+	private running = 0;
 	private sequence = 0;
 
 	constructor(readonly mode: CleanupMode) {}
@@ -29,28 +32,38 @@ export class Probe {
 	next(): number {
 		return ++this.sequence;
 	}
-}
 
-/** The keys whose values the container does not own. */
-export const transientKeys: ReadonlySet<string> = new Set([
-	"idGenerator",
-	"reservationMapper",
-	"invoiceMapper",
-	"guestMapper",
-]);
+	cleanupStarted(): void {
+		this.running++;
+		this.maxRunning = Math.max(this.maxRunning, this.running);
+	}
+
+	cleanupEnded(): void {
+		this.running--;
+	}
+}
 
 export class Resource<N extends string = string> {
 	readonly starts: number[] = [];
 	readonly ends: number[] = [];
-	readonly deps: readonly Resource[];
+	readonly deps: Resource[] = [];
 
 	constructor(
 		readonly name: N,
 		deps: readonly unknown[],
 		private readonly probe: Probe,
 	) {
-		this.deps = deps.filter((dep): dep is Resource => dep instanceof Resource);
+		this.receive(...deps);
 		probe.register(this);
+	}
+
+	/** Records received values. A group arrives as an array. */
+	receive(...deps: readonly unknown[]): void {
+		for (const dep of deps.flat()) {
+			if (dep instanceof Resource) {
+				this.deps.push(dep);
+			}
+		}
 	}
 
 	dispose(): void | Promise<void> {
@@ -60,10 +73,12 @@ export class Resource<N extends string = string> {
 			return;
 		}
 		// A few milliseconds, so independent cleanups overlap.
-		const delay = this.name.length % 3;
+		const delay = this.name === "maintenanceJob" ? 10 : this.name.length % 3;
+		this.probe.cleanupStarted();
 		return new Promise<void>((resolve) => {
 			setTimeout(() => {
 				this.ends.push(this.probe.next());
+				this.probe.cleanupEnded();
 				resolve();
 			}, delay);
 		});
@@ -418,6 +433,39 @@ export function createApplicationBuilder(
 			.addSingleton("healthChecks", PoolHealthCheck, "probe", "pool")
 			.addSingleton("healthChecks", CacheHealthCheck, "probe", "cache")
 			.addSingleton("healthChecks", MailerHealthCheck, "probe", "mailer")
+			// Consumers of the groups
+			.registerSingletonFactory(
+				"healthMonitor",
+				["healthChecks", "logger"],
+				(checks, logger) => node("healthMonitor", checks, logger),
+			)
+			.registerSingletonFactory(
+				"eventDispatcher",
+				(container) =>
+					node("eventDispatcher", container.getAll("eventHandlers")),
+				"eventHandlers",
+			)
+			.registerSingletonFactory("archiveBucket", ["objectStore"], (o) =>
+				node("archiveBucket", o),
+			)
+			// Declared dependencies that the factory looks up only later, after
+			// the creation. Only the declared keys order its cleanup. The cleanup
+			// is slow, so a dependency that does not wait for it starts too early.
+			.registerSingletonFactory(
+				"maintenanceJob",
+				(container) => {
+					const job = node("maintenanceJob");
+					return Object.assign(job, {
+						connect: () =>
+							job.receive(
+								container.get("archiveBucket"),
+								container.getAll("healthChecks"),
+							),
+					});
+				},
+				"archiveBucket",
+				"healthChecks",
+			)
 			// Transient values that the caller owns
 			.registerTransientFactory("idGenerator", ["clock"], (k) =>
 				node("idGenerator", k),
@@ -589,6 +637,10 @@ export const applicationSingletonKeys = [
 	"waitlistService",
 	"schedulingService",
 	"exportService",
+	"healthMonitor",
+	"eventDispatcher",
+	"archiveBucket",
+	"maintenanceJob",
 ] as const;
 
 /** The multi-registration keys. */
@@ -623,3 +675,8 @@ export const applicationScopedKeys = [
 	"redeemPoints",
 	"sendNotification",
 ] as const;
+
+/** The keys whose values the container does not own. */
+export const transientKeys: ReadonlySet<string> = new Set<string>(
+	applicationTransientKeys,
+);

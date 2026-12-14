@@ -30,6 +30,9 @@ function buildGraph(mode: CleanupMode, maxAsyncDisposalConcurrency?: number) {
 function resolveEverything(
 	application: ReturnType<typeof buildGraph>["application"],
 ) {
+	// The job exists before its dependencies. Without the declared keys, the
+	// cleanup would follow the reverse creation order and release them first.
+	application.get("maintenanceJob").connect();
 	for (const key of applicationSingletonKeys) {
 		application.get(key);
 	}
@@ -77,17 +80,17 @@ const cleanupCounts = (resources: readonly Resource[]) =>
 	resources.map((resource) => [resource.name, resource.starts.length]);
 
 describe("a declared graph of about 80 registrations", () => {
-	it("has 83 registrations across a platform and an application container", () => {
+	it("has 87 registrations across a platform and an application container", () => {
 		const probe = new Probe("sync");
 		const platformBuilder = createPlatformBuilder(probe);
-		const platform = createPlatformBuilder(probe).build();
+		const platform = platformBuilder.build();
 
 		const applicationBuilder = createApplicationBuilder(probe, platform);
 
 		expect([
 			platformBuilder.registrationCount,
 			applicationBuilder.registrationCount,
-		]).toEqual([5, 78]);
+		]).toEqual([5, 82]);
 	});
 
 	it("passes validation with no issue", () => {
@@ -201,6 +204,9 @@ describe.each([
 		).toBe(true);
 	});
 
+	// Kizuna orders the cleanup inside one container. Across containers, the
+	// application closes each scope before the root, and the root before the
+	// platform that it borrows from.
 	it("cleans up each consumer before the values it received", async () => {
 		const { probe, platform, application } = buildGraph(mode, limit);
 		const scopes = resolveEverything(application);
@@ -218,7 +224,7 @@ describe.each([
 		const { probe, platform, application } = buildGraph(mode, limit);
 		const scopes = resolveEverything(application);
 		const borrowed = probe.created.filter((resource) =>
-			["clock", "logger", "metrics", "platformConfig"].includes(resource.name),
+			["clock", "logger", "metrics"].includes(resource.name),
 		);
 
 		for (const scope of scopes) {
@@ -232,6 +238,27 @@ describe.each([
 			borrowed.map((resource) => [resource.name, 0]),
 			borrowed.map((resource) => [resource.name, 1]),
 		]);
+	});
+});
+
+describe("async cleanup of the declared graph", () => {
+	const disposeAll = async (limit?: number) => {
+		const { probe, platform, application } = buildGraph("async", limit);
+		const scopes = resolveEverything(application);
+		for (const scope of scopes) {
+			await scope.disposeAsync();
+		}
+		await application.disposeAsync();
+		await platform.disposeAsync();
+		return probe.maxRunning;
+	};
+
+	it("runs more than 4 cleanups at a time without a limit", async () => {
+		expect(await disposeAll()).toBeGreaterThan(4);
+	});
+
+	it("runs at most 4 cleanups at a time with a limit of 4", async () => {
+		expect(await disposeAll(4)).toBeLessThanOrEqual(4);
 	});
 });
 

@@ -9,10 +9,10 @@ const fixtures = join(repositoryRoot, "tests", "fixtures");
 /**
  * The type instantiations that the chained registry of the large declared
  * graph adds to the library itself. Measured on 2026-12-14 with the pinned
- * TypeScript version: 86,331. The budget leaves about 25 % for changes. A
+ * TypeScript version: 93,875. The budget leaves about 25 % for changes. A
  * TypeScript upgrade can change the count; measure again then.
  */
-const instantiationBudget = 110_000;
+const instantiationBudget = 117_000;
 
 function instantiations(project: string): number {
 	const result = spawnSync(
