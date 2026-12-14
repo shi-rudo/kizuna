@@ -1,0 +1,233 @@
+{
+	"file": "src/core/services/service-catalog.ts",
+	"survivors": [
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[...this.groupMap]",
+			"replacement": "[]",
+			"context": [
+				"this.singletonKeys = new Set(",
+				"[...this.groupMap]",
+				".filter(([, services]) =>"
+			],
+			"kind": "performance",
+			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "([, services]) => services.every((service) => service.getLifetime() === \"singleton\")",
+			"replacement": "() => undefined",
+			"context": [
+				"[...this.groupMap]",
+				".filter(([, services]) =>",
+				"services.every((service) => service.getLifetime() === \"singleton\"),"
+			],
+			"kind": "performance",
+			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "(service) => service.getLifetime() === \"singleton\"",
+			"replacement": "() => undefined",
+			"context": [
+				".filter(([, services]) =>",
+				"services.every((service) => service.getLifetime() === \"singleton\"),",
+				")"
+			],
+			"kind": "performance",
+			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "service.getLifetime() === \"singleton\"",
+			"replacement": "false",
+			"context": [
+				".filter(([, services]) =>",
+				"services.every((service) => service.getLifetime() === \"singleton\"),",
+				")"
+			],
+			"kind": "performance",
+			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"singleton\"",
+			"replacement": "\"\"",
+			"context": [
+				".filter(([, services]) =>",
+				"services.every((service) => service.getLifetime() === \"singleton\"),",
+				")"
+			],
+			"kind": "performance",
+			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "([key]) => key",
+			"replacement": "() => undefined",
+			"context": [")", ".map(([key]) => key),", ");"],
+			"kind": "performance",
+			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.hasRunningLookups()",
+			"replacement": "true",
+			"context": [
+				"let layers: readonly number[];",
+				"if (this.hasRunningLookups()) {",
+				"layers = createDisposalLayers(this.disposalPlan());"
+			],
+			"kind": "performance",
+			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "added.length > 0",
+			"replacement": "true",
+			"context": ["}", "return added.length > 0;", "}"],
+			"kind": "performance",
+			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "added.length > 0",
+			"replacement": "added.length >= 0",
+			"context": ["}", "return added.length > 0;", "}"],
+			"kind": "performance",
+			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "owner.ownedAt(index)?.created",
+			"replacement": "owner.ownedAt(index).created",
+			"context": [
+				"layers,",
+				"(index) => owner.ownedAt(index)?.created ?? 0,",
+				");"
+			],
+			"kind": "equivalent",
+			"reason": "The indices come from the owner itself: the root passes the keys of catalog.order and a scope the keys of its created map, so ownedAt() never returns undefined for them."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.hasRunningLookups()",
+			"replacement": "true",
+			"context": [
+				"disposalGroupOf(): readonly number[] {",
+				"if (this.hasRunningLookups()) {",
+				"return createGroupIndex(this.disposalPlan());"
+			],
+			"kind": "performance",
+			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.finishRelease(); }",
+			"replacement": "{}",
+			"context": [
+				"} finally {",
+				"if (this.releasePending && this.creating.length === 0) {",
+				"this.finishRelease();"
+			],
+			"kind": "equivalent",
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.finishRelease();",
+			"replacement": ";",
+			"context": [
+				"if (this.releasePending && this.creating.length === 0) {",
+				"this.finishRelease();",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ if (this.releasePending && this.creating.length === 0) { this.finishRelease(); } }",
+			"replacement": "{}",
+			"context": [
+				"}",
+				"} finally {",
+				"if (this.releasePending && this.creating.length === 0) {"
+			],
+			"kind": "equivalent",
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.releasePending && this.creating.length === 0",
+			"replacement": "false",
+			"context": [
+				"} finally {",
+				"if (this.releasePending && this.creating.length === 0) {",
+				"this.finishRelease();"
+			],
+			"kind": "equivalent",
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!observed.has(key)",
+			"replacement": "true",
+			"context": [
+				"private record(observed: Set<string>, key: string): void {",
+				"if (!observed.has(key)) {",
+				"observed.add(key);"
+			],
+			"kind": "performance",
+			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() runs only before the deferred release finishes, because finishRelease() waits until the creation stack is empty and no creation starts after the root closed."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "this.resolved[this.resolved.length - 1]?.add",
+			"replacement": "this.resolved[this.resolved.length - 1].add",
+			"context": [
+				"resolvedValue(value: unknown): void {",
+				"this.resolved[this.resolved.length - 1]?.add(value);",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "resolvedValue() runs only while creating is not empty, and resolved is pushed and popped together with creating in collect(), so the last level always exists."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.releasePending = true; }",
+			"replacement": "{}",
+			"context": [
+				"// order that value's cleanup and failed creations leave no edges.",
+				"if (this.creating.length > 0) {",
+				"this.releasePending = true;"
+			],
+			"kind": "equivalent",
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "true",
+			"replacement": "false",
+			"context": [
+				"if (this.creating.length > 0) {",
+				"this.releasePending = true;",
+				"} else {"
+			],
+			"kind": "equivalent",
+			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. No creation can start after the root closed, so the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"this.registrations.length = 0;",
+				"this.releasePending = false;",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "With releasePending left true, only the end of a later creation calls finishRelease() again, and no creation runs after the root closed. A second call would also change nothing: the plan stays by ??= and the list is already empty."
+		}
+	]
+}
