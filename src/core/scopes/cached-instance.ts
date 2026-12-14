@@ -199,10 +199,15 @@ export class CachedInstance {
 			const settledValues = new Set<unknown>();
 			for (const candidate of resolved) {
 				if (isPromiseLike(candidate)) {
-					Promise.resolve(candidate).then(
-						(settled) => settledValues.add(settled),
-						ignoreUnawaitedFailure,
-					);
+					try {
+						Promise.resolve(candidate).then(
+							(settled) => settledValues.add(settled),
+							ignoreUnawaitedFailure,
+						);
+					} catch {
+						// A dependency whose then throws cannot be observed. What it
+						// settles to stays unknown, and the value is still stored.
+					}
 				}
 			}
 			// This runs before the cleanup reads the alias flag: the cleanup
