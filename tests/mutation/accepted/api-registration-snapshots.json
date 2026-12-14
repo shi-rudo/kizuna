@@ -1,0 +1,17 @@
+{
+	"file": "src/api/registration-snapshots.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "registrationIndex === undefined",
+			"replacement": "false",
+			"context": [
+				"lifetime: resolver.getLifetime(),",
+				"...(registrationIndex === undefined ? {} : { registrationIndex }),",
+				"}),"
+			],
+			"kind": "equivalent",
+			"reason": "Without the conditional, a single registration snapshot holds registrationIndex: undefined as an own property. Snapshots stay inside the module: the graph reads registrationIndex only with === undefined and builds issues with conditional spreads, so no issue changes."
+		}
+	]
+}
