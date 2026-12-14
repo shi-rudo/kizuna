@@ -4,6 +4,7 @@ import {
 	ContainerDisposedError,
 	ServiceResolutionError,
 } from "../src";
+import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
 class Connection {
 	closed = false;
@@ -157,10 +158,62 @@ it("retries a rejected cached alias after a later group member failed", async ()
 		})
 		.build();
 
-	expect(() => root.getAll("jobs")).toThrow(ServiceResolutionError);
-	pending.reject(new Error("first attempt"));
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	const unhandled = await unhandledRejectionsOf(() => {
+		expect(() => root.getAll("jobs")).toThrow(ServiceResolutionError);
+		pending.reject(new Error("first attempt"));
+	});
+
+	// The failed lookup discarded the alias, so its rejection is observed.
+	expect(unhandled).toEqual([]);
 	await expect(root.getAll("jobs")[0]).resolves.toBe("ready");
 	expect(attempts).toBe(2);
 	await root.disposeAsync();
+});
+
+describe("the Promises of a multi-registration key whose resolution fails", () => {
+	it("observes the rejected Promise of a transient member that no caller receives", async () => {
+		const container = new ContainerBuilder()
+			.addTransientFactory("batch", async () => {
+				throw new Error("first member");
+			})
+			.addTransientFactory("batch", () => {
+				throw new Error("second member");
+			})
+			.build();
+		let error: unknown;
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			error = captureError(() => container.getAll("batch"));
+		});
+
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect(unhandled).toEqual([]);
+	});
+
+	it("leaves the rejection of a cached member to the caller that received it before", async () => {
+		const pending = Promise.withResolvers<object>();
+		let failing = false;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pending.promise)
+			.addSingletonFactory("batch", ["pool"], (pool) => pool)
+			.addTransientFactory("batch", () => {
+				if (failing) {
+					throw new Error("member failed");
+				}
+				return {};
+			})
+			.build();
+		const rejection = new Error("pool unavailable");
+		let error: unknown;
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			container.startScope().getAll("batch");
+			failing = true;
+			error = captureError(() => container.startScope().getAll("batch"));
+			pending.reject(rejection);
+		});
+
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect(unhandled).toEqual([rejection]);
+	});
 });

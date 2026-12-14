@@ -1,0 +1,29 @@
+{
+	"file": "src/core/services/async-task-runner.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "nextWaiting === waiting.length",
+			"replacement": "false",
+			"context": [
+				"const next = waiting[nextWaiting++];",
+				"if (nextWaiting === waiting.length) {",
+				"waiting.length = 0;"
+			],
+			"kind": "performance",
+			"reason": "Without the reset, the queue keeps the resolve functions of started tasks for as long as the runner lives. After an abort, a cleanup that never settles keeps the runner alive, but the extra memory is bounded by the queued tasks of one disposal. The next waiting task is the same."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ waiting.length = 0; nextWaiting = 0; }",
+			"replacement": "{}",
+			"context": [
+				"const next = waiting[nextWaiting++];",
+				"if (nextWaiting === waiting.length) {",
+				"waiting.length = 0;"
+			],
+			"kind": "performance",
+			"reason": "Without the reset, the queue keeps the resolve functions of started tasks for as long as the runner lives. After an abort, a cleanup that never settles keeps the runner alive, but the extra memory is bounded by the queued tasks of one disposal. The next waiting task is the same."
+		}
+	]
+}

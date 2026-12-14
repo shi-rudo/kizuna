@@ -6,6 +6,7 @@ import {
 	ContainerDisposedError,
 	ServiceResolutionError,
 } from "../src";
+import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
 const thrownBy = (action: () => unknown): unknown => {
 	try {
@@ -634,5 +635,122 @@ describe("shutdown during inspection of a returned Promise", () => {
 			.build();
 		expect(() => root.get("writer")).toThrow(ContainerDisposedError);
 		await expect(shutdown).rejects.toMatchObject({ errors: [failure] });
+	});
+});
+
+describe("a container that closes while it resolves a multi-registration key", () => {
+	it("rejects a group of singletons whose factory disposes the scope", () => {
+		let scope: { dispose(): void } | undefined;
+		const root = new ContainerBuilder()
+			.addSingletonFactory("plugins", () => {
+				scope?.dispose();
+				return {};
+			})
+			.addSingletonFactory("plugins", () => ({}))
+			.build();
+		const current = root.startScope();
+		scope = current;
+
+		expect(thrownBy(() => current.getAll("plugins"))).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+	});
+
+	it("observes the rejected transient of a group that the closed scope discards", async () => {
+		let scope: { dispose(): void } | undefined;
+		const root = new ContainerBuilder()
+			.addTransientFactory("batch", async () => {
+				throw new Error("earlier transient");
+			})
+			.addSingletonFactory("batch", () => {
+				scope?.dispose();
+				return {};
+			})
+			.build();
+		const current = root.startScope();
+		scope = current;
+		let error: unknown;
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			error = thrownBy(() => current.getAll("batch"));
+		});
+
+		expect(error).toBeInstanceOf(ContainerDisposedError);
+		expect(unhandled).toEqual([]);
+	});
+
+	it("returns a group of transients whose last factory disposes the root", () => {
+		const job = { id: 1 };
+		const root = new ContainerBuilder()
+			.addTransientFactory("jobs", () => job)
+			.addTransientFactory("jobs", (current) => {
+				current.dispose();
+				return job;
+			})
+			.build();
+
+		expect(root.getAll("jobs")).toEqual([job, job]);
+	});
+});
+
+describe("a scope that closes while it resolves constructor dependencies", () => {
+	it("creates no later dependency once a dependency disposed the scope", () => {
+		let created = 0;
+		class Report {
+			constructor(
+				readonly first: object,
+				readonly second: object,
+			) {}
+		}
+		const root = new ContainerBuilder()
+			.registerTransientFactory("first", (current) => {
+				current.dispose();
+				return {};
+			})
+			.registerTransientFactory("second", () => {
+				created++;
+				return {};
+			})
+			.registerTransient("report", Report, "first", "second")
+			.build();
+		const scope = root.startScope();
+
+		expect(thrownBy(() => scope.get("report"))).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+		expect(created).toBe(0);
+	});
+});
+
+describe("a scoped alias whose factory starts disposeAsync() of the root", () => {
+	it("observes the alias that the scope discards when the aliased Promise rejects", async () => {
+		const pending = Promise.withResolvers<object>();
+		let disposal: Promise<unknown> = Promise.resolve();
+		let root: { disposeAsync(): Promise<void> } | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pending.promise)
+			.registerScopedFactory("repo", (current) => {
+				const connection = current.get("pool");
+				if (root) {
+					disposal = root.disposeAsync().catch((reason: unknown) => reason);
+				}
+				return connection;
+			})
+			.build();
+		root = container;
+		const scope = container.startScope();
+		let error: unknown;
+
+		const unhandled = await unhandledRejectionsOf(async () => {
+			error = thrownBy(() => scope.get("repo"));
+			pending.reject(new Error("pool unavailable"));
+			await disposal;
+		});
+
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+		expect(unhandled).toEqual([]);
 	});
 });

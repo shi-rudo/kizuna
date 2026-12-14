@@ -411,6 +411,58 @@ describe("disposal order from observed lookups", () => {
 		// The later lookup adds no edge, so "pool" shares the first layer with "app".
 		expect(events).toEqual(["app", "pool", "reader"]);
 	});
+
+	it("orders a consumer before a looked-up dependency that sits on top of a circular group", async () => {
+		const events: string[] = [];
+		const entry = gatedResource("entry", events);
+		const consumer = gatedResource("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("first", () => ({}), "second" as never)
+			.registerSingletonFactory("second", () => ({}), "first")
+			.registerSingletonFactory("entry", () => entry.value, "first")
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("entry");
+				return consumer.value;
+			})
+			.build({ validation: "deferred" });
+		container.get("consumer");
+		entry.finish();
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		expect(events).toEqual(["consumer:start"]);
+
+		consumer.finish();
+		await disposal;
+		expect(events).toEqual([
+			"consumer:start",
+			"consumer:end",
+			"entry:start",
+			"entry:end",
+		]);
+	});
+
+	it("waits for a consumer before the cleanup of a multi-registration key that its factory looked up", async () => {
+		const events: string[] = [];
+		const consumer = gatedResource("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("consumer", (current) => {
+				current.getAll("plugins");
+				return consumer.value;
+			})
+			.addSingletonFactory("plugins", () => recorded("first", events))
+			.addSingletonFactory("plugins", () => recorded("second", events))
+			.build();
+		container.get("consumer");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		consumer.finish();
+		await disposal;
+
+		expect(events.slice(0, 2)).toEqual(["consumer:start", "consumer:end"]);
+		expect(events.slice(2).sort()).toEqual(["first", "second"]);
+	});
 });
 
 describe("a lookup that fails during a creation", () => {

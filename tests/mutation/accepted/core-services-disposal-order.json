@@ -1,0 +1,269 @@
+{
+	"file": "src/core/services/disposal-order.ts",
+	"survivors": [
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				");",
+				"const layers: number[] = [];",
+				"let ready = plan.rootGroups;"
+			],
+			"kind": "equivalent",
+			"reason": "Every group of a plan is reached from a root group, so the loop writes a layer for every registration index and overwrites index 0. The layers are only read by registration index."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "--remainingConsumerGroups[dependencyGroup] === 0",
+			"replacement": "true",
+			"context": [
+				"for (const dependencyGroup of group.dependencyGroups) {",
+				"if (--remainingConsumerGroups[dependencyGroup] === 0) {",
+				"next.push(dependencyGroup);"
+			],
+			"kind": "performance",
+			"reason": "A group is then visited once per consumer path instead of once. Layers are written in increasing order, so the last write is still the layer after the last consumer group; only the work grows."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const edges: number[][] = registrationOrder.map(() => []);",
+				"const reverseEdges: number[][] = registrationOrder.map(() => []);",
+				"// A key that a registration declares twice adds its edge twice. That"
+			],
+			"kind": "equivalent",
+			"reason": "The extra string entry is passed to the component search as a consumer. componentByNode has no entry for that string, so the search never treats it as an unvisited node and the components stay the same."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[from]",
+			"replacement": "[]",
+			"context": [
+				"const reaches = (from: number, to: number): boolean => {",
+				"const seen = new Set([from]);",
+				"const pending = [from];"
+			],
+			"kind": "performance",
+			"reason": "Without the start node in `seen`, a cycle back to the start visits it once more, and its neighbours are already in `seen`. The search gives the same answer."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "new Array<number>(registrationOrder.length)",
+			"replacement": "new Array()",
+			"context": [
+				"const components = findStronglyConnectedComponents(edges, reverseEdges);",
+				"const componentByNode = new Array<number>(registrationOrder.length);",
+				"components.forEach((component, componentIndex) => {"
+			],
+			"kind": "equivalent",
+			"reason": "The loop writes a component for every registration index before any read, so the preallocated length changes nothing."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"export function createGroupIndex(plan: DisposalPlan): readonly number[] {",
+				"const groupOf: number[] = [];",
+				"plan.groups.forEach((group, groupIndex) => {"
+			],
+			"kind": "equivalent",
+			"reason": "Only a scope with at least one created service asks for the group index, so the plan has groups and every registration index, also index 0, is written before any read."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"// Each group is visited once, so each selected group is reached once.",
+				"const reached: number[] = [];",
+				"const visited = new Set<number>();"
+			],
+			"kind": "equivalent",
+			"reason": "The string entry sorts to the front and is only used as an array property name: consumerGroupCounts and remainingConsumerGroups get a NaN property and `abandoned` a property, which no group index reads. The real local indices keep their ascending order."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "visited.has(next)",
+			"replacement": "false",
+			"context": [
+				"for (let next = pending.pop(); next !== undefined; next = pending.pop()) {",
+				"if (visited.has(next)) {",
+				"continue;"
+			],
+			"kind": "performance",
+			"reason": "The plan is a graph without cycles, so the walk still ends. A group reached on two paths is counted twice and listed twice next to itself; its consumer count matches, so it becomes ready at the same point. Only the work grows."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ continue; }",
+			"replacement": "{}",
+			"context": [
+				"for (let next = pending.pop(); next !== undefined; next = pending.pop()) {",
+				"if (visited.has(next)) {",
+				"continue;"
+			],
+			"kind": "performance",
+			"reason": "Same as the visited check removed: the walk ends because the plan has no cycles, a doubly reached group is counted and listed twice, and it becomes ready at the same point. Only the work grows."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "visited.add(next);",
+			"replacement": ";",
+			"context": [
+				"}",
+				"visited.add(next);",
+				"const localIndex = localIndexOf.get(next);"
+			],
+			"kind": "performance",
+			"reason": "Same as the visited check removed: the walk ends because the plan has no cycles, a doubly reached group is counted and listed twice, and it becomes ready at the same point. Only the work grows."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const groups = selectedGroups.map((groupIndex, localIndex) => ({",
+				"members: membersByGroup.get(groupIndex) ?? [],",
+				"dependencyGroups: dependencyGroups[localIndex],"
+			],
+			"kind": "equivalent",
+			"reason": "membersByGroup holds an entry for every selected group, because selectedGroups is built from its keys, so the fallback never runs."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "service === undefined",
+			"replacement": "false",
+			"context": [
+				"const service = owner.ownedAt(index);",
+				"if (service === undefined) {",
+				"continue;"
+			],
+			"kind": "equivalent",
+			"reason": "Every index of a sync sequence names a service that its owner holds: the root sequence runs over catalog.order and a scope sequence over its created map, and both are emptied only by release() after the disposal."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ continue; }",
+			"replacement": "{}",
+			"context": [
+				"const service = owner.ownedAt(index);",
+				"if (service === undefined) {",
+				"continue;"
+			],
+			"kind": "equivalent",
+			"reason": "The branch never runs: every index of a sync sequence names a service that its owner holds (catalog.order for the root, the created map for a scope), and release() empties them only after the disposal."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": ["*/", "const ownersStartingCleanup: unknown[] = [];", "/**"],
+			"kind": "equivalent",
+			"reason": "No owner is the string. isStartingCleanup() never matches it, and captureCleanupStart() outside a cleanup start then marks the string instead of undefined, which no owner matches either."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "() => false",
+			"replacement": "() => undefined",
+			"context": [
+				"*/",
+				"const abandoned = plan.groups.map(() => false);",
+				"const settle = (groupIndex: number): void => {"
+			],
+			"kind": "equivalent",
+			"reason": "The flags are only read as truthy and only combined with ||=, so undefined acts as false."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const groupIndex = ready[nextReady++];",
+				"const tasks: Promise<void>[] = [];",
+				"for (const index of plan.groups[groupIndex].members) {"
+			],
+			"kind": "equivalent",
+			"reason": "Every owned member of a group that is not abandoned adds a task, so an empty task list only occurs for a group whose members were all abandoned. The disposal then settles these groups one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. The dependency groups of such a group are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "service !== undefined",
+			"replacement": "true",
+			"context": [
+				"const service = owner.ownedAt(index);",
+				"if (service !== undefined && abandoned[groupIndex]) {",
+				"if (service.needsCleanup()) {"
+			],
+			"kind": "equivalent",
+			"reason": "Every member of a plan group names a service that its owner holds (catalog.order for the root, the created map for a scope, emptied only after the disposal), so the check is always true."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "signal?.reason",
+			"replacement": "signal.reason",
+			"context": [
+				"if (service.needsCleanup()) {",
+				"failures.push({ index, service, error: signal?.reason });",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "A group is abandoned only through giveUp, which runs only after the signal aborted, so `signal` is always defined here."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "service !== undefined",
+			"replacement": "true",
+			"context": [
+				"}",
+				"} else if (service !== undefined) {",
+				"// The cleanup keeps its slot until it settles, also after an abort."
+			],
+			"kind": "equivalent",
+			"reason": "Every member of a plan group names a service that its owner holds (catalog.order for the root, the created map for a scope, emptied only after the disposal), so the check is always true."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "tasks.length === 0",
+			"replacement": "false",
+			"context": ["}", "if (tasks.length === 0) {", "settle(groupIndex);"],
+			"kind": "equivalent",
+			"reason": "An empty task list only occurs for a group whose members were all abandoned. Promise.all([]) then settles it one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. The dependency groups of such a group are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ settle(groupIndex); continue; }",
+			"replacement": "{}",
+			"context": ["}", "if (tasks.length === 0) {", "settle(groupIndex);"],
+			"kind": "equivalent",
+			"reason": "Without the block, an empty task list falls through to Promise.all([]), which settles the group one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. This only occurs for a group whose members were all abandoned; its dependency groups are abandoned too, so the result stays the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!settled",
+			"replacement": "true",
+			"context": [
+				"new Promise<never>((_, reject) => {",
+				"if (!settled) {",
+				"setTimeout(() => reject(reason), 0);"
+			],
+			"kind": "performance",
+			"reason": "When the cleanup already settled, the race has already been decided by the cleanup; the extra timer rejects a promise that the race no longer reads."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "aborted.catch(() => undefined);",
+			"replacement": ";",
+			"context": [
+				"const abort = (): void => reject(signal.reason);",
+				"aborted.catch(() => undefined);",
+				"if (signal.aborted) {"
+			],
+			"kind": "equivalent",
+			"reason": "Both callers attach a handler to `aborted` in the same synchronous run: waitUnlessAborted through Promise.race, disposeByPlan through waitForCleanup of its first root group, which always has a task. The rejection is never unhandled."
+		}
+	]
+}

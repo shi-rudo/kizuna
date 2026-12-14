@@ -3,6 +3,7 @@ import { DisposalError, ServiceContainerToken } from "../src/api/container";
 import { ContainerBuilder } from "../src/api/container-builder";
 import {
 	ContainerDisposedError,
+	ServiceNotRegisteredError,
 	ServiceResolutionError,
 } from "../src/core/errors";
 
@@ -151,6 +152,31 @@ describe("Scope independence", () => {
 		parent.dispose();
 
 		expect(child.get("request")).toBeInstanceOf(RequestContext);
+	});
+
+	it("rejects a key without a registration in a scope", () => {
+		const scope = new ContainerBuilder()
+			.registerScoped("request", RequestContext)
+			.build()
+			.startScope();
+
+		expect(captureError(() => scope.get("missing" as never))).toBeInstanceOf(
+			ServiceNotRegisteredError,
+		);
+		expect(captureError(() => scope.getAll("missing" as never))).toBeInstanceOf(
+			ServiceNotRegisteredError,
+		);
+	});
+
+	it("tells a root and a scope apart by their string tag", () => {
+		const root = new ContainerBuilder().build();
+
+		expect(Object.prototype.toString.call(root)).toBe(
+			"[object KizunaRootServiceContainer]",
+		);
+		expect(Object.prototype.toString.call(root.startScope())).toBe(
+			"[object KizunaServiceScope]",
+		);
 	});
 });
 
@@ -358,5 +384,15 @@ describe("Scope disposal", () => {
 		await scope.disposeAsync();
 
 		expect(events).toEqual(["a", "d"]);
+	});
+
+	it("finishes disposeAsync() of a scope that created no service", async () => {
+		const container = new ContainerBuilder()
+			.registerSingleton("request", RequestContext)
+			.build();
+		const scope = container.startScope();
+		scope.get("request");
+
+		await expect(scope.disposeAsync()).resolves.toBeUndefined();
 	});
 });

@@ -177,6 +177,23 @@ describe("Circular dependency detection in deep resolution chains", () => {
 		expect(() => container.get("node-0")).not.toThrow();
 	});
 
+	// The keys of a finished deep resolution must not count for the next one.
+	it.each([
+		17, 18,
+	])("resolves a key of an earlier chain of depth %i deep in another chain", (depth) => {
+		let builder = chain(depth);
+		for (let index = 0; index < 17; index++) {
+			const next = index + 1 < 17 ? `other-${index + 1}` : "node-0";
+			builder = builder.registerTransientFactory(`other-${index}`, (c) =>
+				c.get(next),
+			);
+		}
+		const container = builder.build({ validation: "deferred" });
+		container.get("node-0");
+
+		expect(() => container.get("other-0")).not.toThrow();
+	});
+
 	it("detects a shallow cycle after a deep resolution", () => {
 		const container = chain(20)
 			.registerTransientFactory("a", (c) => c.get("b"))

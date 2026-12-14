@@ -1,5 +1,11 @@
+import { getEventListeners } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { ContainerBuilder, type DiagnosticEvent, DisposalError } from "../src";
+import {
+	ContainerBuilder,
+	type DiagnosticEvent,
+	DisposalError,
+	type DisposalSignal,
+} from "../src";
 
 const rejection = (promise: Promise<unknown>): Promise<unknown> =>
 	promise.then(
@@ -390,6 +396,34 @@ describe("disposeAsync() with an abort signal", () => {
 		expect(error).toBe(reason);
 	});
 
+	it("removes its abort listener from the signal of a later call once the cleanup finishes", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("hanging", () => hanging.value)
+			.build();
+		container.get("hanging");
+		const listeners = new Set<() => void>();
+		const signal = {
+			aborted: false,
+			addEventListener(_type: "abort", listener: () => void): void {
+				listeners.add(listener);
+			},
+			removeEventListener(_type: "abort", listener: () => void): void {
+				listeners.delete(listener);
+			},
+		};
+		const first = container.disposeAsync();
+		const later = container.disposeAsync({ signal });
+		await flushMicrotasks();
+		const listenersWhileWaiting = listeners.size;
+
+		hanging.settle().finish();
+		await Promise.all([first, later]);
+
+		expect([listenersWhileWaiting, listeners.size]).toEqual([1, 0]);
+	});
+
 	it("lists no service with nothing to clean up under a concurrency limit", async () => {
 		const events: string[] = [];
 		const hanging = gatedCleanup("hanging", events);
@@ -408,5 +442,114 @@ describe("disposeAsync() with an abort signal", () => {
 		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
 			"hanging",
 		]);
+	});
+
+	it("does not list a service without cleanup work below a consumer it stopped waiting for", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("plain", () => ({}))
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory(
+				"consumer",
+				["plain", "pool"],
+				() => hanging.value,
+			)
+			.build();
+		container.get("consumer");
+
+		const error = await rejection(
+			container.disposeAsync({ signal: AbortSignal.abort(new Error("late")) }),
+		);
+
+		expect(events).toEqual(["consumer:start"]);
+		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
+			"pool",
+			"consumer",
+		]);
+	});
+
+	it("adds no abort listener when there is nothing to clean up", async () => {
+		const container = new ContainerBuilder()
+			.registerScopedFactory("request", () => ({}))
+			.build();
+		const scope = container.startScope();
+		const controller = new AbortController();
+		const added = vi.spyOn(controller.signal, "addEventListener");
+
+		await scope.disposeAsync({ signal: controller.signal });
+
+		expect(added).not.toHaveBeenCalled();
+	});
+
+	it("leaves no listener on the signal after the disposal", async () => {
+		const listeners = new Map<string, Set<() => void>>();
+		const signal: DisposalSignal = {
+			aborted: false,
+			addEventListener(type, listener) {
+				const forType = listeners.get(type) ?? new Set();
+				forType.add(listener);
+				listeners.set(type, forType);
+			},
+			removeEventListener(type, listener) {
+				listeners.get(type)?.delete(listener);
+			},
+		};
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {},
+			}))
+			.build();
+		container.get("pool");
+
+		await container.disposeAsync({ signal });
+
+		expect([...listeners.values()].flatMap((set) => [...set])).toEqual([]);
+	});
+
+	it("drops its listener from the signal at the abort while a cleanup still runs", async () => {
+		const events: string[] = [];
+		const slow = gatedCleanup("slow", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("slow", () => slow.value)
+			.build();
+		container.get("slow");
+		const controller = new AbortController();
+
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+		controller.abort(new Error("shutdown limit reached"));
+
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+		slow.settle().finish();
+		await disposal;
+	});
+
+	it("drops the listener of a waiting call at the abort while the disposal still runs", async () => {
+		const events: string[] = [];
+		const slow = gatedCleanup("slow", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("slow", () => slow.value)
+			.build();
+		container.get("slow");
+		const first = container.disposeAsync();
+		const controller = new AbortController();
+
+		const second = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+		controller.abort(new Error("shutdown limit reached"));
+
+		expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+		await second;
+		slow.settle().finish();
+		await first;
 	});
 });
