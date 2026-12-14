@@ -11,8 +11,9 @@ on:
     inputs:
       runs:
         description: 'Runs per property test'
+        type: number
         required: false
-        default: '20000'
+        default: 20000
 
 permissions:
   contents: read
@@ -59,4 +60,7 @@ jobs:
 
       - name: Search on Bun
         if: matrix.runtime == 'bun'
-        run: bunx --bun vitest run lifecycle-model async-interleavings --testTimeout=3600000
+        # The runtime support test fails unless the tests run on the pinned Bun.
+        env:
+          KIZUNA_TEST_RUNTIME: bun
+        run: bunx --bun vitest run lifecycle-model async-interleavings runtime-support --testTimeout=3600000

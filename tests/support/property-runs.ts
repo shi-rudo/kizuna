@@ -24,8 +24,15 @@ export function propertyRuns<T>(defaultRuns: number): Parameters<T> {
 	const path = process.env.KIZUNA_PBT_PATH;
 	const runs = process.env.KIZUNA_PBT_RUNS;
 	const random = process.env.KIZUNA_PBT_RANDOM === "1";
+	const numRuns = runs === undefined ? defaultRuns : Number(runs);
+	// A value such as "20,000" or "0" would run no case and still pass.
+	if (!Number.isSafeInteger(numRuns) || numRuns < 1) {
+		throw new Error(
+			`KIZUNA_PBT_RUNS must be a positive integer, received '${runs}'`,
+		);
+	}
 	return {
-		numRuns: runs === undefined ? defaultRuns : Number(runs),
+		numRuns,
 		...(seed !== undefined
 			? { seed: Number(seed) }
 			: random
