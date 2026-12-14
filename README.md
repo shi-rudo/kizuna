@@ -1264,13 +1264,30 @@ that requests a singleton of a disposed root container, it throws a
 `ServiceResolutionError` with the key it resolved and the
 `ContainerDisposedError` as its `cause`.
 
-If a singleton or scoped factory disposes its own container or scope, Kizuna
-does not return the value that the factory creates. It cleans up the value and
-throws a `ContainerDisposedError`. The same applies when a diagnostics listener
-disposes the container while it receives `SERVICE_CREATED` for the value: the
-disposal cleans the value up once, and the resolution throws. The container of a singleton factory is the
-singleton resolver of the root container, so a singleton factory that disposes
-it disposes the root container, also when a scope asked for the singleton:
+If a singleton or scoped factory disposes its own container or scope, the
+resolution throws a `ContainerDisposedError`. The same applies when a
+diagnostics listener disposes the container during `SERVICE_CREATED`.
+If the last factory in a `getAll()` call closes the container, Kizuna rejects
+the whole group when it contains a cached service. An earlier member may
+already have been cleaned up.
+
+If `getAll()` throws, another lookup can still return a pending cached
+alias. Kizuna checks delivery when the Promise rejects. If any lookup
+returned it, the caller handles the rejection, regardless of which lookup
+failed first. Kizuna handles the rejection if no lookup returned it. A retry
+after rejection creates a new Promise. Kizuna handles discarded transient
+Promises immediately, without starting lazy thenables or cleaning up transient
+values. A failed lookup adds no dependency, even if a factory catches the error.
+
+The original owner still cleans up an alias, even if the factory returns it
+after shutdown starts or its Promise settles after `dispose()`. A scope
+that outlives its root can still clean up its own services. Its cleanup
+order includes dependencies that a factory resolved before closing the root
+if the factory returned a value. The application must dispose the scope.
+
+A singleton factory that disposes its resolver disposes the root, even when
+a scope asked for the singleton. For a new value that the factory owns,
+cleanup depends on when shutdown started.
 
 - After `dispose()`, the value uses its synchronous cleanup. A cleanup failure
   becomes the `cause`. An asynchronous cleanup or a Promise value produces the
@@ -1279,11 +1296,15 @@ it disposes the root container, also when a scope asked for the singleton:
   registration waits for that cleanup before its declared dependencies start
   their cleanup, as in the normal disposal order. A cleanup failure appears in
   the `DisposalError`.
-- A Promise value is the exception. `disposeAsync()` does not wait for that
-  value, so an `async` factory that calls `disposeAsync()` before its first
-  `await` and then waits for it cannot block it. Its cleanup starts. A later
-  failure or rejection reaches a [diagnostics listener](#diagnostics) as
-  `UNAWAITED_CLEANUP_FAILED`.
+- If a dependency's `then` getter starts `disposeAsync()` while Kizuna checks
+  for aliases, the factory has already returned. Disposal waits for the
+  returned Promise and its cleanup before releasing the dependency.
+- If shutdown already started while the factory was running or Kizuna was
+  reading the result's `then` property, the Promise itself may be waiting
+  for `disposeAsync()`. In this case disposal does not wait for the Promise.
+  Cleanup starts when the Promise fulfills. If the cleanup hook fails, a
+  [diagnostics listener](#diagnostics) receives `UNAWAITED_CLEANUP_FAILED`.
+  A rejected factory Promise produces no value to clean up.
 
 `dispose()` cleans up all services before the factory can return, so after
 `dispose()` the value is cleaned up after its dependencies. A transient factory

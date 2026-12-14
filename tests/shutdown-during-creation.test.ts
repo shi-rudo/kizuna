@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	ContainerBuilder,
@@ -154,5 +156,409 @@ describe("a transient factory in a scope that disposes the root", () => {
 		const scope = container.startScope();
 
 		expect(scope.get("job")).toEqual({ id: 1 });
+	});
+});
+
+describe.each([
+	"dispose",
+	"disposeAsync",
+] as const)("%s during the last transient of a mixed group", (method) => {
+	it.each([
+		"root",
+		"scope",
+	])("rejects the closed cached member in a %s", async (kind) => {
+		let cleanups = 0;
+		let shutdown: Promise<void> | undefined;
+		const root = new ContainerBuilder()
+			.addScopedFactory("batch", () => ({
+				dispose() {
+					cleanups++;
+				},
+			}))
+			.addTransientFactory("batch", (current) => {
+				shutdown = Promise.resolve(current[method]());
+				return {};
+			})
+			.build();
+		const owner = kind === "root" ? root : root.startScope();
+
+		expect(() => owner.getAll("batch")).toThrow(ContainerDisposedError);
+		await shutdown;
+		await root.disposeAsync();
+		expect(cleanups).toBe(1);
+	});
+});
+
+describe.each([
+	false,
+	true,
+])("scope disposal with a previously computed plan: %s", (warm) => {
+	it.each([
+		false,
+		true,
+	])("keeps the plan after root shutdown (declared lookup: %s)", async (declared) => {
+		let shutdown: () => void;
+		const events: string[] = [];
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", pool)
+			.registerScopedFactory("connection", () => ({
+				dispose() {
+					events.push("connection");
+				},
+			}))
+			.registerScopedFactory(
+				"repo",
+				(current) => {
+					current.get("pool");
+					shutdown();
+					return {
+						dispose() {
+							events.push("repo");
+						},
+					};
+				},
+				"connection",
+				...(declared ? ["pool" as const] : []),
+			)
+			.build();
+		if (warm) {
+			const first = root.startScope();
+			first.get("connection");
+			await first.disposeAsync();
+			events.length = 0;
+		}
+		const scope = root.startScope();
+		scope.get("connection");
+		shutdown = () => root.dispose();
+
+		const error = thrownBy(() => scope.get("repo"));
+		expect(error).toBeInstanceOf(ServiceResolutionError);
+		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
+			ContainerDisposedError,
+		);
+		await scope.disposeAsync();
+		await scope.disposeAsync();
+		expect(events).toEqual(["repo", "connection"]);
+	});
+});
+
+it("keeps a sibling scope disposable while the root-closing factory is still running", async () => {
+	let cleaned = false;
+	let shutdown: () => void;
+	let disposal: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", pool)
+		.registerScopedFactory("other", () => ({
+			dispose() {
+				cleaned = true;
+			},
+		}))
+		.registerScopedFactory("repo", (current) => {
+			current.get("pool");
+			shutdown();
+			return {};
+		})
+		.build();
+	const sibling = root.startScope();
+	sibling.get("other");
+	shutdown = () => {
+		root.dispose();
+		disposal = sibling.disposeAsync();
+	};
+	const scope = root.startScope();
+	expect(() => scope.get("repo")).toThrow(ServiceResolutionError);
+	await disposal;
+	expect(cleaned).toBe(true);
+	scope.dispose();
+});
+
+describe.each([
+	false,
+	true,
+])("observed scope dependency with a warm plan: %s", (warm) => {
+	it("finishes the writer before releasing its connection after root disposal", async () => {
+		const events: string[] = [];
+		let closeRoot: () => void;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				dispose() {
+					events.push("release");
+				},
+			}))
+			.registerScopedFactory("writer", (current) => {
+				current.get("connection");
+				closeRoot();
+				return {
+					async dispose() {
+						await Promise.resolve();
+						events.push("flush");
+					},
+				};
+			})
+			.build();
+		closeRoot = () => root.dispose();
+		if (warm) {
+			const first = root.startScope();
+			first.get("connection");
+			await first.disposeAsync();
+			events.length = 0;
+		}
+		const scope = root.startScope();
+		expect(() => scope.get("writer")).toThrow(ServiceResolutionError);
+		await scope.disposeAsync();
+		expect(events).toEqual(["flush", "release"]);
+	});
+});
+
+it("handles rejected transient Promises when getAll cannot return the group", () => {
+	const fixture = fileURLToPath(
+		new URL("./fixtures/discarded-group.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [fixture], { stdio: "pipe" });
+});
+
+it("keeps a failed factory's lookup out of the surviving sibling's plan", () => {
+	const events: string[] = [];
+	let closeRoot: (() => void) | undefined;
+	const root = new ContainerBuilder()
+		.registerScopedFactory("connection", () => ({
+			dispose() {
+				events.push("connection");
+			},
+		}))
+		.registerScopedFactory("writer", (current) => {
+			if (closeRoot) {
+				current.get("connection");
+				closeRoot();
+				throw new Error("writer failed");
+			}
+			return {
+				dispose() {
+					events.push("writer");
+				},
+			};
+		})
+		.build();
+	const sibling = root.startScope();
+	sibling.get("writer");
+	sibling.get("connection");
+	const scope = root.startScope();
+	closeRoot = () => root.dispose();
+
+	expect(() => scope.get("writer")).toThrow(ServiceResolutionError);
+	sibling.dispose();
+	// No dependency in this scope, so the last creation closes first.
+	expect(events).toEqual(["connection", "writer"]);
+	scope.dispose();
+});
+
+it.each([
+	"group",
+	"chain",
+	"listener",
+	"root",
+])("handles a discarded Promise alias after shutdown (%s)", (scenario) => {
+	const fixture = fileURLToPath(
+		new URL("./fixtures/discarded-alias.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [fixture, scenario], { stdio: "pipe" });
+});
+
+it.each([
+	"dispose",
+	"disposeAsync",
+] as const)("ignores a caught getAll failure when a sibling starts %s", async (method) => {
+	const events: string[] = [];
+	let probingSibling = true;
+	let lookup: () => unknown;
+	let lookupError: unknown;
+	let shutdown: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerScopedFactory("connection", () => {
+			lookupError = thrownBy(lookup);
+			return {
+				dispose() {
+					events.push("release");
+				},
+			};
+		})
+		.addScopedFactory("batch", (current) => {
+			if (probingSibling) return {};
+			current.get("connection");
+			return {
+				async dispose() {
+					await Promise.resolve();
+					events.push("flush");
+				},
+			};
+		})
+		.addTransientFactory("batch", (current) => {
+			if (probingSibling) shutdown = Promise.resolve(current[method]());
+			return {};
+		})
+		.build();
+	const sibling = root.startScope();
+	lookup = () => sibling.getAll("batch");
+	const scope = root.startScope();
+	scope.get("connection");
+	expect(lookupError).toBeInstanceOf(ContainerDisposedError);
+	await shutdown;
+	// Only the successful batch -> connection lookup should affect cleanup.
+	probingSibling = false;
+	scope.getAll("batch");
+	await scope.disposeAsync();
+	expect(events).toEqual(["flush", "release"]);
+	await root.disposeAsync();
+});
+
+describe.each([
+	"dispose",
+	"disposeAsync",
+] as const)("a then getter starts %s", (method) => {
+	it.each([
+		1, 2,
+	])("cleans a plain value when read %i closes its scope", async (trigger) => {
+		let reads = 0;
+		let cleanups = 0;
+		let shutdown: Promise<void> | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("client", (current) => ({
+				// biome-ignore lint/suspicious/noThenProperty: checking a value can run user code.
+				get then() {
+					if (++reads === trigger)
+						shutdown = Promise.resolve(current[method]());
+					return undefined;
+				},
+				dispose() {
+					cleanups++;
+				},
+			}))
+			.build();
+		const scope = root.startScope();
+		expect(() => scope.get("client")).toThrow(ContainerDisposedError);
+		await shutdown;
+		await scope.disposeAsync();
+		expect(cleanups).toBe(1);
+		await root.disposeAsync();
+	});
+
+	it("releases a pending resource when inspecting its dependency closes the scope", async () => {
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		let releases = 0;
+		const ready = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("state", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: alias detection reads this property.
+				get then() {
+					close?.();
+					return undefined;
+				},
+			}))
+			.registerScopedFactory("connection", async (current) => {
+				current.get("state");
+				close = () => {
+					close = undefined;
+					shutdown = Promise.resolve(current[method]());
+				};
+				await ready.promise;
+				return {
+					dispose() {
+						releases++;
+					},
+				};
+			})
+			.build();
+		const scope = root.startScope();
+		expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
+		ready.resolve();
+		await shutdown;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await scope.disposeAsync();
+		expect(releases).toBe(1);
+		await root.disposeAsync();
+	});
+});
+
+it("preserves rejection reporting for an alias delivered before another group lookup fails", () => {
+	const fixture = fileURLToPath(
+		new URL("./fixtures/shared-rejection.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [fixture], { stdio: "pipe" });
+});
+
+describe("shutdown during inspection of a returned Promise", () => {
+	it.each([
+		"creation",
+		"cleanup",
+	] as const)("waits for delayed %s before releasing a dependency", async (delay) => {
+		const events: string[] = [];
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		const gate = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: inspecting this dependency starts disposal.
+				get then() {
+					close?.();
+					return undefined;
+				},
+				dispose() {
+					events.push("release");
+				},
+			}))
+			.registerScopedFactory("writer", async (current) => {
+				current.get("connection");
+				close = () => {
+					close = undefined;
+					shutdown = current.disposeAsync();
+				};
+				if (delay === "creation") await gate.promise;
+				return {
+					async dispose() {
+						if (delay === "cleanup") await gate.promise;
+						events.push("flush");
+					},
+				};
+			})
+			.build();
+		const scope = root.startScope();
+		expect(() => scope.get("writer")).toThrow(ContainerDisposedError);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const before = [...events];
+		gate.resolve();
+		await shutdown;
+		expect(before).toEqual([]);
+		expect(events).toEqual(["flush", "release"]);
+		await root.disposeAsync();
+	});
+
+	it("reports a cleanup failure to the disposal that the getter started", async () => {
+		let close: (() => void) | undefined;
+		let shutdown: Promise<void> | undefined;
+		const failure = new Error("flush failed");
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				// biome-ignore lint/suspicious/noThenProperty: inspecting this dependency starts disposal.
+				get then() {
+					close?.();
+					return undefined;
+				},
+			}))
+			.registerScopedFactory("writer", async (current) => {
+				current.get("connection");
+				close = () => {
+					close = undefined;
+					shutdown = current.disposeAsync();
+				};
+				return {
+					dispose() {
+						throw failure;
+					},
+				};
+			})
+			.build();
+		expect(() => root.get("writer")).toThrow(ContainerDisposedError);
+		await expect(shutdown).rejects.toMatchObject({ errors: [failure] });
 	});
 });

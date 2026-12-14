@@ -1,4 +1,8 @@
-import type { DisposalMode, DisposalSignal } from "../core/contracts.js";
+import type {
+	CreateInstance,
+	DisposalMode,
+	DisposalSignal,
+} from "../core/contracts.js";
 import type {
 	DiagnosticContainerKind,
 	DiagnosticsReporter,
@@ -25,6 +29,7 @@ import {
 	isStartingCleanup,
 	watchAbort,
 } from "../core/services/disposal-order.js";
+import { observeDiscardedPromise } from "../core/services/promise-value.js";
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
 	RootOwnership,
@@ -70,6 +75,22 @@ const resolveService = (
 	service: ServiceWrapper,
 	container: Container<ServiceRegistry>,
 ): unknown => service.resolve(container);
+
+/** A cached member can still reach a caller before its Promise rejects. */
+function discardGroup(
+	group: readonly ServiceWrapper[],
+	values: unknown[],
+): void {
+	// forEach skips the unfilled slots when a factory failed partway through.
+	values.forEach((value, index) => {
+		const service = group[index];
+		if (service.getLifetime() === "transient") {
+			observeDiscardedPromise(value);
+		} else {
+			service.groupDelivery ??= "discarded";
+		}
+	});
+}
 
 /**
  * How a container relates to its root, where it reports diagnostic events,
@@ -276,11 +297,8 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * on the root or on one of its containers becomes a dependency of the value.
 	 * @internal
 	 */
-	[trackCreation](
-		observed: Set<string>,
-		create: () => void,
-	): ReadonlySet<unknown> {
-		return this.catalog.track(observed, create);
+	[trackCreation](observed: Set<string>, create: CreateInstance): void {
+		this.catalog.track(observed, create);
 	}
 
 	/**
@@ -292,16 +310,13 @@ export class Container<TRegistry extends ServiceRegistry>
 	private resolveSingle(key: string, service: ServiceWrapper): unknown {
 		try {
 			this.ensureRootOpen();
-			const resolver =
-				service.getLifetime() === "singleton" ? this.singletons : this;
 			const value =
 				this.creating.length > 0
-					? this.catalog.observe(key, () => resolver.track(key, service))
-					: resolver.track(key, service);
+					? this.catalog.observe(key, () => this.track(key, service))
+					: this.track(key, service);
 			if (this.creating.length > 0 && service.getLifetime() !== "transient") {
 				this.catalog.resolvedValue(value);
 			}
-			this.ensureRootOpenAfterCreation(service.getLifetime());
 			return value;
 		} catch (error) {
 			throw this.resolutionFailure(key, error);
@@ -318,7 +333,22 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (this.owner && service.getLifetime() === "scoped") {
 			throw new CaptiveDependencyError([...this._resolution.path, key]);
 		}
-		return this._resolution.track(key, resolveService, service, this);
+		const resolver =
+			service.getLifetime() === "singleton" ? this.singletons : this;
+		const value = resolver._resolution.track(
+			key,
+			resolveService,
+			service,
+			resolver,
+		);
+		if (
+			this.rootClosedDuringCreation &&
+			service.getLifetime() !== "transient"
+		) {
+			observeDiscardedPromise(value);
+			throw new ContainerDisposedError();
+		}
+		return value;
 	}
 
 	/**
@@ -332,12 +362,17 @@ export class Container<TRegistry extends ServiceRegistry>
 		container: Container<ServiceRegistry>,
 	): unknown[] {
 		const values = new Array<unknown>(group.length);
-		for (let index = 0; index < group.length; index++) {
-			const service = group[index];
-			values[index] =
-				container.owner || service.getLifetime() !== "singleton"
-					? service.resolve(container)
-					: Container.resolveSingletonMember(service, container.singletons);
+		try {
+			for (let index = 0; index < group.length; index++) {
+				const service = group[index];
+				values[index] =
+					container.owner || service.getLifetime() !== "singleton"
+						? service.resolve(container)
+						: Container.resolveSingletonMember(service, container.singletons);
+			}
+		} catch (error) {
+			discardGroup(group, values);
+			throw error;
 		}
 		return values;
 	}
@@ -670,10 +705,8 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * singleton resolver close their own lifecycles, which reject a cached
 	 * value already.
 	 */
-	private ensureRootOpenAfterCreation(lifetime?: string): void {
-		if (this.kind === "scope" && lifetime !== "transient") {
-			this.ensureRootOpen();
-		}
+	private get rootClosedDuringCreation(): boolean {
+		return this.kind === "scope" && this.ownership.root.isClosed;
 	}
 
 	/**
@@ -709,28 +742,47 @@ export class Container<TRegistry extends ServiceRegistry>
 					}
 				}
 			}
-			const resolveMembers =
-				!this.owner && this.catalog.singletonKeys.has(typeName)
-					? Container.resolveSingletonKey
-					: Container.resolveMembers;
 			const values =
 				this.creating.length > 0
 					? this.catalog.observe(typeName, () =>
-							this._resolution.track(typeName, resolveMembers, resolvers, this),
+							this.trackGroup(typeName, resolvers),
 						)
-					: this._resolution.track(typeName, resolveMembers, resolvers, this);
-			if (this.creating.length > 0) {
-				resolvers.forEach((service, index) => {
-					if (service.getLifetime() !== "transient") {
+					: this.trackGroup(typeName, resolvers);
+			for (let index = 0; index < resolvers.length; index++) {
+				const service = resolvers[index];
+				if (service.getLifetime() !== "transient") {
+					service.groupDelivery = "delivered";
+					if (this.creating.length > 0) {
 						this.catalog.resolvedValue(values[index]);
 					}
-				});
+				}
 			}
-			this.ensureRootOpenAfterCreation();
 			return values;
 		} catch (error) {
 			throw this.resolutionFailure(typeName, error, "multi");
 		}
+	}
+
+	/**
+	 * Check the whole group before the catalog records a successful lookup.
+	 * A later transient can close the container after a cached member passed
+	 * its own checks. A factory that catches this failure gains no dependency.
+	 */
+	private trackGroup(key: string, group: readonly ServiceWrapper[]): unknown[] {
+		const resolveMembers =
+			!this.owner && this.catalog.singletonKeys.has(key)
+				? Container.resolveSingletonKey
+				: Container.resolveMembers;
+		const values = this._resolution.track(key, resolveMembers, group, this);
+		if (
+			this.rootClosedDuringCreation ||
+			(this.isDisposed &&
+				group.some((service) => service.getLifetime() !== "transient"))
+		) {
+			discardGroup(group, values);
+			throw new ContainerDisposedError();
+		}
+		return values;
 	}
 
 	/**

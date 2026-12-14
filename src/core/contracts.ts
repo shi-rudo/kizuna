@@ -21,6 +21,9 @@ export const validationModes = ["eager", "deferred"] as const;
 /** When `build()` validates the dependency graph. */
 export type ValidationMode = (typeof validationModes)[number];
 
+/** A creation can check its result against the dependencies it resolved, even during shutdown. */
+export type CreateInstance = (resolved: ReadonlySet<unknown>) => void;
+
 /**
  * Creates the factory arguments of one service and receives each value that
  * its lifecycle created. A lifecycle asks for the arguments only when it
@@ -29,12 +32,13 @@ export type ValidationMode = (typeof validationModes)[number];
  * no request object.
  */
 export interface InstanceSource<TResolver> {
+	/** Whether a group lookup returned this cached creation to a caller. */
+	readonly groupDelivery?: "discarded" | "delivered" | undefined;
 	/**
 	 * Runs the creation of a cached value. The resolver records each key that
-	 * `create` resolves as a dependency of this source (ADR-011). Returns the
-	 * values that the creation resolved, so the lifecycle can tell an alias.
+	 * `create` resolves as a dependency of this source (ADR-011).
 	 */
-	creating(resolver: TResolver, create: () => void): ReadonlySet<unknown>;
+	creating(resolver: TResolver, create: CreateInstance): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
 }

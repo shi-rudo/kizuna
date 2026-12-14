@@ -23,6 +23,8 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | Validation workspace allocation grows linearly for many singleton roots and independent cycles. | [Graph scale tests](../tests/registration-graph-scale.test.ts) and [graph benchmarks](../benchmarks/registration-graph.bench.ts) | Issue paths and the issue count can still grow with the declared graph. |
 | A singleton cannot resolve a scoped service, and the result does not depend on which container resolves the singleton first. | [Singleton resolution tests](../tests/singleton-owner-resolution.test.ts) | The check covers lookups through a Kizuna container. A value that a closure, a module variable, or a method parameter gives to a singleton stays outside it. |
 | Child scopes isolate scoped values and share singleton values. | [Scope tests](../tests/container-builder.test.ts) | The root is also a scope, and the root does not track child scopes. |
+| During shutdown, an alias leaves cleanup to its owner, a mixed group rejects closed cached values, and a surviving scope cleans up consumers before their observed dependencies. | [Alias ownership tests](../tests/alias-ownership.test.ts) and [shutdown during creation tests](../tests/shutdown-during-creation.test.ts) | The application disposes each scope. Alias detection covers dependencies resolved during creation, including the values their Promises fulfill with. |
+| Kizuna handles rejections from discarded groups and aliases while leaving cached aliases delivered before or after a failed lookup to their callers. A failed group lookup adds no dependency across scopes. | [Shutdown tests](../tests/shutdown-during-creation.test.ts), [discarded aliases](../tests/fixtures/discarded-alias.mjs), [discarded groups](../tests/fixtures/discarded-group.mjs) and [shared Promise rejections](../tests/fixtures/shared-rejection.mjs) | Callers handle Promises they receive. Kizuna does not start lazy transient thenables. |
 | Disposal cleans owned values in dependency-aware order and aggregates errors. The order uses declared keys and the keys that a creation resolved. | [Disposal order tests](../tests/disposal-order.test.ts), [observed lookup tests](../tests/observed-disposal-order.test.ts), [disposal error tests](../tests/disposal-errors.test.ts), and [failed resolution tests](../tests/failed-resolution.test.ts) | Transient values are untracked, also when a resolution fails, and independent async branches have no completion order. A lookup after an `await` in an `async` factory or after the creation adds no edge. |
 | Singleton and scoped factories can expose stored Promise values. | [Promise factory tests](../tests/async-factory-disposal.test.ts) | Resolution stays synchronous, and the stored observer can have a different identity. |
 | A domain container can borrow selected root-owned singletons without cleanup ownership. | [Borrowing tests](../tests/borrowed-singleton.test.ts) and [domain ownership tests](../tests/example-container-ownership.test.ts) | Kizuna does not enforce domain boundaries or cross-domain communication rules. |
@@ -79,7 +81,7 @@ tarball. It installs that tarball in a Vite React TypeScript project.
 
 The package gate checks runtime exports, structured validation errors,
 dependency cycles in `build()` and during resolution, ESM and CommonJS
-interoperability, NodeNext declarations, the Vite consumer build, and tree
+interoperability, NodeNext declarations with `exactOptionalPropertyTypes`, the Vite consumer build, and tree
 shaking of a consumer that imports only `interfaceToken`.
 
 The runtime suite includes the [workerd compatibility tests](../tests/edge-compat.test.ts).
@@ -119,12 +121,12 @@ The values were measured on 2026-12-08:
 The [package contents tests](../tests/package-contents.test.ts) measure the
 built package in every CI run. A test fails when a value exceeds its budget.
 
-The values were measured on 2026-12-13, after the single selection of a cleanup hook:
+The values were measured on 2026-12-13, after the shutdown fixes for aliases and scopes.
 
-- Root entry, minified ESM, gzip: 11.41 KiB, budget 12 KiB
-- Shipped `dist/index.mjs`, gzip: 26.1 KiB, budget 27 KiB
-- Packed tarball: 246.6 KiB, budget 256 KiB
-- Unpacked package: 1105.8 KiB, budget 1165 KiB
+- Root entry, minified ESM, gzip: 11.66 KiB, budget 12 KiB
+- Shipped `dist/index.mjs`, gzip: 26.6 KiB, budget 27 KiB
+- Packed tarball: 250.9 KiB, budget 256 KiB
+- Unpacked package: 1122.2 KiB, budget 1165 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of

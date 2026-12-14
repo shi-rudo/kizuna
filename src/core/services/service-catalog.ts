@@ -1,3 +1,4 @@
+import type { CreateInstance } from "../contracts.js";
 import {
 	createDisposalLayers,
 	createDisposalPlan,
@@ -38,6 +39,7 @@ export class ServiceCatalog {
 	private plan: DisposalPlan | undefined;
 	private layers: readonly number[] | undefined;
 	private groupOf: readonly number[] | undefined;
+	private releasePending = false;
 	/**
 	 * The keys that each running creation and each resolution step inside it
 	 * resolved so far, the innermost last. The root, its scopes, and its
@@ -162,20 +164,24 @@ export class ServiceCatalog {
 	 * Runs a creation. When it succeeds, the keys that it resolved become
 	 * dependencies in `observed`. A plan that is built while it runs uses its
 	 * lookups so far, but only for that plan. A new key drops the computed
-	 * plan. After the release, the plan stays as it is. Returns the values
-	 * that the creation resolved.
+	 * plan. After the release, the plan stays as it is.
 	 */
-	track(observed: Set<string>, create: () => void): ReadonlySet<unknown> {
-		const level = this.collect(create, observed);
-		for (const key of level.keys) {
-			this.record(observed, key);
+	track(observed: Set<string>, create: CreateInstance): void {
+		try {
+			const level = this.collect(create, observed);
+			for (const key of level.keys) {
+				this.record(observed, key);
+			}
+		} finally {
+			if (this.releasePending && this.creating.length === 0) {
+				this.finishRelease();
+			}
 		}
-		return level.values;
 	}
 
 	/** Adds `key` to `observed`. A new key drops the computed plan. */
 	private record(observed: Set<string>, key: string): void {
-		if (!observed.has(key) && this.registrations.length > 0) {
+		if (!observed.has(key)) {
 			observed.add(key);
 			this.plan = this.layers = this.groupOf = undefined;
 		}
@@ -218,7 +224,7 @@ export class ServiceCatalog {
 	 * belongs to.
 	 */
 	private collect(
-		run: () => void,
+		run: CreateInstance,
 		observed?: Set<string>,
 	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();
@@ -227,7 +233,7 @@ export class ServiceCatalog {
 		this.owners.push(observed);
 		this.resolved.push(values);
 		try {
-			run();
+			run(values);
 		} finally {
 			this.creating.pop();
 			this.owners.pop();
@@ -243,10 +249,22 @@ export class ServiceCatalog {
 	 * exist before the registrations go; the order data derives from it.
 	 */
 	release(): void {
-		this.disposalPlan();
 		this.singleMap.clear();
 		this.groupMap.clear();
-		this.registrations.length = 0;
 		this.indices = undefined;
+		// A factory can close the root before it returns a value to its
+		// scope. Wait for the creation stack to unwind so successful lookups
+		// order that value's cleanup and failed creations leave no edges.
+		if (this.creating.length > 0) {
+			this.releasePending = true;
+		} else {
+			this.finishRelease();
+		}
+	}
+
+	private finishRelease(): void {
+		this.plan ??= createDisposalPlan(this.registrations);
+		this.registrations.length = 0;
+		this.releasePending = false;
 	}
 }

@@ -2,10 +2,7 @@ import type { InstanceSource } from "../src/core/contracts";
 
 /** Builds a lifecycle source with fixed factory arguments. It needs no resolver. */
 export const requestWith = (...args: unknown[]): InstanceSource<void> => ({
-	creating: (_, create) => {
-		create();
-		return new Set();
-	},
+	creating: (_, create) => create(new Set()),
 	factoryArguments: () => args,
 	valueCreated: () => undefined,
 });

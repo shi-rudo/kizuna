@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder } from "../src";
+import {
+	ContainerBuilder,
+	ContainerDisposedError,
+	DisposalError,
+} from "../src";
 
 /** A pool that counts its cleanups. */
 const countingPool = () => {
@@ -11,6 +15,74 @@ const countingPool = () => {
 	};
 	return pool;
 };
+
+describe.each([
+	"dispose",
+	"disposeAsync",
+] as const)("alias ownership when a factory starts %s", (method) => {
+	it("keeps a singleton that the factory looked up before closing its scope", async () => {
+		let shutdown: Promise<void> | undefined;
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", countingPool)
+			.registerScopedFactory("alias", (current) => {
+				const pool = current.get("pool");
+				shutdown = Promise.resolve(current[method]());
+				return pool;
+			})
+			.build();
+		const scope = root.startScope();
+
+		expect(() => scope.get("alias")).toThrow(ContainerDisposedError);
+		await shutdown;
+		const shared = root.get("pool");
+		expect(shared.cleanups).toBe(0);
+		root.dispose();
+		expect(shared.cleanups).toBe(1);
+	});
+
+	it("keeps an injected async singleton when a late Promise returns its value", async () => {
+		let close: () => void;
+		let shutdown: Promise<void> | undefined;
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => countingPool())
+			.registerScopedFactory("alias", ["pool"], async (dependency) => {
+				close();
+				return await dependency;
+			})
+			.build();
+		const scope = root.startScope();
+		close = () => {
+			shutdown = Promise.resolve(scope[method]());
+		};
+
+		expect(() => scope.get("alias")).toThrow(ContainerDisposedError);
+		await shutdown;
+		const pool = await root.get("pool");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(pool.cleanups).toBe(0);
+		await root.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+});
+
+it("keeps a singleton when an alias settles after synchronous scope disposal", async () => {
+	const ready = Promise.withResolvers<void>();
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", countingPool)
+		.registerScopedFactory("alias", ["pool"], async (dependency) => {
+			await ready.promise;
+			return dependency;
+		})
+		.build();
+	const scope = root.startScope();
+	const pending = scope.get("alias");
+	expect(() => scope.dispose()).toThrow(DisposalError);
+	ready.resolve();
+	const pool = await pending;
+	expect(pool.cleanups).toBe(0);
+	await root.disposeAsync();
+	expect(pool.cleanups).toBe(1);
+});
 
 describe("a factory that returns the value of another registration", () => {
 	it("leaves a root singleton open when a scope disposes its alias", () => {
@@ -208,4 +280,46 @@ describe("an alias of an async singleton", () => {
 		expect(settled).toBe("settled");
 		expect(value.cleanups).toBe(1);
 	});
+});
+
+it("leaves a fulfilled alias chain with its root after the scope closes", async () => {
+	const pending = Promise.withResolvers<ReturnType<typeof countingPool>>();
+	let shutdown: Promise<void> | undefined;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", () => pending.promise)
+		.registerSingletonFactory("db", ["pool"], (value) => value)
+		.registerScopedFactory("client", (current) => {
+			const db = current.get("db");
+			shutdown = current.disposeAsync();
+			return db;
+		})
+		.build();
+	const scope = root.startScope();
+	expect(() => scope.get("client")).toThrow(ContainerDisposedError);
+	await shutdown;
+	const pool = countingPool();
+	pending.resolve(pool);
+	expect(await root.get("db")).toBe(pool);
+	expect(pool.cleanups).toBe(0);
+	await root.disposeAsync();
+	expect(pool.cleanups).toBe(1);
+});
+
+it("keeps a delivered alias rejection visible and retries the failed creation", async () => {
+	const pending = Promise.withResolvers<never>();
+	const failure = new Error("pool unavailable");
+	const pool = countingPool();
+	let attempts = 0;
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("pool", () =>
+			++attempts === 1 ? pending.promise : Promise.resolve(pool),
+		)
+		.addSingletonFactory("batch", ["pool"], (value) => value)
+		.build();
+	const [alias] = root.getAll("batch");
+	pending.reject(failure);
+	await expect(alias).rejects.toBe(failure);
+	await expect(root.getAll("batch")[0]).resolves.toBe(pool);
+	await root.disposeAsync();
+	expect(pool.cleanups).toBe(1);
 });

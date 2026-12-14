@@ -1,4 +1,5 @@
 import type {
+	CreateInstance,
 	DisposalMode,
 	InstanceSource,
 	ServiceLifecycle,
@@ -36,10 +37,7 @@ export const trackCreation: unique symbol = Symbol("kizuna.trackCreation");
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
-	[trackCreation](
-		observed: Set<string>,
-		create: () => void,
-	): ReadonlySet<unknown>;
+	[trackCreation](observed: Set<string>, create: CreateInstance): void;
 }
 
 /** Counts finished creations of cached values, so a later value has a higher number. */
@@ -69,6 +67,8 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * In one disposal layer, the higher number is disposed first.
 	 */
 	created = 0;
+	/** Shared by all scopes that use the same cached group member. */
+	groupDelivery: InstanceSource<ServiceResolver>["groupDelivery"];
 
 	constructor(
 		name: string,
@@ -105,15 +105,12 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 
 	/**
 	 * Runs the creation of a cached value and records when it finishes.
-	 * Returns the values that the creation resolved.
 	 */
-	creating(
-		container: ServiceResolver,
-		create: () => void,
-	): ReadonlySet<unknown> {
-		const resolved = container[trackCreation](this.observed, create);
+	creating(container: ServiceResolver, create: CreateInstance): void {
+		container[trackCreation](this.observed, create);
 		this.created = ++creations;
-		return resolved;
+		// A retry after rejection creates a different Promise.
+		this.groupDelivery = undefined;
 	}
 
 	/**

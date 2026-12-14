@@ -6,9 +6,6 @@
  * fire-and-forget since a sync path cannot await it). Exactly one hook is
  * invoked.
  *
- * If the instance is a Promise, this function starts cleanup for its resolved
- * value. The caller must report that it cannot wait for this cleanup.
- *
  * Returns the hook's result so callers can attach a rejection handler when a
  * Promise is returned. Errors are propagated; callers decide whether to
  * swallow or log them.
@@ -21,14 +18,6 @@ export function invokeSyncDispose(instance: unknown): unknown {
 		(typeof instance !== "object" && typeof instance !== "function")
 	) {
 		return undefined;
-	}
-
-	if (isPromiseLike(instance)) {
-		// The rejection of the value belongs to its consumers, not to cleanup.
-		return Promise.resolve(instance).then(
-			(resolved) => invokeSyncDispose(resolved),
-			ignoreValueRejection,
-		);
 	}
 
 	const obj = instance as Record<PropertyKey, unknown>;
@@ -49,27 +38,6 @@ export function invokeSyncDispose(instance: unknown): unknown {
 	}
 
 	return undefined;
-}
-
-/**
- * A rejected Promise value has no value to clean up. Its consumers receive
- * the rejection, so the cleanup ignores it.
- */
-const ignoreValueRejection = (): undefined => undefined;
-
-/**
- * Cleans up the resolved value of a Promise that no caller waits for. Only a
- * failure of the cleanup hook rejects; a rejection of the value is ignored.
- *
- * @internal
- */
-export function invokeAsyncDisposeWhenFulfilled(
-	value: PromiseLike<unknown>,
-): Promise<void> {
-	return Promise.resolve(value).then(
-		(resolved) => invokeAsyncDispose(resolved),
-		ignoreValueRejection,
-	);
 }
 
 /** Receives the failure of a cleanup that no caller waits for. @internal */
