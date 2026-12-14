@@ -306,7 +306,7 @@ describe("a factory that calls disposeAsync() on its own container", () => {
 		expect(await settle(pending)).toBeUndefined();
 	});
 
-	it("does not report a factory Promise that rejected before its cleanup started", async () => {
+	it("reports a factory Promise that rejects after the disposal started, before its own cleanup", async () => {
 		let rejectConnection: ((error: Error) => void) | undefined;
 		class Repository {
 			constructor(readonly connection: Promise<unknown>) {}
@@ -328,9 +328,13 @@ describe("a factory that calls disposeAsync() on its own container", () => {
 		container.get("repository");
 
 		const pending = container.disposeAsync();
-		rejectConnection?.(new Error("connect failed"));
+		const failure = new Error("connect failed");
+		rejectConnection?.(failure);
 
-		expect(await settle(pending)).toBeUndefined();
+		expect((await settle(pending)) as AggregateError).toMatchObject({
+			code: "DISPOSAL_FAILED",
+			errors: [failure],
+		});
 	});
 });
 

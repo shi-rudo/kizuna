@@ -182,8 +182,10 @@ export class CachedInstance {
 			if (source.groupDelivery === "discarded") {
 				observeDiscardedPromise(instance);
 			}
-			// Until its own cleanup starts, a rejected value leaves the cache.
-			if (!this._factory.isDisposed && this._instance === instance) {
+			// Until its container closes the lifecycle, a rejected value leaves
+			// the cache. After that the disposal owns it, also while its cleanup
+			// waits for a slot, and reports the rejection.
+			if (!this._factory.closedBy && this._instance === instance) {
 				this._instance = undefined;
 				this._initialized = false;
 			}

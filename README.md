@@ -1428,13 +1428,16 @@ their exact factory value.
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then
 cleans the resolved value with the standard cleanup-hook priority.
 
-If a stored `Promise` rejects, its active lifecycle removes it from the cache.
+If a stored `Promise` rejects before its container starts disposal, the
+lifecycle removes it from the cache.
 The next `get()` call invokes the factory again. The lifecycle does not retry
 automatically. The stored `Promise` rethrows the original rejection. Consumers
 must handle it. An ignored rejection remains visible to the runtime.
 
 If disposal starts while a `Promise` is pending, the lifecycle keeps ownership.
-`disposeAsync()` reports a later rejection in its `DisposalError`.
+`disposeAsync()` reports a later rejection in its `DisposalError`, also when
+the rejection arrives while the cleanup still waits for a consumer or for a
+free slot.
 
 `dispose()` starts the cleanup chain but cannot wait for it. Its `DisposalError`
 contains a `TypeError` that tells the caller to use `disposeAsync()`.
