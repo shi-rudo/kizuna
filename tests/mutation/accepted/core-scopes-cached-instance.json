@@ -15,18 +15,6 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "isPromiseLike(candidate)",
-			"replacement": "true",
-			"context": [
-				"for (const candidate of resolved) {",
-				"if (isPromiseLike(candidate)) {",
-				"Promise.resolve(candidate).then("
-			],
-			"kind": "equivalent",
-			"reason": "A candidate that is not Promise-like settles to itself, and resolved.has(settled) already marks such a value as an alias. Only a then getter that returns a function on a second read after it returned none on the first could tell the difference."
-		},
-		{
-			"mutator": "ConditionalExpression",
 			"original": "this._creating",
 			"replacement": "true",
 			"context": [

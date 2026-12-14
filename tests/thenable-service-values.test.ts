@@ -111,3 +111,22 @@ describe("a thenable whose then method throws", () => {
 		await container.disposeAsync();
 	});
 });
+
+describe("a dependency that is a Promise whose own then is not callable", () => {
+	it("lets an async consumer resolve", async () => {
+		const dependency = Promise.resolve("ready");
+		// biome-ignore lint/suspicious/noThenProperty: the test hides the inherited then
+		Object.defineProperty(dependency, "then", {
+			value: undefined,
+			configurable: true,
+		});
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("dependency", () => dependency)
+			.registerSingletonFactory("consumer", ["dependency"], async () => "value")
+			.build();
+
+		expect(container.get("dependency")).toBe(dependency);
+		await expect(container.get("consumer")).resolves.toBe("value");
+		await container.disposeAsync();
+	});
+});

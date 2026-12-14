@@ -1,5 +1,35 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder, interfaceToken } from "../src";
+import { ContainerBuilder, DisposalError, interfaceToken } from "../src";
+
+type BunRuntime = { gc(force: boolean): void };
+
+/** Runs a full garbage collection in Node.js and in Bun. */
+const collectGarbage: () => void = (() => {
+	const exposed = (globalThis as { gc?: () => void }).gc;
+	if (typeof exposed === "function") {
+		return () => exposed();
+	}
+	const bun = (globalThis as { Bun?: BunRuntime }).Bun;
+	if (bun) {
+		return () => bun.gc(true);
+	}
+	setFlagsFromString("--expose-gc");
+	return runInNewContext("gc") as () => void;
+})();
+
+/**
+ * Collects garbage until `ref` is empty, ten times at most. A WeakRef keeps
+ * its target until the current task ends, so each try waits for a new task.
+ */
+const isCollected = async (ref: WeakRef<object>): Promise<boolean> => {
+	for (let attempt = 0; attempt < 10 && ref.deref() !== undefined; attempt++) {
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		collectGarbage();
+	}
+	return ref.deref() === undefined;
+};
 
 describe("borrowSingletonFrom()", () => {
 	it("resolves the singleton from the source container", () => {
@@ -411,5 +441,37 @@ describe("borrowSingletonFrom()", () => {
 			"repository",
 			"shared",
 		]);
+	});
+});
+
+describe("a borrower whose disposeAsync() was aborted", () => {
+	it("keeps no reference to the source container", async () => {
+		const held: unknown[] = [];
+		const source = await (async () => {
+			const container = new ContainerBuilder()
+				.registerSingletonFactory("config", () => ({ region: "eu" }))
+				.build();
+			const borrower = new ContainerBuilder()
+				.borrowSingletonFrom(container, "config")
+				.registerSingletonFactory("worker", ["config"], () => ({
+					// This cleanup never settles, so the abort abandons the config.
+					[Symbol.asyncDispose]: () => new Promise<void>(() => undefined),
+				}))
+				.build();
+			// An open scope of the borrower still holds the borrowed service.
+			const scope = borrower.startScope();
+			scope.get("config");
+			borrower.get("worker");
+			const controller = new AbortController();
+			const disposal = borrower.disposeAsync({ signal: controller.signal });
+			await Promise.resolve();
+			controller.abort(new Error("shutdown limit reached"));
+			await expect(disposal).rejects.toBeInstanceOf(DisposalError);
+			held.push(borrower, scope);
+			return new WeakRef(container);
+		})();
+
+		expect(await isCollected(source)).toBe(true);
+		expect(held).toHaveLength(2);
 	});
 });
