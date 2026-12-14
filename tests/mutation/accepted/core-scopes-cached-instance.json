@@ -15,6 +15,18 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
+			"original": "isPromiseLike(candidate)",
+			"replacement": "true",
+			"context": [
+				"for (const candidate of resolved) {",
+				"if (isPromiseLike(candidate)) {",
+				"void whenFulfilled(candidate, (settled) =>"
+			],
+			"kind": "equivalent",
+			"reason": "After the fix, a throw from Promise.resolve or then is caught. For a value that is not Promise-like, Promise.resolve reads then once, as isPromiseLike does, and settles to the candidate itself, which resolved.has already covers. Only a then getter that changes between reads, or a read of constructor, could tell the difference."
+		},
+		{
+			"mutator": "ConditionalExpression",
 			"original": "this._creating",
 			"replacement": "true",
 			"context": [
@@ -38,18 +50,6 @@
 			"reason": "clear() runs only at the end of dispose() and disposeAsync(). The service wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again, and the rejection observer evicts nothing once the lifecycle is closed."
 		},
 		{
-			"mutator": "BooleanLiteral",
-			"original": "false",
-			"replacement": "true",
-			"context": [
-				"this._initialized = false;",
-				"this._alias = false;",
-				"this._cleanup = null;"
-			],
-			"kind": "equivalent",
-			"reason": "After clear() only cleanupWhenFulfilled() reads _alias, for a pending non-alias Promise value. The alias observer of that Promise was attached first and assigns _alias before that read; a rejected Promise has no cleanup."
-		},
-		{
 			"mutator": "ConditionalExpression",
 			"original": "this._instance === instance",
 			"replacement": "true",
@@ -59,7 +59,7 @@
 				"this._instance = undefined;"
 			],
 			"kind": "equivalent",
-			"reason": "Once create() attaches this observer, it stores the value unless the lifecycle closes first: a dependency that cannot be inspected counts as unknown and does not stop the creation. Until the close, only this observer removes its own value, and a new value is created only into an empty cache. So whenever the observer runs on an open lifecycle, the cache still holds this value. The check stays as protection."
+			"reason": "Once create() attaches this observer, it stores the value unless the lifecycle closes first: observing the value and the dependencies goes through whenFulfilled(), which never throws. Until the close, only this observer removes its own value, and a new value is created only into an empty cache. So whenever the observer runs on an open lifecycle, the cache still holds this value. The check stays as protection."
 		},
 		{
 			"mutator": "ConditionalExpression",

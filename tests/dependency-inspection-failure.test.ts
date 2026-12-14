@@ -241,3 +241,31 @@ describe("a factory Promise whose then getter throws on a later read", () => {
 		expect(cleanups).toBe(1);
 	});
 });
+
+describe("a factory Promise that no then can observe", () => {
+	it("makes dispose() report cleanup that it cannot wait for", () => {
+		const service = withThenReads(Promise.resolve({}), ["none", "none"]);
+		Object.defineProperty(service, "constructor", {
+			configurable: true,
+			get(): never {
+				throw new Error("constructor failed");
+			},
+		});
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("service", () => service)
+			.build();
+		container.get("service");
+
+		const error = (() => {
+			try {
+				container.dispose();
+			} catch (caught) {
+				return caught;
+			}
+			return undefined;
+		})();
+
+		expect(error).toBeInstanceOf(DisposalError);
+		expect((error as DisposalError).errors[0]).toBeInstanceOf(TypeError);
+	});
+});
