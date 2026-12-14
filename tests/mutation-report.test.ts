@@ -119,6 +119,7 @@ describe("compareSurvivors", () => {
 			{
 				file: "src/state.ts",
 				line: 2,
+				occurrence: 1,
 				mutator: "ConditionalExpression",
 				original: "state.closed",
 				replacement: "false",
@@ -276,6 +277,44 @@ describe("compareSurvivors", () => {
 		expect(result.ambiguous).toEqual([
 			{ file: "src/state.ts", ...entry, matches: 2 },
 		]);
+	});
+
+	it("tells identical mutants apart by the occurrence of an entry", () => {
+		const entry = {
+			...messageEntry,
+			context: [
+				"export function open(state) {",
+				'throw new Error("not open");',
+				"}",
+			],
+			occurrence: 2,
+		};
+
+		const result = compareSurvivors({
+			report: report(messageInOpen("Killed", 9), messageInOpen("Survived", 12)),
+			accepted: accepted(entry),
+		});
+
+		expect(result).toMatchObject({ unexplained: [], stale: [], ambiguous: [] });
+	});
+
+	it("does not let an entry with an occurrence explain another one", () => {
+		const result = compareSurvivors({
+			report: report(message("Survived")),
+			accepted: accepted({ ...messageEntry, occurrence: 2 }),
+		});
+
+		expect(result.unexplained).toHaveLength(1);
+		expect(result.stale).toHaveLength(1);
+	});
+
+	it.each([0, 1.5, "2"])("rejects the occurrence %j", (occurrence) => {
+		const result = compareSurvivors({
+			report: report(message("Survived")),
+			accepted: accepted({ ...messageEntry, occurrence }),
+		});
+
+		expect(result.invalid).toHaveLength(1);
 	});
 });
 

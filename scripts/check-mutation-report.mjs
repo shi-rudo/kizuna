@@ -34,8 +34,8 @@ print(
 // A crash is not a failed assertion. It does not fail the check, but it is
 // listed so that a reviewer sees which mutants no test decided.
 print("Mutants that crashed the test run (not counted)", crashed);
-// An ambiguous entry fits a mutant at another place too. Explain the places
-// one by one with a count, or kill the mutants.
+// An ambiguous entry fits a mutant at another place too. Give it the
+// occurrence of its mutant, or kill the mutants.
 print("Accepted entries that fit more mutants than their count", ambiguous);
 
 if (unexplained.length + stale.length + invalid.length + ambiguous.length > 0) {
