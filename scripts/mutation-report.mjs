@@ -67,6 +67,12 @@ const keyOf = (
 ) =>
 	JSON.stringify([file, mutator, original, replacement, context, occurrence]);
 
+const bySourcePosition = ({ location: a }, { location: b }) =>
+	a.start.line - b.start.line ||
+	a.start.column - b.start.column ||
+	a.end.line - b.end.line ||
+	a.end.column - b.end.column;
+
 const isPositiveInteger = (value) => Number.isInteger(value) && value >= 1;
 
 const isValidEntry = (entry) =>
@@ -121,7 +127,9 @@ export const compareSurvivors = ({ report, accepted }) => {
 	const matches = new Map();
 	for (const [file, { source, mutants }] of Object.entries(report.files)) {
 		const lines = source.split("\n");
-		for (const mutant of mutants) {
+		// The report lists mutants in the order their runs finished. Numbering
+		// occurrences needs a stable order: the position in the source.
+		for (const mutant of [...mutants].sort(bySourcePosition)) {
 			const original = originalCode(lines, mutant.location);
 			const replacement = oneLine(mutant.replacement);
 			const context = contextOf(lines, mutant.location.start.line);

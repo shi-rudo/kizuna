@@ -316,6 +316,25 @@ describe("compareSurvivors", () => {
 
 		expect(result.invalid).toHaveLength(1);
 	});
+
+	it("numbers identical mutants in source order, not in report order", () => {
+		const entry = {
+			...messageEntry,
+			context: [
+				"export function open(state) {",
+				'throw new Error("not open");',
+				"}",
+			],
+			occurrence: 2,
+		};
+
+		const result = compareSurvivors({
+			report: report(messageInOpen("Survived", 12), messageInOpen("Killed", 9)),
+			accepted: accepted(entry),
+		});
+
+		expect(result).toMatchObject({ unexplained: [], stale: [] });
+	});
 });
 
 describe("readAcceptedSurvivors", () => {
