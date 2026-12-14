@@ -48,6 +48,7 @@
     "separate-service-provider-token",
     "shared-async-disposal",
     "shutdown-during-creation",
+    "shutdown-ownership",
     "single-interface-key",
     "singleton-resolution-through-the-root",
     "skill-progressive-disclosure",
