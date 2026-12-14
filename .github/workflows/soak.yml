@@ -31,7 +31,7 @@ jobs:
         runtime: [node, bun]
 
     env:
-      # format() keeps a 0, so the check below rejects it.
+      # The check below validates the number before the shell uses it.
       SOAK_MINUTES: ${{ format('{0}', inputs.minutes) }}
       KIZUNA_SOAK_SAMPLE_SECONDS: '60'
 
