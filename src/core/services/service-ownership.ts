@@ -71,14 +71,10 @@ export class RootOwnership implements ServiceOwnership, RootState {
 	}
 
 	/** The root holds every registration, so a key it does not hold has none. */
-	obtainSingle(): undefined {
-		return undefined;
-	}
+	obtainSingle(): undefined {}
 
 	/** The root holds every registration, so a key it does not hold has none. */
-	obtainGroup(): undefined {
-		return undefined;
-	}
+	obtainGroup(): undefined {}
 
 	ownedAt(index: number): ServiceWrapper | undefined {
 		return this.catalog.order[index];
@@ -156,13 +152,13 @@ export class ScopeOwnership implements ServiceOwnership {
 		return this.created.get(index);
 	}
 
-	/** Closes the created services in registration order. */
+	/**
+	 * Closes the created services. Closing only marks a lifecycle as closed
+	 * and runs no code of the service, so the order does not matter.
+	 */
 	close(mode: DisposalMode, diagnostics: DiagnosticsReporter): void {
-		const indices = [...this.created.keys()].sort(
-			(left, right) => left - right,
-		);
-		for (const index of indices) {
-			this.created.get(index)?.close(mode, diagnostics);
+		for (const service of this.created.values()) {
+			service.close(mode, diagnostics);
 		}
 	}
 
