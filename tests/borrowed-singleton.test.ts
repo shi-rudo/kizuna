@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder, interfaceToken } from "../src";
+import { ContainerBuilder, interfaceToken, SingletonBorrowError } from "../src";
 
 describe("borrowSingletonFrom()", () => {
 	it("resolves the singleton from the source container", () => {
@@ -81,6 +81,51 @@ describe("borrowSingletonFrom()", () => {
 				"Logger" as never,
 			),
 		).toThrow("The source returned an invalid singleton reference");
+	});
+
+	it.each([
+		null,
+		undefined,
+	])("rejects a borrow capability that returns %s as the reference", (reference) => {
+		const source = {
+			[Symbol.for("@shirudo/kizuna.borrowable-source.v1")]() {
+				return reference;
+			},
+		};
+
+		let error: unknown;
+		try {
+			new ContainerBuilder().borrowSingletonFrom(
+				source as never,
+				"Logger" as never,
+			);
+		} catch (caught) {
+			error = caught;
+		}
+
+		expect(error).toBeInstanceOf(SingletonBorrowError);
+		expect(error).toMatchObject({
+			code: "SINGLETON_BORROW_FAILED",
+			reason: "INVALID_REFERENCE",
+		});
+	});
+
+	it("accepts a reference that is a function with a resolve method", () => {
+		const logger = {};
+		const reference = Object.assign(() => undefined, {
+			resolve: () => logger,
+		});
+		const source = {
+			[Symbol.for("@shirudo/kizuna.borrowable-source.v1")]() {
+				return reference;
+			},
+		};
+
+		const borrower = new ContainerBuilder()
+			.borrowSingletonFrom(source as never, "Logger" as never)
+			.build();
+
+		expect(borrower.get("Logger" as never)).toBe(logger);
 	});
 
 	it("rejects a missing source key at runtime", () => {

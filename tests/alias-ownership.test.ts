@@ -235,6 +235,23 @@ describe("values that the alias rule leaves to the registration that returns the
 		expect(db.cleanups).toBe(1);
 	});
 
+	it("cleans up a transient member of a multi-registration key that a singleton factory returns", () => {
+		const container = new ContainerBuilder()
+			.addTransientFactory("conns", countingPool)
+			.addTransientFactory("conns", countingPool)
+			.registerSingletonFactory(
+				"db",
+				(current) =>
+					current.getAll("conns")[0] as ReturnType<typeof countingPool>,
+			)
+			.build();
+		const db = container.get("db");
+
+		container.dispose();
+
+		expect(db.cleanups).toBe(1);
+	});
+
 	it("cleans up an element of an array that a singleton returns", () => {
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("list", () => [countingPool()])
