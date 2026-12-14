@@ -59,7 +59,7 @@
 				"this._instance = undefined;"
 			],
 			"kind": "equivalent",
-			"reason": "Until the close, only this observer removes its own value from the cache, and create() stores a new value only in an empty cache, so the cache still holds this value whenever the observer runs on an open lifecycle. The check stays as protection."
+			"reason": "Once create() attaches this observer, it stores the value unless the lifecycle closes first: a dependency that cannot be inspected counts as unknown and does not stop the creation. Until the close, only this observer removes its own value, and a new value is created only into an empty cache. So whenever the observer runs on an open lifecycle, the cache still holds this value. The check stays as protection."
 		},
 		{
 			"mutator": "ConditionalExpression",
