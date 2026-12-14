@@ -1,0 +1,137 @@
+{
+	"file": "src/api/build-options.ts",
+	"survivors": [
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Build options must be a plain object.\"",
+			"replacement": "\"\"",
+			"context": [
+				"received,",
+				"\"Build options must be a plain object.\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Build option 'validation' must be ${alternatives(validationModes)}.`",
+			"replacement": "``",
+			"context": [
+				"received.validation,",
+				"`Build option 'validation' must be ${alternatives(validationModes)}.`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Build option 'maxAsyncDisposalConcurrency' must be a positive integer.\"",
+			"replacement": "\"\"",
+			"context": [
+				"limit,",
+				"\"Build option 'maxAsyncDisposalConcurrency' must be a positive integer.\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Build option 'diagnostics' must be a plain object with a listener.\"",
+			"replacement": "\"\"",
+			"context": [
+				"options,",
+				"\"Build option 'diagnostics' must be a plain object with a listener.\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Build option 'diagnostics.listener' must be a function.\"",
+			"replacement": "\"\"",
+			"context": [
+				"listener,",
+				"\"Build option 'diagnostics.listener' must be a function.\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Build option 'diagnostics.level' must be ${alternatives(diagnosticLevels)}.`",
+			"replacement": "``",
+			"context": [
+				"options.level,",
+				"`Build option 'diagnostics.level' must be ${alternatives(diagnosticLevels)}.`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"Build option 'diagnostics.onListenerError' must be a function.\"",
+			"replacement": "\"\"",
+			"context": [
+				"onListenerError,",
+				"\"Build option 'diagnostics.onListenerError' must be a function.\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "(value) => `'${value}'`",
+			"replacement": "() => undefined",
+			"context": [
+				"function alternatives(values: readonly string[]): string {",
+				"return values.map((value) => `'${value}'`).join(\" or \");",
+				"}"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return values.map((value) => `'${value}'`).join(\" or \"); }",
+			"replacement": "{}",
+			"context": [
+				"/** Lists the allowed values for an error message, for example `'eager' or 'deferred'`. */",
+				"function alternatives(values: readonly string[]): string {",
+				"return values.map((value) => `'${value}'`).join(\" or \");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\" or \"",
+			"replacement": "\"\"",
+			"context": [
+				"function alternatives(values: readonly string[]): string {",
+				"return values.map((value) => `'${value}'`).join(\" or \");",
+				"}"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`'${value}'`",
+			"replacement": "``",
+			"context": [
+				"function alternatives(values: readonly string[]): string {",
+				"return values.map((value) => `'${value}'`).join(\" or \");",
+				"}"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		}
+	]
+}
