@@ -1,0 +1,125 @@
+{
+	"file": "src/core/services/service-wrapper.ts",
+	"survivors": [
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"dependencies: string[],",
+				"injects = false,",
+				"// The declared keys are known edges, so their lookups drop no plan."
+			],
+			"kind": "equivalent",
+			"reason": "Only the borrowed singleton registration uses the default. Its lifecycle resolves through the source container and never asks the wrapper for factory arguments."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Cannot resolve disposed service '${this._name}'`",
+			"replacement": "``",
+			"context": [
+				"throw new ContainerDisposedError(",
+				"`Cannot resolve disposed service '${this._name}'`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message of ContainerDisposedError changes; the class and its code stay the same."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!this._lifecycle",
+			"replacement": "false",
+			"context": [
+				"createScope(): ServiceWrapper {",
+				"if (!this._lifecycle) {",
+				"throw new ContainerDisposedError();"
+			],
+			"kind": "equivalent",
+			"reason": "Only ScopeOwnership calls createScope(), after ensureRootOpen(). The root closes before it disposes any wrapper, so a root wrapper that a scope asks for is never disposed."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ throw new ContainerDisposedError(); }",
+			"replacement": "{}",
+			"context": [
+				"createScope(): ServiceWrapper {",
+				"if (!this._lifecycle) {",
+				"throw new ContainerDisposedError();"
+			],
+			"kind": "equivalent",
+			"reason": "The branch never runs: only ScopeOwnership calls createScope(), after ensureRootOpen(), and the root closes before it disposes any wrapper."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "throw new ContainerDisposedError();",
+			"replacement": ";",
+			"context": [
+				"if (!this._lifecycle) {",
+				"throw new ContainerDisposedError();",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "The branch never runs: only ScopeOwnership calls createScope(), after ensureRootOpen(), and the root closes before it disposes any wrapper."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._lifecycle",
+			"replacement": "true",
+			"context": [
+				"close(mode: DisposalMode, diagnostics: DiagnosticsReporter): void {",
+				"if (this._lifecycle) {",
+				"const operation: DisposalOperation ="
+			],
+			"kind": "equivalent",
+			"reason": "A wrapper is closed once, by the one container that owns it, before its cleanup. The container guards against a second disposal, and a scope gets its own wrappers, so close() never meets a disposed wrapper."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._lifecycle",
+			"replacement": "true",
+			"context": [
+				"dispose(): void {",
+				"if (this._lifecycle) {",
+				"const lifecycle = this._lifecycle;"
+			],
+			"kind": "equivalent",
+			"reason": "A wrapper is disposed once, by the one container that owns it. The container guards against a second disposal, and a scope gets its own wrappers, so dispose() never meets a disposed wrapper."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._lifecycle",
+			"replacement": "true",
+			"context": [
+				"async disposeAsync(): Promise<void> {",
+				"if (this._lifecycle) {",
+				"const lifecycle = this._lifecycle;"
+			],
+			"kind": "equivalent",
+			"reason": "A wrapper is disposed once, by the one container that owns it. The container guards against a second disposal, and a scope gets its own wrappers, so disposeAsync() never meets a disposed wrapper."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "this._lifecycle?.needsCleanup",
+			"replacement": "this._lifecycle.needsCleanup",
+			"context": [
+				"needsCleanup(): boolean {",
+				"return this._lifecycle?.needsCleanup === true;",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "disposeByPlan reads needsCleanup() only before it starts the cleanup of a wrapper, and nothing else calls it, so the lifecycle is always set here."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this._lifetime === \"singleton\"",
+			"replacement": "true",
+			"context": [
+				"ownsSingletonValue(): boolean {",
+				"return this._lifetime === \"singleton\" && this._valueOwnership === \"owned\";",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "The only caller, the borrow check of the container, rejects a registration whose lifetime is not singleton before it calls ownsSingletonValue()."
+		}
+	]
+}

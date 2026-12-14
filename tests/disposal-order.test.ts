@@ -1,6 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { ContainerBuilder } from "../src/api/container-builder";
 
+/** A value whose async cleanup hook records its name when it starts. */
+const recordedAsync = (name: string, events: string[]) => ({
+	async [Symbol.asyncDispose](): Promise<void> {
+		events.push(name);
+	},
+});
+
+/** A value whose async cleanup hook records its start and waits for a gate. */
+const gatedAsync = (name: string, events: string[]) => {
+	let finish: () => void = () => undefined;
+	const gate = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	return {
+		finish: () => finish(),
+		value: {
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push(`${name}:start`);
+				await gate;
+				events.push(`${name}:end`);
+			},
+		},
+	};
+};
+
+const flushMicrotasks = async (): Promise<void> => {
+	for (let round = 0; round < 20; round++) {
+		await Promise.resolve();
+	}
+};
+
 describe("dependency-aware disposal order", () => {
 	it("disposes a consumer before its dependency", () => {
 		const events: string[] = [];
@@ -379,5 +410,181 @@ describe("dependency-aware disposal order", () => {
 		await container.disposeAsync();
 
 		expect(events).toEqual(["consumer", "dependency"]);
+	});
+});
+
+describe("disposal plan order", () => {
+	it("disposes a container without registrations", async () => {
+		expect(() => new ContainerBuilder().build().dispose()).not.toThrow();
+		await expect(
+			new ContainerBuilder().build().disposeAsync(),
+		).resolves.toBeUndefined();
+	});
+
+	it("disposes a service whose declared dependency has no registration", async () => {
+		const events: string[] = [];
+		const build = () =>
+			new ContainerBuilder()
+				.registerSingletonFactory(
+					"consumer",
+					() => ({
+						dispose(): void {
+							events.push("consumer");
+						},
+					}),
+					"missing" as never,
+				)
+				.build({ validation: "deferred" });
+
+		const syncContainer = build();
+		syncContainer.get("consumer");
+		syncContainer.dispose();
+		const asyncContainer = build();
+		asyncContainer.get("consumer");
+		await asyncContainer.disposeAsync();
+
+		expect(events).toEqual(["consumer", "consumer"]);
+	});
+
+	it("starts the cleanups of a circular group in registration order", async () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory(
+				"first",
+				() => recordedAsync("first", events),
+				"second" as never,
+			)
+			.registerSingletonFactory(
+				"second",
+				() => recordedAsync("second", events),
+				"third" as never,
+			)
+			.registerSingletonFactory(
+				"third",
+				() => recordedAsync("third", events),
+				"first",
+			)
+			.build({ validation: "deferred" });
+		container.get("third");
+		container.get("second");
+		container.get("first");
+
+		await container.disposeAsync();
+
+		expect(events).toEqual(["first", "second", "third"]);
+	});
+
+	it("starts the dependencies of a consumer in registration order, not in declaration order", async () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("first", () => recordedAsync("first", events))
+			.registerSingletonFactory("second", () => recordedAsync("second", events))
+			.registerSingletonFactory(
+				"consumer",
+				() => recordedAsync("consumer", events),
+				"second",
+				"first",
+			)
+			.build();
+		container.get("first");
+		container.get("second");
+		container.get("consumer");
+
+		await container.disposeAsync();
+
+		expect(events).toEqual(["consumer", "first", "second"]);
+	});
+
+	it("cleans up every member of a circular group that a scope created, in registration order", async () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerScopedFactory(
+				"first",
+				() => recordedAsync("first", events),
+				"second" as never,
+			)
+			.registerScopedFactory(
+				"second",
+				() => recordedAsync("second", events),
+				"first",
+			)
+			.build({ validation: "deferred" });
+		const scope = container.startScope();
+		scope.get("second");
+		scope.get("first");
+
+		await scope.disposeAsync();
+
+		expect(events).toEqual(["first", "second"]);
+	});
+
+	it("starts a circular group of a scope at the registration of its first member, also one the scope did not create", async () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerScopedFactory(
+				"first",
+				() => recordedAsync("first", events),
+				"third" as never,
+			)
+			.registerScopedFactory("second", () => recordedAsync("second", events))
+			.registerScopedFactory(
+				"third",
+				() => recordedAsync("third", events),
+				"first",
+			)
+			.build({ validation: "deferred", maxAsyncDisposalConcurrency: 1 });
+		const scope = container.startScope();
+		scope.get("second");
+		scope.get("third");
+
+		await scope.disposeAsync();
+
+		// The group of "third" counts from "first", which comes before "second".
+		expect(events).toEqual(["third", "second"]);
+	});
+
+	it("starts the dependencies of a scoped consumer in registration order", async () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerScopedFactory("first", () => recordedAsync("first", events))
+			.registerScopedFactory("second", () => recordedAsync("second", events))
+			.registerScopedFactory(
+				"consumer",
+				() => recordedAsync("consumer", events),
+				"second",
+				"first",
+			)
+			.build();
+		const scope = container.startScope();
+		scope.get("first");
+		scope.get("second");
+		scope.get("consumer");
+
+		await scope.disposeAsync();
+
+		expect(events).toEqual(["consumer", "first", "second"]);
+	});
+
+	it("keeps a scope's order through a dependency that the scope did not create", async () => {
+		const events: string[] = [];
+		const consumer = gatedAsync("consumer", events);
+		const container = new ContainerBuilder()
+			.registerScopedFactory("dependency", () =>
+				recordedAsync("dependency", events),
+			)
+			.registerScopedFactory("middle", () => ({}), "dependency")
+			.registerScopedFactory("consumer", () => consumer.value, "middle")
+			.build();
+		const scope = container.startScope();
+		scope.get("dependency");
+		scope.get("consumer");
+
+		const disposal = scope.disposeAsync();
+		await flushMicrotasks();
+		expect(events).toEqual(["consumer:start"]);
+
+		consumer.finish();
+		await disposal;
+		expect(events).toEqual(["consumer:start", "consumer:end", "dependency"]);
 	});
 });

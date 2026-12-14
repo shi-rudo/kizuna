@@ -412,6 +412,36 @@ describe("disposal order from observed lookups", () => {
 		expect(events).toEqual(["app", "pool", "reader"]);
 	});
 
+	it("orders a consumer before a looked-up dependency that sits on top of a circular group", async () => {
+		const events: string[] = [];
+		const entry = gatedResource("entry", events);
+		const consumer = gatedResource("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("first", () => ({}), "second" as never)
+			.registerSingletonFactory("second", () => ({}), "first")
+			.registerSingletonFactory("entry", () => entry.value, "first")
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("entry");
+				return consumer.value;
+			})
+			.build({ validation: "deferred" });
+		container.get("consumer");
+		entry.finish();
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		expect(events).toEqual(["consumer:start"]);
+
+		consumer.finish();
+		await disposal;
+		expect(events).toEqual([
+			"consumer:start",
+			"consumer:end",
+			"entry:start",
+			"entry:end",
+		]);
+	});
+
 	it("waits for a consumer before the cleanup of a multi-registration key that its factory looked up", async () => {
 		const events: string[] = [];
 		const consumer = gatedResource("consumer", events);

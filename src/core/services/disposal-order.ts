@@ -100,10 +100,6 @@ export function createDisposalSequence(
 export function createDisposalPlan(
 	registrationOrder: readonly DisposalNode[],
 ): DisposalPlan {
-	if (registrationOrder.length === 0) {
-		return { groups: [], rootGroups: [] };
-	}
-
 	const indicesByKey = new Map<string, number[]>();
 	registrationOrder.forEach((node, index) => {
 		const key = node.getName();
@@ -118,11 +114,11 @@ export function createDisposalPlan(
 	const edges: number[][] = registrationOrder.map(() => []);
 	const reverseEdges: number[][] = registrationOrder.map(() => []);
 
+	// A key that a registration declares twice adds its edge twice. That
+	// changes no component and no group edge.
 	const addEdge = (consumerIndex: number, dependencyIndex: number): void => {
-		if (!edges[consumerIndex].includes(dependencyIndex)) {
-			edges[consumerIndex].push(dependencyIndex);
-			reverseEdges[dependencyIndex].push(consumerIndex);
-		}
+		edges[consumerIndex].push(dependencyIndex);
+		reverseEdges[dependencyIndex].push(consumerIndex);
 	};
 	/** True if `from` reaches `to` along the edges added so far. */
 	const reaches = (from: number, to: number): boolean => {
@@ -210,11 +206,7 @@ export function createDisposalPlan(
 
 /** Maps each registration index to the index of its group in the plan. */
 export function createGroupIndex(plan: DisposalPlan): readonly number[] {
-	const registrationCount = plan.groups.reduce(
-		(count, group) => count + group.members.length,
-		0,
-	);
-	const groupOf = new Array<number>(registrationCount);
+	const groupOf: number[] = [];
 	plan.groups.forEach((group, groupIndex) => {
 		for (const index of group.members) {
 			groupOf[index] = groupIndex;
