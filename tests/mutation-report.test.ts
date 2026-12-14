@@ -335,6 +335,25 @@ describe("compareSurvivors", () => {
 
 		expect(result).toMatchObject({ unexplained: [], stale: [] });
 	});
+
+	it("reports entries of a file that the report does not contain as stale", () => {
+		const result = compareSurvivors({
+			report: report(),
+			accepted: [{ file: "src/other.ts", survivors: [messageEntry] }],
+		});
+
+		expect(result.stale).toHaveLength(1);
+	});
+
+	it("skips entries of a file that a partial report does not contain", () => {
+		const result = compareSurvivors({
+			report: report(),
+			accepted: [{ file: "src/other.ts", survivors: [messageEntry] }],
+			onlyReportedFiles: true,
+		});
+
+		expect(result.stale).toEqual([]);
+	});
 });
 
 describe("readAcceptedSurvivors", () => {

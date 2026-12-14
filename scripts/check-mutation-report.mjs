@@ -1,10 +1,15 @@
 // Fails when a mutant survives that tests/mutation/accepted does not explain,
 // or when an accepted entry no longer matches a surviving mutant.
-// Usage: node scripts/check-mutation-report.mjs [report.json]
+// Usage: node scripts/check-mutation-report.mjs [--only-reported-files] [report.json]
+// --only-reported-files is for a run over some files (--mutate): it skips the
+// entries of files that the report does not contain.
 import { readFileSync } from "node:fs";
 import { compareSurvivors, readAcceptedSurvivors } from "./mutation-report.mjs";
 
-const reportPath = process.argv[2] ?? "reports/mutation/mutation.json";
+const args = process.argv.slice(2);
+const onlyReportedFiles = args.includes("--only-reported-files");
+const reportPath =
+	args.find((arg) => !arg.startsWith("--")) ?? "reports/mutation/mutation.json";
 const acceptedDir = "tests/mutation/accepted";
 
 const report = JSON.parse(readFileSync(reportPath, "utf8"));
@@ -13,6 +18,7 @@ const accepted = readAcceptedSurvivors(acceptedDir);
 const { unexplained, stale, invalid, crashed, ambiguous } = compareSurvivors({
 	report,
 	accepted,
+	onlyReportedFiles,
 });
 
 const print = (title, rows) => {
