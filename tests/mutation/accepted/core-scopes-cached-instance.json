@@ -104,7 +104,7 @@
 			"context": ["}", "} finally {", "this.clear();"],
 			"occurrence": 1,
 			"kind": "equivalent",
-			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
 		},
 		{
 			"mutator": "CallExpression",
@@ -113,7 +113,7 @@
 			"context": ["} finally {", "this.clear();", "}"],
 			"occurrence": 1,
 			"kind": "equivalent",
-			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -146,7 +146,7 @@
 			"context": ["}", "} finally {", "this.clear();"],
 			"occurrence": 2,
 			"kind": "equivalent",
-			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
 		},
 		{
 			"mutator": "CallExpression",
@@ -155,7 +155,7 @@
 			"context": ["} finally {", "this.clear();", "}"],
 			"occurrence": 2,
 			"kind": "equivalent",
-			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
 		},
 		{
 			"mutator": "BlockStatement",
@@ -167,7 +167,7 @@
 				"this._instance = undefined;"
 			],
 			"kind": "equivalent",
-			"reason": "clear() releases the cached references at the end of the one disposal. The wrapper has dropped the lifecycle by then, so getInstance() and needsCleanup are never called again; the rejection observer evicts nothing once the lifecycle is closed, and the alias observer of a pending Promise rewrites _alias before cleanupWhenFulfilled() reads it. Only garbage collection could tell."
+			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
 		}
 	]
 }
