@@ -10,7 +10,8 @@ entries in `accepted/`. The run fails when:
 - a mutant survives, is not covered by any test, or is skipped by a comment in
   the source, and no entry explains it, or
 - an entry explains no surviving mutant (the entry is stale), or
-- an entry has no valid `kind`, `reason`, `context`, or `count`.
+- an entry has no valid `kind`, `reason`, `context`, or `count`, or
+- an entry fits more mutants than its `count` (it is ambiguous).
 
 The check also lists the mutants that crashed the test run. They do not fail
 the check, because no assertion decided them; read them anyway.
@@ -39,7 +40,7 @@ There is one file per source file, for example
 			"mutator": "StringLiteral",
 			"original": "\"not open\"",
 			"replacement": "\"\"",
-			"context": "throw new Error(\"not open\");",
+			"context": ["}", "throw new Error(\"not open\");", "}"],
 			"kind": "message",
 			"reason": "Callers branch on the error code, not on the message."
 		}
@@ -48,10 +49,13 @@ There is one file per source file, for example
 ```
 
 `original` is the mutated code on one line, with whitespace collapsed.
-`context` is the whole source line on which the mutant starts, so an entry
-cannot explain the same mutant at another place. Copy `mutator`, `original`,
-`replacement`, and `context` from the output of the check. An optional
-`count` (a positive integer) explains more than one identical mutant.
+`context` is the source line on which the mutant starts, with the nearest
+non-blank line before and after it, so an entry does not move to the same
+mutant at another place when tests change. If an entry still fits more
+mutants than its `count`, the check fails and lists it as ambiguous. Copy
+`mutator`, `original`, `replacement`, and `context` from the output of the
+check. An optional `count` (a positive integer) explains more than one
+identical mutant.
 
 | `kind` | Use it when |
 | --- | --- |

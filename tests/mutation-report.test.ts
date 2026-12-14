@@ -15,6 +15,12 @@ const source = [
 	'\tthrow new Error("not open");',
 	"}",
 	'export const fail = () => new Error("not open");',
+	"export function open(state) {",
+	'\tthrow new Error("not open");',
+	"}",
+	"export function open(state) {",
+	'\tthrow new Error("not open");',
+	"}",
 ].join("\n");
 
 const mutant = (
@@ -52,6 +58,15 @@ const sameMessageElsewhere = (status: string) =>
 		{ line: 7, column: 47 },
 	);
 
+const messageInOpen = (status: string, line: number) =>
+	mutant(
+		status,
+		"StringLiteral",
+		'""',
+		{ line, column: 18 },
+		{ line, column: 28 },
+	);
+
 const block = (status: string) =>
 	mutant(
 		status,
@@ -73,7 +88,7 @@ const messageEntry = {
 	mutator: "StringLiteral",
 	original: '"not open"',
 	replacement: '""',
-	context: 'throw new Error("not open");',
+	context: ["}", 'throw new Error("not open");', "}"],
 	kind: "message",
 	reason: "Tests assert on error codes, not on message text.",
 };
@@ -85,7 +100,13 @@ describe("compareSurvivors", () => {
 			accepted: [],
 		});
 
-		expect(result).toMatchObject({ unexplained: [], stale: [], invalid: [] });
+		expect(result).toEqual({
+			unexplained: [],
+			stale: [],
+			invalid: [],
+			crashed: [],
+			ambiguous: [],
+		});
 	});
 
 	it("reports a surviving mutant that no entry explains", () => {
@@ -101,7 +122,11 @@ describe("compareSurvivors", () => {
 				mutator: "ConditionalExpression",
 				original: "state.closed",
 				replacement: "false",
-				context: "if (state.closed) {",
+				context: [
+					"export function close(state) {",
+					"if (state.closed) {",
+					"return;",
+				],
 				status: "Survived",
 			},
 		]);
@@ -123,7 +148,13 @@ describe("compareSurvivors", () => {
 			accepted: accepted(messageEntry),
 		});
 
-		expect(result).toMatchObject({ unexplained: [], stale: [], invalid: [] });
+		expect(result).toEqual({
+			unexplained: [],
+			stale: [],
+			invalid: [],
+			crashed: [],
+			ambiguous: [],
+		});
 	});
 
 	it("does not let an entry explain a different replacement", () => {
@@ -214,6 +245,37 @@ describe("compareSurvivors", () => {
 		});
 
 		expect(result.invalid).toHaveLength(1);
+	});
+
+	it("does not let an entry explain the same line between other lines", () => {
+		const result = compareSurvivors({
+			report: report(message("Killed"), messageInOpen("Survived", 9)),
+			accepted: accepted(messageEntry),
+		});
+
+		expect(result.unexplained).toHaveLength(1);
+		expect(result.stale).toHaveLength(1);
+	});
+
+	it("warns when an entry fits more mutants than its count", () => {
+		const entry = {
+			...messageEntry,
+			context: [
+				"export function open(state) {",
+				'throw new Error("not open");',
+				"}",
+			],
+		};
+
+		const result = compareSurvivors({
+			report: report(messageInOpen("Survived", 9), messageInOpen("Killed", 12)),
+			accepted: accepted(entry),
+		});
+
+		expect(result.unexplained).toEqual([]);
+		expect(result.ambiguous).toEqual([
+			{ file: "src/state.ts", ...entry, matches: 2 },
+		]);
 	});
 });
 

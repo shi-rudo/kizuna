@@ -1,9 +1,10 @@
 /**
  * Compares the surviving mutants of a mutation report with the accepted
  * survivors in tests/mutation/accepted. An entry names a mutant by its file,
- * mutator, original code, replacement, and the source line it starts on, so
- * it stays valid when lines move, and it cannot explain the same mutant at
- * another place.
+ * mutator, original code, replacement, and context: the source line it starts
+ * on with the nearest non-blank line before and after it. So an entry stays
+ * valid when lines move, and it rarely fits a second mutant. When it does,
+ * the comparison reports the entry as ambiguous.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,6 +38,22 @@ const originalCode = (lines, { start, end }) => {
 	return oneLine(spanned.join(" "));
 };
 
+const nonBlank = (lines, index, step) => {
+	for (let i = index + step; i >= 0 && i < lines.length; i += step) {
+		const line = oneLine(lines[i]);
+		if (line !== "") {
+			return line;
+		}
+	}
+	return "";
+};
+
+const contextOf = (lines, line) => [
+	nonBlank(lines, line - 1, -1),
+	oneLine(lines[line - 1]),
+	nonBlank(lines, line - 1, 1),
+];
+
 const keyOf = (file, mutator, original, replacement, context) =>
 	JSON.stringify([file, mutator, original, replacement, context]);
 
@@ -44,7 +61,9 @@ const isValidEntry = (entry) =>
 	survivorKinds.includes(entry.kind) &&
 	typeof entry.reason === "string" &&
 	entry.reason.trim() !== "" &&
-	typeof entry.context === "string" &&
+	Array.isArray(entry.context) &&
+	entry.context.length === 3 &&
+	entry.context.every((line) => typeof line === "string") &&
 	(entry.count === undefined ||
 		(Number.isInteger(entry.count) && entry.count >= 1));
 
@@ -77,17 +96,30 @@ export const compareSurvivors = ({ report, accepted }) => {
 				entry.replacement,
 				entry.context,
 			);
-			const slot = budget.get(key) ?? { file, entry, left: 0 };
+			const slot = budget.get(key) ?? { file, entry, left: 0, total: 0 };
 			slot.left += entry.count ?? 1;
+			slot.total += entry.count ?? 1;
 			budget.set(key, slot);
 		}
 	}
 
 	const unexplained = [];
 	const crashed = [];
+	const matches = new Map();
 	for (const [file, { source, mutants }] of Object.entries(report.files)) {
 		const lines = source.split("\n");
 		for (const mutant of mutants) {
+			const original = originalCode(lines, mutant.location);
+			const replacement = oneLine(mutant.replacement);
+			const context = contextOf(lines, mutant.location.start.line);
+			const key = keyOf(
+				file,
+				mutant.mutatorName,
+				original,
+				replacement,
+				context,
+			);
+			matches.set(key, (matches.get(key) ?? 0) + 1);
 			const settled = !unsettled.has(mutant.status);
 			if (settled && !crashes.has(mutant.status)) {
 				continue;
@@ -96,18 +128,16 @@ export const compareSurvivors = ({ report, accepted }) => {
 				file,
 				line: mutant.location.start.line,
 				mutator: mutant.mutatorName,
-				original: originalCode(lines, mutant.location),
-				replacement: oneLine(mutant.replacement),
-				context: oneLine(lines[mutant.location.start.line - 1]),
+				original,
+				replacement,
+				context,
 				status: mutant.status,
 			};
 			if (settled) {
 				crashed.push(row);
 				continue;
 			}
-			const slot = budget.get(
-				keyOf(file, row.mutator, row.original, row.replacement, row.context),
-			);
+			const slot = budget.get(key);
 			if (slot && slot.left > 0) {
 				slot.left -= 1;
 				continue;
@@ -120,5 +150,15 @@ export const compareSurvivors = ({ report, accepted }) => {
 		.filter((slot) => slot.left > 0)
 		.map(({ file, entry }) => ({ file, ...entry }));
 
-	return { unexplained, stale, invalid, crashed };
+	// An entry that fits more mutants than its count could later explain a
+	// mutant at another place without a stale or unexplained row.
+	const ambiguous = [];
+	for (const [key, { file, entry, total }] of budget) {
+		const count = matches.get(key) ?? 0;
+		if (count > total) {
+			ambiguous.push({ file, ...entry, matches: count });
+		}
+	}
+
+	return { unexplained, stale, invalid, crashed, ambiguous };
 };

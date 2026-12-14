@@ -33,10 +33,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      # Some tests run fixtures against the built package.
-      - name: Build package
-        run: pnpm build
-
+      # The script builds the package first: some tests run fixtures against it.
       - name: Run mutation test
         run: pnpm test:mutation
 

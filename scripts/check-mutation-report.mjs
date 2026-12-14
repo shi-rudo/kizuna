@@ -10,7 +10,7 @@ const acceptedDir = "tests/mutation/accepted";
 const report = JSON.parse(readFileSync(reportPath, "utf8"));
 const accepted = readAcceptedSurvivors(acceptedDir);
 
-const { unexplained, stale, invalid, crashed } = compareSurvivors({
+const { unexplained, stale, invalid, crashed, ambiguous } = compareSurvivors({
 	report,
 	accepted,
 });
@@ -34,8 +34,11 @@ print(
 // A crash is not a failed assertion. It does not fail the check, but it is
 // listed so that a reviewer sees which mutants no test decided.
 print("Mutants that crashed the test run (not counted)", crashed);
+// An ambiguous entry fits a mutant at another place too. Explain the places
+// one by one with a count, or kill the mutants.
+print("Accepted entries that fit more mutants than their count", ambiguous);
 
-if (unexplained.length + stale.length + invalid.length > 0) {
+if (unexplained.length + stale.length + invalid.length + ambiguous.length > 0) {
 	process.exitCode = 1;
 } else {
 	console.log("Every surviving mutant has an accepted entry.");
