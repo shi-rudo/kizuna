@@ -39,6 +39,11 @@ creation events. Use `debug` for development and troubleshooting.
 | `SERVICE_CREATED` | `debug` | `serviceKey`, `lifetime`, `container`, `path` | Find services that are created more often than expected |
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` | Find transient values whose cleanup hook nobody calls |
 
+If `SCOPE_STARTED` events grow faster than the `CONTAINER_DISPOSED` events of
+scopes, look for a scope that a response event disposes. Such an event does not fire for a
+request that the client aborts. Dispose the scope in `finally` after the
+handler instead.
+
 `UNAWAITED_CLEANUP_FAILED` covers two cases:
 
 - A singleton or scoped factory disposes its own container with

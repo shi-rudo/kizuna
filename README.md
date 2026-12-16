@@ -511,6 +511,17 @@ Resolve each scoped service from a scope that `startScope()` creates. Each
 scope keeps one value of the service and cleans it up when you dispose the
 scope. A background job or a message handler also needs its own scope.
 
+Dispose a scope only when nothing can still use its services. Never dispose a
+scope from a response event while the handler can still run. Dispose it in
+`finally`, after the work of the handler has finished.
+
+A streaming response outlives its handler. The handler returns when the
+response object exists, but the stream still runs and uses the services of
+the scope. Dispose the scope of a streaming response in a `finally` block of
+the stream itself. That block runs when the stream ends or is cancelled. Or
+read all data before the handler returns. The request wrappers below cover only handlers
+that finish their work before they return.
+
 By default, the root container rejects a scoped service. These calls on the
 root throw a `ScopeRequiredError`:
 
@@ -547,25 +558,137 @@ value for the whole application is correct. An unsupported value throws an
 ### 🌐 **HTTP Request Processing**
 
 ```typescript
+import express, { type NextFunction, type Request, type Response } from 'express';
+
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)              // Shared across all requests
   .registerScoped('RequestContext', RequestContext) // Unique per request
   .registerScoped('UserService', UserService, 'Logger', 'RequestContext')
   .build();
 
-// Express.js middleware
-app.use((req, res, next) => {
-  req.scope = container.startScope(); // Create request scope
-  res.on('finish', () => req.scope.dispose()); // Cleanup when done
-  next();
-});
+type RequestScope = ReturnType<typeof container.startScope>;
+type ScopedHandler = (req: Request, res: Response, scope: RequestScope) => Promise<void>;
 
-app.get('/users/:id', (req, res) => {
-  const userService = req.scope.get('UserService'); // Request-specific instance
-  const user = userService.getUser(req.params.id);
+// The work of the running requests. The shutdown waits for it.
+const inFlight = new Set<Promise<void>>();
+
+// Wraps an Express route handler. The scope lives until the handler has finished.
+function withScope(handler: ScopedHandler) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const work = (async () => {
+      let scope: RequestScope | undefined;
+      try {
+        // Inside try: during shutdown, startScope() throws a ContainerDisposedError.
+        scope = container.startScope(); // Create request scope
+        await handler(req, res, scope);
+      } catch (error) {
+        next(error); // Send the error to the Express error handler
+      } finally {
+        // The handler has finished, so nothing uses the scope anymore.
+        await scope?.disposeAsync().catch((error: unknown) => {
+          console.error('Request scope cleanup failed', error);
+        });
+      }
+    })();
+    inFlight.add(work);
+    // Handle both outcomes, so that the tracked Promise never rejects unhandled.
+    const forget = () => {
+      inFlight.delete(work);
+    };
+    work.then(forget, forget);
+  };
+}
+
+const app = express();
+
+app.get('/users/:id', withScope(async (req, res, scope) => {
+  const userService = scope.get('UserService'); // Request-specific instance
+  const user = await userService.getUser(req.params.id);
   res.json(user);
+}));
+```
+
+Express does not wait for a route handler when a middleware calls `next()`.
+A middleware therefore cannot know when the handler has finished. Wrap each
+route handler instead, as `withScope` does.
+
+`withScope` calls `startScope()` inside `try`. A keep-alive connection can
+send a request while the root container is disposed at shutdown. Then
+`startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it
+to the Express error handler, which can answer with 503. Outside `try`, the
+error would be an unhandled rejection, which ends the Node.js process during
+the shutdown, and the request would get no response.
+
+Do not dispose a request scope from a response event:
+
+- `res.on('finish')` does not fire when the client aborts the request. The
+  scope and its pooled database connection are never released, and the pool
+  runs out of connections.
+- `res.on('close')` fires on an abort while the handler can still run. The
+  connection goes back to the pool, but the handler still uses it. Another
+  request can then get the same connection, and the first handler writes into
+  and commits the transaction of the other request.
+
+Use `disposeAsync()` for a request scope and log its rejection. After the
+response, no other code reports the error. `dispose()` is suitable only for a
+scope whose cleanup hooks are all synchronous. With an asynchronous hook,
+`dispose()` throws a `DisposalError`. In an event handler, that error can end the process.
+
+#### Shut down a server
+
+At shutdown, stop accepting requests. Then wait for the running requests and
+their scope disposals. Then dispose the root container. `server.close()`
+waits for open connections, not for handlers: an aborted request closes its
+connection while its handler can still run. The `drain` helper waits for the
+`inFlight` Promises of `withScope`.
+
+```typescript
+// Waits until all running requests have finished and disposed their scopes.
+// Rejects when the signal aborts.
+function drain(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    void (async () => {
+      while (inFlight.size > 0) {
+        await Promise.allSettled(inFlight);
+      }
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    })();
+  });
+}
+
+const server = app.listen(3000);
+
+process.once('SIGTERM', async () => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), 5000);
+  let exitCode = 0;
+  try {
+    server.close();                 // 1. Stop accepting new connections.
+    await drain(controller.signal); // 2. Wait for the running requests.
+    server.closeIdleConnections();  // Close keep-alive connections that are idle now.
+    await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
+  } catch (error) {
+    console.error('Shutdown failed', error); // The timeout or a DisposalError
+    exitCode = 1;
+  } finally {
+    clearTimeout(timer);
+  }
+  process.exit(exitCode);
 });
 ```
+
+All steps share one deadline. If the deadline passes while requests still
+run, the process exits with code 1 and does not dispose the root: the running
+handlers can still use its singletons. The deadline uses `setTimeout()`
+because an `AbortSignal.timeout()` timer does not keep the process alive, so
+a stuck cleanup can end the process before the deadline without an error.
 
 ### 💾 **Database Transactions**
 
@@ -646,7 +769,7 @@ it. A transient value still goes to the caller, who owns it.
 `startScope()` and `ServiceContainerToken` of the scope throw the
 `ContainerDisposedError` itself. The scope can still dispose its services. At shutdown, stop accepting new requests and wait until
 the running requests have disposed their scopes. Then dispose the root
-container.
+container. [Shut down a server](#shut-down-a-server) shows these steps.
 
 #### Choose the disposal API
 
@@ -855,8 +978,18 @@ disposal that runs the hook already disposes the container or scope.
 If your shutdown needs a time limit, pass a `DisposeAsyncOptions` signal:
 
 ```typescript
-await container.disposeAsync({ signal: AbortSignal.timeout(10_000) });
+const controller = new AbortController();
+const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), 10_000);
+try {
+  await container.disposeAsync({ signal: controller.signal });
+} finally {
+  clearTimeout(timer);
+}
 ```
+
+Use a `setTimeout()` timer for the deadline, and clear it in `finally`. An
+`AbortSignal.timeout()` timer does not keep the process alive, so a stuck
+cleanup can end the process before the deadline without an error.
 
 When the signal aborts, `disposeAsync()` gives each cleanup one more task to
 settle. Then it stops waiting for each cleanup and factory Promise that has
@@ -1654,12 +1787,14 @@ owns concurrency and shared-state rules.
 const worker = new Worker('worker.js');
 // Each worker creates its own container
 
-// Request-scoped isolation (web servers)
-app.use((req, res, next) => {
-    req.services = rootContainer.startScope(); // Isolated per request
-    res.on('finish', () => req.services.dispose());
-});
+// Request-scoped isolation (web servers): one scope per request.
+// withScope disposes the scope after the handler has finished.
+app.get('/users/:id', withScope(async (req, res, scope) => {
+    res.json(await scope.get('UserService').getUser(req.params.id));
+}));
 ```
+
+[HTTP Request Processing](#-http-request-processing) defines `withScope`.
 
 ### Unsafe Patterns ❌
 ```typescript

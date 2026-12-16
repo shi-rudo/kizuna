@@ -143,7 +143,12 @@ service that needs cleanup as singleton or scoped. A diagnostics listener
 reports transient values with a cleanup hook as `DISPOSABLE_TRANSIENT`.
 
 Kizuna does not track child scopes. Dispose each scope before its root
-container. With borrowed singletons, use this shutdown order:
+container. Dispose a scope only when nothing can still use its services: in
+`finally`, after the work of the request has finished, never from a response
+event. At shutdown, wait for the running requests and their scope disposals
+before you dispose the root.
+[scoping-and-middleware.md](scoping-and-middleware.md#shared-shutdown-helpers)
+shows a drain helper. With borrowed singletons, use this shutdown order:
 
 1. Child scopes
 2. Borrower root containers

@@ -632,7 +632,7 @@ async function simulateHttpRequestHandlers(
 	} catch (error) {
 		console.error("❌ User creation failed:", error);
 	} finally {
-		userScope.dispose();
+		await userScope.disposeAsync();
 	}
 
 	// Simulate POST /orders - Create a new order
@@ -666,7 +666,7 @@ async function simulateHttpRequestHandlers(
 	} catch (error) {
 		console.error("❌ Order creation failed:", error);
 	} finally {
-		orderScope.dispose();
+		await orderScope.disposeAsync();
 	}
 
 	// Show metrics
@@ -695,7 +695,7 @@ async function simulateCrossDomainWorkflow(
 		userId = user.id;
 		console.log(`✅ Step 1 - User created: ${user.name} (${user.id})`);
 	} finally {
-		userScope.dispose();
+		await userScope.disposeAsync();
 	}
 
 	// Step 2: Create order for user in Order domain
@@ -719,7 +719,7 @@ async function simulateCrossDomainWorkflow(
 			`✅ Step 3 - Payment processed: ${paymentResult.success ? "Success" : "Failed"}`,
 		);
 	} finally {
-		orderScope.dispose();
+		await orderScope.disposeAsync();
 	}
 }
 

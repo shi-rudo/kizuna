@@ -185,7 +185,7 @@ each request, job, or message.
 
 ```typescript
 // server.ts
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { ContainerBuilder } from '@shirudo/kizuna';
 
 interface RequestContext {
@@ -205,34 +205,47 @@ type RequestServices = ReturnType<typeof rootContainer.startScope>;
 
 const app = express();
 
-// Middleware: Create request scope
-app.use((req, res, next) => {
-    // Each request gets its own scope
-    const requestScope = rootContainer.startScope();
-    req.services = requestScope;
-    
-    // The close event also runs when the client disconnects early.
-    res.once('close', () => {
-        void requestScope.disposeAsync().catch((error) => {
-            console.error('Request scope cleanup failed', error);
-        });
-    });
-    
-    next();
-});
+// The work of the running requests. A graceful shutdown waits for it.
+const inFlight = new Set<Promise<void>>();
+
+// Express does not wait for a route handler after a middleware calls next().
+// Wrap each route handler, so that the scope lives until the handler has finished.
+function withScope(handler: (req: Request, res: Response) => Promise<void>) {
+    return (req: Request, res: Response, next: NextFunction): void => {
+        const work = (async () => {
+            let requestScope: RequestServices | undefined;
+            try {
+                // Each request gets its own scope. Inside try: during
+                // shutdown, startScope() throws a ContainerDisposedError.
+                requestScope = rootContainer.startScope();
+                req.services = requestScope;
+                await handler(req, res);
+            } catch (error) {
+                next(error);
+            } finally {
+                // The handler has finished, so nothing uses the scope anymore.
+                await requestScope?.disposeAsync().catch((error: unknown) => {
+                    console.error('Request scope cleanup failed', error);
+                });
+            }
+        })();
+        inFlight.add(work);
+        // Handle both outcomes, so that the tracked Promise never rejects unhandled.
+        const forget = () => {
+            inFlight.delete(work);
+        };
+        work.then(forget, forget);
+    };
+}
 
 // Route handlers use request-scoped services
-app.get('/users/:id', async (req, res) => {
-    try {
-        // Get request-scoped service instance
-        const userService = req.services.get('UserService');
-        const user = await userService.getUser(req.params.id);
-        
-        res.json(user);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-});
+app.get('/users/:id', withScope(async (req, res) => {
+    // Get request-scoped service instance
+    const userService = req.services.get('UserService');
+    const user = await userService.getUser(req.params.id);
+
+    res.json(user);
+}));
 
 // Extend Express Request type
 declare module 'express' {
@@ -243,44 +256,92 @@ declare module 'express' {
 }
 ```
 
+Do not dispose the scope from a response event:
+
+- `res.on('finish')` does not fire when the client aborts the request. The
+  scope and its pooled database connection are never released.
+- `res.once('close')` fires on an abort while the handler can still run. The
+  connection goes back to the pool, but the handler still uses it. With a pool
+  that reuses connection objects, the handler can then write into and commit
+  the transaction of another request.
+
+`withScope` calls `startScope()` inside `try`. A keep-alive connection can
+send a request while the root container is disposed at shutdown. Then
+`startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it
+to the Express error handler, which can answer with 503. Outside `try`, the
+error would be an unhandled rejection that ends the Node.js process.
+
+A streaming response outlives its handler, so `withScope` does not fit it.
+Dispose the scope of a streaming response in a `finally` block of the stream
+itself, which runs when the stream ends or is cancelled. Or read all data
+before the handler returns.
+
+Use `disposeAsync()` and log its rejection. `dispose()` is suitable only for a
+scope whose cleanup hooks are all synchronous. At shutdown, wait for the
+`inFlight` Promises before you dispose the root container. The README section
+[Shut down a server](../README.md#shut-down-a-server) shows a `drain` helper
+for this.
+
 ### Advanced Request Scope Pattern:
 
 Scopes cannot accept new registrations. Keep request data on the request or pass it to service methods.
 
 ```typescript
-// Advanced middleware with request context
-app.use((req, res, next) => {
-    const requestIdHeader = req.headers['x-request-id'];
-    const requestId = typeof requestIdHeader === 'string'
-        ? requestIdHeader
-        : generateId();
-    const userId = req.headers['x-user-id'];
-    
-    // Create the service scope and keep request data separate.
-    const requestScope = rootContainer.startScope();
-    req.services = requestScope;
-    req.requestContext = {
-        requestId,
-        userId: typeof userId === 'string' ? userId : undefined,
-        requestTime: Date.now(),
+// The request fields that this wrapper sets
+interface ScopedRequest {
+    headers: Record<string, string | string[] | undefined>;
+    services: ReturnType<typeof rootContainer.startScope>;
+    requestContext: RequestContext;
+}
+
+// A variant of withScope that also records request data.
+function withRequestScope<TRequest extends ScopedRequest, TResponse>(
+    handler: (req: TRequest, res: TResponse) => Promise<void>,
+) {
+    return async (
+        req: TRequest,
+        res: TResponse,
+        next: (error?: unknown) => void,
+    ): Promise<void> => {
+        const requestIdHeader = req.headers['x-request-id'];
+        const requestId = typeof requestIdHeader === 'string'
+            ? requestIdHeader
+            : generateId();
+        const userId = req.headers['x-user-id'];
+
+        let requestScope: ScopedRequest['services'] | undefined;
+        try {
+            // Create the service scope and keep request data separate.
+            // Inside try: during shutdown, startScope() throws.
+            requestScope = rootContainer.startScope();
+            req.services = requestScope;
+            req.requestContext = {
+                requestId,
+                userId: typeof userId === 'string' ? userId : undefined,
+                requestTime: Date.now(),
+            };
+            await handler(req, res);
+        } catch (error) {
+            next(error);
+        } finally {
+            // Dispose only after the handler has finished. A response event
+            // can fire while the handler still runs.
+            await requestScope?.disposeAsync().catch((error: unknown) => {
+                console.error('Request scope cleanup failed', error);
+            });
+        }
     };
-    
-    // Report cleanup failures because event handlers do not await returned promises.
-    res.once('close', () => {
-        void requestScope.disposeAsync().catch((error) => {
-            console.error('Request scope cleanup failed', error);
-        });
-    });
-    
-    next();
-});
+}
 ```
+
+To let a shutdown wait for these requests, add each returned Promise to the
+`inFlight` set, as `withScope` does.
 
 ### Benefits:
 - ✅ Complete isolation between concurrent requests
 - ✅ Request-specific scoped service instances
 - ✅ Request data stays explicit
-- ✅ Automatic cleanup when requests complete
+- ✅ Cleanup after each handler has finished
 - ✅ Shared singletons (database, cache) across requests
 - ✅ Easy to test and reason about
 
@@ -431,10 +492,22 @@ if (cluster.isPrimary) {
 function startServer(container: ServiceContainer<any>) {
     const app = express();
     
-    app.use((req, res, next) => {
-        req.services = container.startScope();
-        res.on('finish', () => req.services.dispose());
-        next();
+    // Start and dispose the scope in the route handler. Dispose it in
+    // finally, after the work has finished, not from a response event.
+    app.get('/work', async (req, res, next) => {
+        let scope: ReturnType<typeof container.startScope> | undefined;
+        try {
+            // Inside try: during shutdown, startScope() throws.
+            scope = container.startScope();
+            const handler = scope.get('RequestHandler');
+            res.json(await handler.handle(req.query));
+        } catch (error) {
+            next(error);
+        } finally {
+            await scope?.disposeAsync().catch((error: unknown) => {
+                console.error('Request scope cleanup failed', error);
+            });
+        }
     });
     
     app.listen(3000, () => {
@@ -568,7 +641,7 @@ describe('Request Scope Performance', () => {
                 const userService = scope.get('UserService');
                 return await userService.getUser(i);
             } finally {
-                scope.dispose();
+                await scope.disposeAsync();
             }
         });
         

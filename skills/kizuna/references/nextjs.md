@@ -8,7 +8,7 @@ Next.js does not have a middleware chain like Express. The scoping question beco
 
 ## The core challenge
 
-In Express, you create a scope in middleware and dispose it on response end. In Next.js:
+In Express, you wrap each route handler and dispose the scope after the handler has finished. In Next.js:
 
 - **Route handlers** run as standalone functions — no shared middleware lifecycle.
 - **Server components** are rendered by React — you have no lifecycle hooks for cleanup.
@@ -25,7 +25,7 @@ In Express, you create a scope in middleware and dispose it on response end. In 
 
 **Key insight:** In Next.js, every entry point gets its own scope. There is no way to share a scope across server components in the same render.
 
-**Sync vs async disposal:** the examples below use `scope.dispose()` (sync) for brevity. If any registered service has async cleanup — `dispose()` that returns a Promise, or implements `[Symbol.asyncDispose]` — use `await scope.disposeAsync()` instead. Sync `dispose()` invokes async handlers but does not await them; the cleanup may still be running when the response is sent. Common services that need async disposal: DB connection pools, file handles, network sockets, queue producers.
+**Sync vs async disposal:** the examples below use `await scope.disposeAsync()` in `finally`, after the work has finished. It waits for async cleanup, such as `dispose()` that returns a Promise or `[Symbol.asyncDispose]`. If it rejects, Next.js receives the `DisposalError` like any other error of the handler. Use `scope.dispose()` only for a scope whose cleanup hooks are all synchronous. With an async hook, sync `dispose()` cannot wait for the cleanup and throws a `DisposalError`. Common services that need async disposal: DB connection pools, file handles, network sockets, queue producers.
 
 ## Route handlers
 
@@ -46,7 +46,7 @@ export async function GET(
     const user = userService.findById(id);
     return Response.json(user);
   } finally {
-    scope.dispose();
+    await scope.disposeAsync();
   }
 }
 ```
@@ -71,7 +71,7 @@ export default async function UserPage({
     const user = userService.findById(id);
     return <div>{user.name}</div>;
   } finally {
-    scope.dispose();
+    await scope.disposeAsync();
   }
 }
 ```
@@ -95,7 +95,7 @@ export async function createUser(formData: FormData) {
     const name = formData.get('name') as string;
     return userService.create({ name });
   } finally {
-    scope.dispose();
+    await scope.disposeAsync();
   }
 }
 ```
@@ -115,10 +115,9 @@ export async function withScope<T>(
   try {
     return await fn(scope);
   } finally {
-    // Default to async: awaits cleanup for DB pools, transactions, etc. so
-    // callers don't return before resources settle. If your container only
-    // registers services with synchronous dispose() (or none), swap the line
-    // below to `scope.dispose()` to skip the microtask roundtrip.
+    // Awaits cleanup for DB pools, transactions, etc. so callers don't
+    // return before resources settle. Use `scope.dispose()` only if every
+    // cleanup hook of the scope is synchronous.
     await scope.disposeAsync();
   }
 }

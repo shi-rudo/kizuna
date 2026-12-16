@@ -46,13 +46,14 @@ Services are plain classes, without decorators or base classes. The
 2. Call `build()`. It validates the dependency graph and throws
    `ContainerValidationError` for missing, circular, and captive dependencies.
 3. Resolve with `get()`, or with `getAll()` for a multi-registration key.
-4. Start a scope for each request or unit of work, and dispose it at the end.
+4. Start a scope for each request or unit of work. Dispose it with
+   `await scope.disposeAsync()` in `finally`, after the work has finished.
    Resolve scoped services only from a scope. The root container throws a
    `ScopeRequiredError` for them.
-5. At shutdown, stop accepting requests and let the running requests dispose
-   their scopes. Dispose borrowers next, then the root container. Once the
-   root starts its disposal, a scope cannot resolve services anymore, also
-   services that it resolved before. It can still dispose them.
+5. At shutdown, stop accepting requests and wait for the running requests and
+   their scope disposals. Dispose borrowers next, then the root container.
+   Once the root starts its disposal, a scope cannot resolve services anymore,
+   also services that it resolved before. It can still dispose them.
 
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';
@@ -133,6 +134,18 @@ each value, including a borrowed singleton.
   its cleanup too. Kizuna does not enforce domain boundaries.
 - Use `disposeAsync()` for shutdown. Use `dispose()` only when every owned
   value has synchronous cleanup.
+- Dispose a request scope only when nothing can still use it: in `finally`,
+  after the handler has finished. Never dispose it from a response event or a
+  response hook. Such an event does not fire for an aborted request, or it
+  fires while the handler still runs.
+- A streaming response outlives its handler. Dispose its scope in a `finally`
+  block of the stream itself, when the stream ends or is cancelled, or read
+  all data before the handler returns.
+- At shutdown, wait for the running requests and their scope disposals before
+  you dispose the root. Use a `setTimeout()` deadline and an
+  `AbortController`, not `AbortSignal.timeout()`: its timer does not keep the
+  process alive, so a stuck cleanup can end the process before the deadline
+  without an error.
 - Branch on an error class or its `code`, never on the message text.
 - Kizuna never writes to the console. To log its events, pass
   `build({ diagnostics: { listener } })`.

@@ -138,11 +138,16 @@ While these patterns provide robust lifecycle management, remember that **Kizuna
 const worker = new Worker('worker.js');
 // Each worker creates its own container with these robust patterns
 
-// ✅ Safe: Request-scoped isolation
-app.use((req, res, next) => {
-    req.services = rootContainer.startScope();
-    res.on('finish', () => req.services.dispose());
-});
+// ✅ Safe: Request-scoped isolation. Dispose the scope after the handler
+// has finished, never from a response event.
+async function handleRequest(userId: string) {
+    const scope = rootContainer.startScope();
+    try {
+        return await scope.get('UserService').getUser(userId);
+    } finally {
+        await scope.disposeAsync();
+    }
+}
 
 // ❌ Unsafe: Sharing containers across threads
 const sharedContainer = builder.build();

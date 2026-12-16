@@ -19,6 +19,7 @@ replaces it. The entries are sorted by impact: CRITICAL first, then HIGH.
 - [HIGH Using non-existent APIs from examples](#high-using-non-existent-apis-from-examples)
 - [HIGH Using get() instead of getAll() for multi-registration keys](#high-using-get-instead-of-getall-for-multi-registration-keys)
 - [HIGH Waiting for disposeAsync() of the same container](#high-waiting-for-disposeasync-of-the-same-container)
+- [HIGH Disposing a request scope from a response event](#high-disposing-a-request-scope-from-a-response-event)
 
 ## CRITICAL Omitting the mandatory string key
 
@@ -442,3 +443,45 @@ Correct:
 `disposeAsync()` waits for the Promise of an `async` factory and for a cleanup that already runs. A factory or cleanup hook that awaits `disposeAsync()` of its own container after an `await` waits for itself. The disposal never finishes, and Kizuna cannot detect this. The caller of `get()` disposes the container. The disposal that runs a hook already disposes its container.
 
 Source: ADR-014 (`docs/adr/014-self-waiting-disposal.md`)
+
+## HIGH Disposing a request scope from a response event
+
+Wrong:
+
+```typescript
+app.use((req, res, next) => {
+  req.scope = container.startScope();
+  res.on('finish', () => req.scope.dispose()); // or res.on('close', ...)
+  next();
+});
+```
+
+Correct:
+
+```typescript
+type Scope = ReturnType<typeof container.startScope>;
+type ScopedHandler = (req: Request, res: Response, scope: Scope) => Promise<void>;
+
+// Wrap each route handler. Dispose after the handler has finished.
+function withScope(handler: ScopedHandler) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    void track((async () => {
+      let scope: Scope | undefined;
+      try {
+        scope = container.startScope(); // Throws at shutdown, so inside try
+        await handler(req, res, scope);
+      } catch (error) {
+        next(error);
+      } finally {
+        await scope?.disposeAsync().catch((error: unknown) => {
+          console.error('Request scope cleanup failed', error);
+        });
+      }
+    })());
+  };
+}
+```
+
+A `finish` event or a response hook does not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out. A `close` event fires on an abort while the handler can still run. The connection goes back to the pool while the handler still uses it, and the handler can write into and commit the transaction of another request. A sync `dispose()` in an event handler throws a `DisposalError` for an async cleanup hook and can end the process. Dispose in `finally` after the handler with `await scope.disposeAsync()`, and log its rejection. Where the middleware can `await next()`, dispose in `finally` after `await next()`. Call `startScope()` inside `try`: at shutdown it throws a `ContainerDisposedError`. Outside `try`, that error skips `next()`, so the request gets no response, and an unhandled rejection ends the process. A streaming response outlives its handler, so these wrappers do not fit it. Dispose its scope in a `finally` block of the stream itself, which runs when the stream ends or is cancelled, or read all data before the handler returns. `track()` from [scoping-and-middleware.md](scoping-and-middleware.md#shared-shutdown-helpers) lets the shutdown wait for the request.
+
+Source: README.md (Working with Scopes, HTTP Request Processing), [scoping-and-middleware.md](scoping-and-middleware.md)
