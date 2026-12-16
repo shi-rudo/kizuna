@@ -116,15 +116,27 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	): T {
 		this._factory.assertOpen();
 		let value: T | undefined;
-		source.creatingTransient(resolver, () => {
-			const args = source.factoryArguments(resolver);
-			// Resolving the arguments can close this lifecycle.
-			const factory = this._factory.require();
-			// A factory error propagates unchanged. The container wraps it once.
-			value = factory(...args) as T;
-		});
+		// Only a factory that receives the container can look keys up.
+		if (source.receivesContainer) {
+			source.creatingTransient(resolver, () => {
+				value = this.create(source, resolver);
+			});
+		} else {
+			value = this.create(source, resolver);
+		}
 		source.valueCreated(resolver, value);
 		return value as T;
+	}
+
+	private create<T, TResolver>(
+		source: InstanceSource<TResolver>,
+		resolver: TResolver,
+	): T {
+		const args = source.factoryArguments(resolver);
+		// Resolving the arguments can close this lifecycle.
+		const factory = this._factory.require();
+		// A factory error propagates unchanged. The container wraps it once.
+		return factory(...args) as T;
 	}
 
 	/**

@@ -66,6 +66,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	private _lifecycle: ServiceLifecycle | null;
 	private _dependencies: readonly string[];
 	private readonly _injects: boolean;
+	readonly receivesContainer: boolean;
 	private readonly _lifetime: ServiceLifetime;
 	private readonly _valueOwnership: ServiceValueOwnership;
 	/**
@@ -95,6 +96,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		this._lifecycle = lifecycle;
 		this._dependencies = Object.freeze([...dependencies]); // Immutable copy
 		this._injects = injects;
+		this.receivesContainer = !injects;
 		this._lifetime = lifecycle.lifetime;
 		this._valueOwnership = lifecycle.valueOwnership;
 	}
@@ -129,15 +131,8 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		this.groupDelivery = undefined;
 	}
 
-	// A factory that receives the container can look keys up, so its lookups
-	// are recorded. Other forms receive their declared dependencies, which are
-	// edges already.
 	creatingTransient(container: ServiceResolver, create: () => void): void {
-		if (this._injects) {
-			create();
-		} else {
-			container[trackTransient](this.observed, create);
-		}
+		container[trackTransient](this.observed, create);
 	}
 
 	/**

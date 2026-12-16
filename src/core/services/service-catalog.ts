@@ -173,12 +173,24 @@ export class ServiceCatalog {
 	 * dependencies in `observed`. A plan that is built while it runs uses its
 	 * lookups so far, but only for that plan. A new key drops the computed
 	 * plan. After the release, the plan stays as it is.
+	 *
+	 * A transient creation is transparent: its keys and values also count for
+	 * the creation around it.
 	 */
-	track(observed: Set<string>, create: CollectStep): void {
+	track(observed: Set<string>, create: CollectStep, transparent = false): void {
 		try {
 			const level = this.collect(create, observed);
 			for (const key of level.keys) {
 				this.record(observed, key);
+			}
+			const top = this.creating.length - 1;
+			if (transparent && top >= 0) {
+				for (const key of level.keys) {
+					this.creating[top].add(key);
+				}
+				for (const value of level.values) {
+					this.resolved[top].add(value);
+				}
 			}
 		} finally {
 			if (this.releasePending && this.creating.length === 0) {
@@ -195,13 +207,14 @@ export class ServiceCatalog {
 		}
 	}
 
-	// Runs the creation of a transient value. Outside a cached creation, the
-	// keys that it resolves become dependencies in `observed` when it
-	// succeeds, so a consumer that looks the value up later is disposed
-	// before them. A creation that disposed the root records nothing.
+	// Runs the creation of a transient value. When it succeeds, the keys that
+	// it resolves become dependencies in `observed`, so a consumer that looks
+	// the value up later is disposed before them. Inside a cached creation, the
+	// keys also count for that creation. Once the root released its
+	// registrations, a creation records nothing.
 	trackTransient(observed: Set<string>, create: () => void): void {
 		if (this.creating.length > 0) {
-			create();
+			this.track(observed, create, true);
 			return;
 		}
 		const outerObserved = this.transientObserved;
@@ -224,7 +237,7 @@ export class ServiceCatalog {
 	}
 
 	noteTransientLookup(key: string): void {
-		if (!this.transientObserved?.has(key)) {
+		if (!(this.transientObserved as Set<string>).has(key)) {
 			this.transientLookups ??= [];
 			this.transientLookups.push(key);
 		}

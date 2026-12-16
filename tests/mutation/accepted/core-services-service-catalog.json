@@ -264,6 +264,42 @@
 			],
 			"kind": "equivalent",
 			"reason": "With releasePending left true, the end of a later creation calls finishRelease() again. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan stays by ??=, the list is already empty, and the second call changes nothing."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.creating.length > 0",
+			"replacement": "false",
+			"context": [
+				"trackTransient(observed: Set<string>, create: () => void): void {",
+				"if (this.creating.length > 0 || this.transientObserved) {",
+				"create();"
+			],
+			"kind": "performance",
+			"reason": "Inside a cached creation the lookups of the transient go through observe(), which never notes a transient lookup, so the extra frame records nothing; only its setup costs time."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!(this.transientObserved as Set<string>).has(key)",
+			"replacement": "true",
+			"context": [
+				"noteTransientLookup(key: string): void {",
+				"if (!(this.transientObserved as Set<string>).has(key)) {",
+				"this.transientLookups ??= [];"
+			],
+			"kind": "performance",
+			"reason": "A known key is noted again, and record() ignores a key that the observed set already holds."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"if (!(this.transientObserved as Set<string>).has(key)) {",
+				"this.transientLookups ??= [];",
+				"this.transientLookups.push(key);"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
 		}
 	]
 }
