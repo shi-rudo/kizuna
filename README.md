@@ -511,6 +511,13 @@ Dispose a scope only when nothing can still use its services. Never dispose a
 scope from a response event while the handler can still run. Dispose it in
 `finally`, after the work of the handler has finished.
 
+A streaming response outlives its handler. The handler returns when the
+response object exists, but the stream still runs and uses the services of
+the scope. Dispose the scope of a streaming response in a `finally` block of
+the stream itself. That block runs when the stream ends or is cancelled. Or
+read all data before the handler returns. The request wrappers below cover only handlers
+that finish their work before they return.
+
 By default, the root container rejects a scoped service. These calls on the
 root throw a `ScopeRequiredError`:
 
@@ -565,20 +572,26 @@ const inFlight = new Set<Promise<void>>();
 function withScope(handler: ScopedHandler) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const work = (async () => {
-      const scope = container.startScope(); // Create request scope
+      let scope: RequestScope | undefined;
       try {
+        // Inside try: during shutdown, startScope() throws a ContainerDisposedError.
+        scope = container.startScope(); // Create request scope
         await handler(req, res, scope);
       } catch (error) {
         next(error); // Send the error to the Express error handler
       } finally {
         // The handler has finished, so nothing uses the scope anymore.
-        await scope.disposeAsync().catch((error: unknown) => {
+        await scope?.disposeAsync().catch((error: unknown) => {
           console.error('Request scope cleanup failed', error);
         });
       }
     })();
     inFlight.add(work);
-    void work.finally(() => inFlight.delete(work));
+    // Handle both outcomes, so that the tracked Promise never rejects unhandled.
+    const forget = () => {
+      inFlight.delete(work);
+    };
+    work.then(forget, forget);
   };
 }
 
@@ -594,6 +607,13 @@ app.get('/users/:id', withScope(async (req, res, scope) => {
 Express does not wait for a route handler when a middleware calls `next()`.
 A middleware therefore cannot know when the handler has finished. Wrap each
 route handler instead, as `withScope` does.
+
+`withScope` calls `startScope()` inside `try`. A keep-alive connection can
+send a request while the root container is disposed at shutdown. Then
+`startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it
+to the Express error handler, which can answer with 503. Outside `try`, the
+error would be an unhandled rejection, which ends the Node.js process during
+the shutdown, and the request would get no response.
 
 Do not dispose a request scope from a response event:
 
@@ -648,6 +668,7 @@ process.once('SIGTERM', async () => {
   try {
     server.close();                 // 1. Stop accepting new connections.
     await drain(controller.signal); // 2. Wait for the running requests.
+    server.closeIdleConnections();  // Close keep-alive connections that are idle now.
     await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
   } catch (error) {
     console.error('Shutdown failed', error); // The timeout or a DisposalError

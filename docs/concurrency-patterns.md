@@ -213,22 +213,28 @@ const inFlight = new Set<Promise<void>>();
 function withScope(handler: (req: Request, res: Response) => Promise<void>) {
     return (req: Request, res: Response, next: NextFunction): void => {
         const work = (async () => {
-            // Each request gets its own scope
-            const requestScope = rootContainer.startScope();
-            req.services = requestScope;
+            let requestScope: RequestServices | undefined;
             try {
+                // Each request gets its own scope. Inside try: during
+                // shutdown, startScope() throws a ContainerDisposedError.
+                requestScope = rootContainer.startScope();
+                req.services = requestScope;
                 await handler(req, res);
             } catch (error) {
                 next(error);
             } finally {
                 // The handler has finished, so nothing uses the scope anymore.
-                await requestScope.disposeAsync().catch((error: unknown) => {
+                await requestScope?.disposeAsync().catch((error: unknown) => {
                     console.error('Request scope cleanup failed', error);
                 });
             }
         })();
         inFlight.add(work);
-        void work.finally(() => inFlight.delete(work));
+        // Handle both outcomes, so that the tracked Promise never rejects unhandled.
+        const forget = () => {
+            inFlight.delete(work);
+        };
+        work.then(forget, forget);
     };
 }
 
@@ -258,6 +264,17 @@ Do not dispose the scope from a response event:
   connection goes back to the pool, but the handler still uses it. With a pool
   that reuses connection objects, the handler can then write into and commit
   the transaction of another request.
+
+`withScope` calls `startScope()` inside `try`. A keep-alive connection can
+send a request while the root container is disposed at shutdown. Then
+`startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it
+to the Express error handler, which can answer with 503. Outside `try`, the
+error would be an unhandled rejection that ends the Node.js process.
+
+A streaming response outlives its handler, so `withScope` does not fit it.
+Dispose the scope of a streaming response in a `finally` block of the stream
+itself, which runs when the stream ends or is cancelled. Or read all data
+before the handler returns.
 
 Use `disposeAsync()` and log its rejection. `dispose()` is suitable only for a
 scope whose cleanup hooks are all synchronous. At shutdown, wait for the
@@ -292,23 +309,24 @@ function withRequestScope<TRequest extends ScopedRequest, TResponse>(
             : generateId();
         const userId = req.headers['x-user-id'];
 
-        // Create the service scope and keep request data separate.
-        const requestScope = rootContainer.startScope();
-        req.services = requestScope;
-        req.requestContext = {
-            requestId,
-            userId: typeof userId === 'string' ? userId : undefined,
-            requestTime: Date.now(),
-        };
-
+        let requestScope: ScopedRequest['services'] | undefined;
         try {
+            // Create the service scope and keep request data separate.
+            // Inside try: during shutdown, startScope() throws.
+            requestScope = rootContainer.startScope();
+            req.services = requestScope;
+            req.requestContext = {
+                requestId,
+                userId: typeof userId === 'string' ? userId : undefined,
+                requestTime: Date.now(),
+            };
             await handler(req, res);
         } catch (error) {
             next(error);
         } finally {
             // Dispose only after the handler has finished. A response event
             // can fire while the handler still runs.
-            await requestScope.disposeAsync().catch((error: unknown) => {
+            await requestScope?.disposeAsync().catch((error: unknown) => {
                 console.error('Request scope cleanup failed', error);
             });
         }
@@ -477,14 +495,16 @@ function startServer(container: ServiceContainer<any>) {
     // Start and dispose the scope in the route handler. Dispose it in
     // finally, after the work has finished, not from a response event.
     app.get('/work', async (req, res, next) => {
-        const scope = container.startScope();
+        let scope: ReturnType<typeof container.startScope> | undefined;
         try {
+            // Inside try: during shutdown, startScope() throws.
+            scope = container.startScope();
             const handler = scope.get('RequestHandler');
             res.json(await handler.handle(req.query));
         } catch (error) {
             next(error);
         } finally {
-            await scope.disposeAsync().catch((error: unknown) => {
+            await scope?.disposeAsync().catch((error: unknown) => {
                 console.error('Request scope cleanup failed', error);
             });
         }

@@ -459,17 +459,21 @@ app.use((req, res, next) => {
 Correct:
 
 ```typescript
+type Scope = ReturnType<typeof container.startScope>;
+type ScopedHandler = (req: Request, res: Response, scope: Scope) => Promise<void>;
+
 // Wrap each route handler. Dispose after the handler has finished.
 function withScope(handler: ScopedHandler) {
   return (req: Request, res: Response, next: NextFunction): void => {
     void track((async () => {
-      const scope = container.startScope();
+      let scope: Scope | undefined;
       try {
+        scope = container.startScope(); // Throws at shutdown, so inside try
         await handler(req, res, scope);
       } catch (error) {
         next(error);
       } finally {
-        await scope.disposeAsync().catch((error: unknown) => {
+        await scope?.disposeAsync().catch((error: unknown) => {
           console.error('Request scope cleanup failed', error);
         });
       }
@@ -478,6 +482,6 @@ function withScope(handler: ScopedHandler) {
 }
 ```
 
-A `finish` event or a response hook does not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out. A `close` event fires on an abort while the handler can still run. The connection goes back to the pool while the handler still uses it, and the handler can write into and commit the transaction of another request. A sync `dispose()` in an event handler throws a `DisposalError` for an async cleanup hook and can end the process. Dispose in `finally` after the handler with `await scope.disposeAsync()`, and log its rejection. Where the middleware can `await next()`, dispose in `finally` after `await next()`. `track()` from [scoping-and-middleware.md](scoping-and-middleware.md#shared-shutdown-helpers) lets the shutdown wait for the request.
+A `finish` event or a response hook does not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out. A `close` event fires on an abort while the handler can still run. The connection goes back to the pool while the handler still uses it, and the handler can write into and commit the transaction of another request. A sync `dispose()` in an event handler throws a `DisposalError` for an async cleanup hook and can end the process. Dispose in `finally` after the handler with `await scope.disposeAsync()`, and log its rejection. Where the middleware can `await next()`, dispose in `finally` after `await next()`. Call `startScope()` inside `try`: at shutdown it throws a `ContainerDisposedError`. Outside `try`, that error skips `next()`, so the request gets no response, and an unhandled rejection ends the process. A streaming response outlives its handler, so these wrappers do not fit it. Dispose its scope in a `finally` block of the stream itself, which runs when the stream ends or is cancelled, or read all data before the handler returns. `track()` from [scoping-and-middleware.md](scoping-and-middleware.md#shared-shutdown-helpers) lets the shutdown wait for the request.
 
 Source: README.md (Working with Scopes, HTTP Request Processing), [scoping-and-middleware.md](scoping-and-middleware.md)

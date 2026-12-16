@@ -14,12 +14,14 @@ Scoped services share one instance within the scope. Different scopes get differ
 
 Resolve scoped services only from a scope. By default, the root container throws a `ScopeRequiredError` (`code: 'SCOPE_REQUIRED'`) when it resolves a scoped service, also through a transient service or `getAll()`. Code outside a request, such as a background job, a queue consumer, or a script, starts its own scope too. `build({ rootScopedServices: 'allow' })` lets the root keep one value of each scoped service until the root is disposed. Every caller of the root shares that value.
 
-**Dispose only when nothing can still use the scope.** Never dispose a request scope from a response event, a response hook, or a stream callback:
+**Dispose only when nothing can still use the scope.** Never dispose a request scope from a response event or a response hook:
 
 - Express `res.on('finish')` and the Fastify `onResponse` hook do not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out of connections.
 - `res.on('close')` fires on an abort while the handler can still run. The connection goes back to the pool, but the handler still uses it. With a pool that reuses connection objects, the handler can then write into and commit the transaction of another request.
 
 Where the middleware can `await next()` (Hono, the NestJS interceptor below), dispose in `finally` after `await next()`. Where `next()` does not wait for the handler (Express), or where only hooks exist (Fastify), wrap each route handler in a `withScope()` helper that disposes in `finally`.
+
+**Streaming responses outlive the handler.** The handler returns, and `await next()` resolves, as soon as the response object exists. The stream still runs and uses the services of the scope, so after a disposal its queries run on a released connection. The wrappers and middleware below cover only handlers that finish their work before they return. A streaming response must dispose its scope in a `finally` block of the stream itself, which runs when the stream ends or is cancelled. Or it reads all data before it returns. See [Streaming responses](#streaming-responses).
 
 **Sync vs async disposal:** use `disposeAsync()` for request scopes, and log its rejection when no caller receives it. `dispose()` is suitable only for a scope whose cleanup hooks are all synchronous. With a Promise-returning `dispose()` or `[Symbol.asyncDispose]` (DB connection pools, file handles, transaction rollback, queue producers), the sync variant starts async cleanup but cannot wait for it, and it throws a `DisposalError` that contains a `TypeError`. In an event handler, that error can end the process.
 
@@ -83,6 +85,7 @@ A graceful shutdown stops accepting requests, waits for the running requests and
 const inFlight = new Set<Promise<unknown>>();
 
 // Tracks the work of one request: the handler and its scope disposal.
+// It handles both outcomes, so a tracked Promise never rejects unhandled.
 export function track<T>(work: Promise<T>): Promise<T> {
   inFlight.add(work);
   const forget = () => {
@@ -143,16 +146,20 @@ const app = express();
 function withScope(handler: (req: Request, res: Response) => Promise<void>) {
   return (req: Request, res: Response, next: NextFunction): void => {
     void track((async () => {
-      const scope = container.startScope();
-      req.scope = scope;
+      let scope: ReturnType<typeof container.startScope> | undefined;
       try {
+        // Inside try: a keep-alive request that arrives while the root is
+        // disposed makes startScope() throw a ContainerDisposedError. next()
+        // sends it to the error handler, which can answer with 503.
+        scope = container.startScope();
+        req.scope = scope;
         await handler(req, res);
       } catch (err) {
         next(err);
       } finally {
         // Nothing uses the scope anymore. Log the rejection: the response
         // can already be sent, so no other code reports it.
-        await scope.disposeAsync().catch((err: unknown) => {
+        await scope?.disposeAsync().catch((err: unknown) => {
           console.error('Async scope disposal failed:', err);
         });
       }
@@ -187,6 +194,7 @@ process.once('SIGTERM', async () => {
     await withDeadline(5000, async (signal) => {
       server.close(); // Stop accepting new connections.
       await drain(signal); // Wait for running handlers and their scope disposals.
+      server.closeIdleConnections(); // Close keep-alive connections that are idle now.
       await container.disposeAsync({ signal }); // Awaits async singleton cleanup (DB pools).
     });
     process.exit(0);
@@ -261,7 +269,7 @@ app.use('*', async (c, next) => {
 export default app;
 ```
 
-**Hono note:** Put `await next()` in `try`/`finally`. Do not call `scope.dispose()` on the line after `next()`. `finally` also disposes the scope when a handler throws. On Node, Bun, and Deno, wrap the middleware body in `track()` if your shutdown drains requests.
+**Hono note:** Put `await next()` in `try`/`finally`. Do not call `scope.dispose()` on the line after `next()`. `finally` also disposes the scope when a handler throws. On Node, Bun, and Deno, wrap the middleware body in `track()` if your shutdown drains requests. This middleware fits only handlers that finish their work before they return. For a streaming response (`c.body(stream)`, `streamSSE()`, or a `Response` with a `ReadableStream`), `await next()` resolves while the stream still runs. Use [Streaming responses](#streaming-responses) for such a route.
 
 ## Fastify
 
@@ -283,12 +291,14 @@ function withScope<T>(
 ) {
   return (request: FastifyRequest, reply: FastifyReply): Promise<T> =>
     track((async () => {
-      const scope = container.startScope();
-      request.scope = scope;
+      let scope: ReturnType<typeof container.startScope> | undefined;
       try {
+        // Inside try, so that the disposal in finally covers every case.
+        scope = container.startScope();
+        request.scope = scope;
         return await handler(request, reply);
       } finally {
-        await scope.disposeAsync().catch((err: unknown) => {
+        await scope?.disposeAsync().catch((err: unknown) => {
           request.log.error({ err }, 'scope dispose failed');
         });
       }
@@ -307,24 +317,24 @@ fastify.get('/users/:id', withScope(async (request) => {
   return user;
 }));
 
-// Graceful shutdown: fastify.close() stops accepting requests and closes the
-// server. Then onClose waits for the running handlers and their scope
-// disposals, and disposes the root.
-fastify.addHook('onClose', async (instance) => {
+// Graceful shutdown. Start the deadline first, then call fastify.close() to
+// stop accepting requests. Do not await close(): it waits until every
+// connection has closed, and an idle keep-alive connection can keep it open
+// until keepAliveTimeout. While Fastify closes, it answers late requests with 503.
+process.once('SIGTERM', async () => {
   try {
     await withDeadline(5000, async (signal) => {
-      await drain(signal);
-      await container.disposeAsync({ signal });
+      void fastify.close().catch((err: unknown) => {
+        fastify.log.error({ err }, 'close failed');
+      });
+      await drain(signal); // Wait for running handlers and their scope disposals.
+      await container.disposeAsync({ signal }); // Then dispose the root.
     });
+    process.exit(0);
   } catch (err) {
-    instance.log.error({ err }, 'shutdown failed'); // The timeout or a DisposalError
-    process.exitCode = 1;
+    fastify.log.error({ err }, 'shutdown failed'); // The timeout or a DisposalError
+    process.exit(1);
   }
-});
-
-process.once('SIGTERM', async () => {
-  await fastify.close();
-  process.exit();
 });
 
 // TypeScript: extend request
@@ -335,7 +345,7 @@ declare module 'fastify' {
 }
 ```
 
-**Fastify note:** Fastify does not run `onResponse` for a request that the client aborts, so do not dispose a request scope there. Create the scope in the handler, or use a per-route wrapper such as `withScope()`. Use the `onClose` hook to wait for running requests and to dispose the root container at shutdown.
+**Fastify note:** Fastify does not run `onResponse` for a request that the client aborts, so do not dispose a request scope there. Create the scope in the handler, or use a per-route wrapper such as `withScope()`. Do not drain or dispose the root in an `onClose` hook either: Fastify runs `onClose` only after all connections have closed, and an idle keep-alive connection can delay that until `keepAliveTimeout` (72 seconds by default). Run the drain and the root disposal in the `SIGTERM` handler, under a deadline that starts before `fastify.close()`.
 
 ## NestJS (hybrid: Kizuna next to the NestJS container)
 
@@ -380,9 +390,8 @@ export class KizunaScopeInterceptor implements NestInterceptor {
     const scope = kizunaContainer.startScope();
     request.kizunaScope = scope;
     try {
-      // Wait for the result of the handler. Do not dispose in a stream
-      // callback such as finalize(): it cannot await the disposal, so its
-      // errors get lost and the shutdown cannot wait for it.
+      // Wait for the single result of the handler, then dispose.
+      // lastValueFrom() keeps only the last value of a stream.
       return await lastValueFrom(next.handle(), { defaultValue: undefined });
     } finally {
       await scope.disposeAsync().catch((err: unknown) => {
@@ -392,6 +401,8 @@ export class KizunaScopeInterceptor implements NestInterceptor {
   }
 }
 ```
+
+This interceptor is for handlers that return one value. `lastValueFrom()` drops every value of a stream except the last one, so it breaks a streaming handler, for example one that sends server-sent events. Do not use the interceptor for such a handler. Let the handler start its own scope and dispose it when its stream completes, fails, or is cancelled, as [Streaming responses](#streaming-responses) shows.
 
 ```typescript
 // users.controller.ts
@@ -458,6 +469,88 @@ export class KizunaShutdown implements OnApplicationShutdown {
 - Framework-independent modules: services that must also run outside NestJS
 
 **When not:** The whole app is NestJS, and you get no benefit from the Kizuna features. Two dependency injection containers add overhead.
+
+## Streaming responses
+
+A streaming response outlives its handler. The handler returns the response object, and the framework sends the stream later. If a wrapper or middleware disposes the scope when the handler returns, the stream runs its queries on a connection that is already back in the pool. Choose one of these:
+
+- Read all data before the handler returns, and stream only plain values.
+- Let the stream own its scope. Dispose the scope in a `finally` block of the stream itself, which runs when the stream ends, fails, or is cancelled.
+
+This helper creates a stream that owns its scope. Do not use the scope of a request wrapper or middleware inside the stream.
+
+```typescript
+// lib/scoped-stream.ts
+import { container } from './container';
+import { track } from './in-flight';
+
+type Scope = ReturnType<typeof container.startScope>;
+
+// The scope lives until the stream ends, fails, or is cancelled,
+// not until the handler returns.
+export function scopedStream<T>(
+  produce: (scope: Scope) => AsyncIterable<T>,
+): ReadableStream<T> {
+  const scope = container.startScope();
+  const iterator = produce(scope)[Symbol.asyncIterator]();
+  let release = () => {};
+  void track(new Promise<void>((resolve) => { release = resolve; })); // The shutdown waits for the stream.
+  let disposed = false;
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      await scope.disposeAsync();
+    } catch (err) {
+      console.error('Stream scope disposal failed:', err);
+    } finally {
+      release();
+    }
+  };
+
+  return new ReadableStream<T>({
+    async pull(controller) {
+      try {
+        const result = await iterator.next();
+        if (result.done) {
+          controller.close();
+          await dispose();
+        } else {
+          controller.enqueue(result.value);
+        }
+      } catch (err) {
+        controller.error(err);
+        await dispose();
+      }
+    },
+    async cancel(reason) {
+      // The client went away. Stop the producer, then dispose.
+      try {
+        await iterator.return?.(reason);
+      } finally {
+        await dispose();
+      }
+    },
+  });
+}
+```
+
+```typescript
+// A Hono route that streams one JSON line per user
+import { scopedStream } from './lib/scoped-stream';
+
+app.get('/users/export', () => {
+  const lines = scopedStream(async function* (scope) {
+    const userRepo = scope.get('userRepository');
+    for (const id of ['1', '2', '3']) {
+      yield `${JSON.stringify(userRepo.findById(id))}\n`;
+    }
+  });
+  return new Response(lines.pipeThrough(new TextEncoderStream()), {
+    headers: { 'content-type': 'application/x-ndjson' },
+  });
+});
+```
 
 ## What lives where
 

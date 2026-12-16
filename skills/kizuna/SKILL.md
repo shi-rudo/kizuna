@@ -135,9 +135,12 @@ each value, including a borrowed singleton.
 - Use `disposeAsync()` for shutdown. Use `dispose()` only when every owned
   value has synchronous cleanup.
 - Dispose a request scope only when nothing can still use it: in `finally`,
-  after the handler has finished. Never dispose it from a response event, a
-  response hook, or a stream callback. Such an event does not fire for an
-  aborted request, or it fires while the handler still runs.
+  after the handler has finished. Never dispose it from a response event or a
+  response hook. Such an event does not fire for an aborted request, or it
+  fires while the handler still runs.
+- A streaming response outlives its handler. Dispose its scope in a `finally`
+  block of the stream itself, when the stream ends or is cancelled, or read
+  all data before the handler returns.
 - At shutdown, wait for the running requests and their scope disposals before
   you dispose the root. Use a `setTimeout()` deadline and an
   `AbortController`, not `AbortSignal.timeout()`: its timer does not keep the
