@@ -830,6 +830,12 @@ before its root container. With borrowed singletons, use this shutdown order:
 2. Borrower root containers
 3. The source root container
 
+If an abort signal ended the disposal of a borrower before all of its
+cleanups ran, the borrower cleans up the rest later, in the background, and
+that cleanup can still use the borrowed singletons. `disposeAsync()` does not
+wait for it, so give it time before you dispose the source, or accept that
+these late cleanups find the source closed.
+
 Dispose the root container only after the running requests have finished. Once
 the root starts its disposal, a scope cannot resolve a service anymore, also a
 service that it has resolved before. Such a service can hold a singleton that
