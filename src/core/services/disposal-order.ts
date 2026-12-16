@@ -47,6 +47,11 @@ const byRegistration =
 export interface DisposalOwner<TService> {
 	/** Returns the owned service at a registration index, if there is one. */
 	ownedAt(index: number): TService | undefined;
+	/**
+	 * False once a cleanup that an abort gave up on may no longer start, for
+	 * example in a scope whose root disposed the singletons below it.
+	 */
+	allowsLateCleanup?(): boolean;
 }
 
 /**
@@ -445,8 +450,11 @@ export async function disposeByPlan<
 						if (service.needsCleanup()) {
 							failures.push({ index, service, error: signal?.reason });
 						}
-						const start = () =>
-							startCleanupOf(owner, () => service.disposeAsync());
+						const start = async (): Promise<void> => {
+							if (owner.allowsLateCleanup?.() !== false) {
+								await startCleanupOf(owner, () => service.disposeAsync());
+							}
+						};
 						late.push(
 							Promise.all(waits)
 								.then(() =>
@@ -457,14 +465,12 @@ export async function disposeByPlan<
 					} else if (service !== undefined) {
 						// The cleanup keeps its slot until it settles, also after an abort.
 						// A cleanup that still waits for a slot when the wait for it ends
-						// never starts: it cannot run after the disposal reported.
-						// A service without cleanup work needs no slot: its cleanup only
-						// closes the lifecycle and settles at once.
+						// starts later, when a slot frees, unless the owner no longer
+						// allows it. A service without cleanup work needs no slot: its
+						// cleanup only closes the lifecycle and settles at once.
 						let gaveUp = false;
-						let started = false;
 						const start = async (): Promise<void> => {
-							if (!gaveUp) {
-								started = true;
+							if (!gaveUp || owner.allowsLateCleanup?.() !== false) {
 								await startCleanupOf(owner, () => service.disposeAsync());
 							}
 						};
@@ -481,12 +487,10 @@ export async function disposeByPlan<
 								(error) => reportLateFailure(service, error),
 								(running) => {
 									gaveUp = true;
-									if (started) {
-										blockers[groupIndex] = [
-											...(blockers[groupIndex] ?? []),
-											running,
-										];
-									}
+									blockers[groupIndex] = [
+										...(blockers[groupIndex] ?? []),
+										running,
+									];
 								},
 							),
 						);

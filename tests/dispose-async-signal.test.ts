@@ -273,7 +273,7 @@ describe("disposeAsync() with an abort signal", () => {
 		expect(removed).toHaveBeenCalledTimes(1);
 	});
 
-	it("keeps maxAsyncDisposalConcurrency and starts no waiting cleanup after the abort", async () => {
+	it("keeps maxAsyncDisposalConcurrency and starts a waiting cleanup later, when a slot frees", async () => {
 		const events: string[] = [];
 		const hanging = gatedCleanup("hanging", events);
 		const container = new ContainerBuilder()
@@ -295,18 +295,18 @@ describe("disposeAsync() with an abort signal", () => {
 		controller.abort(new Error("shutdown limit reached"));
 		const error = await disposal;
 		hanging.settle().finish();
-		await flushMicrotasks();
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
-		// "other" waited for a slot when the signal aborted, so it never starts:
-		// it cannot run after the disposal reported its result.
-		expect(events).toEqual(["hanging:start", "hanging:end"]);
+		// "other" waited for a slot when the signal aborted. It is a failure of
+		// the disposal, and it starts in the background once the slot frees.
+		expect(events).toEqual(["hanging:start", "hanging:end", "other"]);
 		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
 			"hanging",
 			"other",
 		]);
 	});
 
-	it("lets the dependency of a consumer that never started take a slot that frees in time", async () => {
+	it("starts a consumer that waited for a slot before its dependency, also after the abort", async () => {
 		const events: string[] = [];
 		const controller = new AbortController();
 		const resource = (name: string) => ({
@@ -343,12 +343,19 @@ describe("disposeAsync() with an abort signal", () => {
 		await flushMicrotasks();
 		controller.abort(new Error("shutdown limit reached"));
 		const error = await disposal;
+		await new Promise((resolve) => setTimeout(resolve, 0));
 
-		// The consumer never started, so it runs no cleanup that could still use
-		// the dependency. The dependency takes the slot when the holder frees it.
-		expect(events).toEqual(["holder:start", "holder:end", "dependency"]);
+		// The consumer waited for the slot at the abort, so it starts once the
+		// holder frees the slot, and the dependency waits for it.
+		expect(events).toEqual([
+			"holder:start",
+			"holder:end",
+			"consumer",
+			"dependency",
+		]);
 		expect((error as DisposalError).failures.map((f) => f.serviceKey)).toEqual([
 			"holder",
+			"dependency",
 			"consumer",
 		]);
 	});
@@ -672,5 +679,67 @@ describe("dependencies of a consumer that an aborted disposal stopped waiting fo
 		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		expect(releases).toBe(1);
+	});
+
+	it("do not start in a scope once its root started its disposal", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerScopedFactory("connection", ["pool"], () =>
+				recorded("connection", events),
+			)
+			.registerScopedFactory("consumer", ["connection"], () => hanging.value)
+			.build();
+		const scope = container.startScope();
+		scope.get("consumer");
+		const controller = new AbortController();
+		const disposal = rejection(
+			scope.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("request deadline"));
+		await disposal;
+
+		await container.disposeAsync();
+		hanging.settle().finish();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// The pool is closed, so the connection must not try to return to it.
+		expect(events).toEqual(["consumer:start", "pool", "consumer:end"]);
+	});
+
+	it.each([
+		["starts", false],
+		["does not start", true],
+	] as const)("%s a waiting scope cleanup when a slot frees, depending on whether the root closed", async (_, rootClosed) => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("hanging", events);
+		const container = new ContainerBuilder()
+			.registerScopedFactory("hanging", () => hanging.value)
+			.registerScopedFactory("waiting", () => recorded("waiting", events))
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		const scope = container.startScope();
+		scope.get("hanging");
+		scope.get("waiting");
+		const controller = new AbortController();
+		const disposal = rejection(
+			scope.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("request deadline"));
+		await disposal;
+		if (rootClosed) {
+			await container.disposeAsync();
+		}
+
+		hanging.settle().finish();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(events).toEqual(
+			rootClosed
+				? ["hanging:start", "hanging:end"]
+				: ["hanging:start", "hanging:end", "waiting"],
+		);
 	});
 });

@@ -96,4 +96,102 @@ describe("a container after a disposeAsync() that an abort stopped", () => {
 		expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
 		expect(() => root.get("pool")).toThrow(ContainerDisposedError);
 	});
+
+	it("keeps no reference to a scoped value below a consumer once its late cleanup ran", async () => {
+		let connection: WeakRef<object> | undefined;
+		let finishConsumer: () => void = () => undefined;
+		const container = new ContainerBuilder()
+			.registerScopedFactory("connection", () => {
+				const value = {};
+				connection = new WeakRef(value);
+				return value;
+			})
+			.registerScopedFactory("consumer", (current) => {
+				current.get("connection");
+				return {
+					[Symbol.asyncDispose]: () =>
+						new Promise<void>((resolve) => {
+							finishConsumer = resolve;
+						}),
+				};
+			})
+			.build();
+		const scope = container.startScope();
+		scope.get("consumer");
+		const controller = new AbortController();
+		const disposal = scope
+			.disposeAsync({ signal: controller.signal })
+			.catch((error: unknown) => error);
+		await nextTask();
+		controller.abort(new Error("request deadline"));
+		await disposal;
+
+		finishConsumer();
+		// Bun scans the stack conservatively, so a value can survive one run.
+		for (
+			let round = 0;
+			round < 5 && connection?.deref() !== undefined;
+			round++
+		) {
+			await nextTask();
+			collectGarbage();
+		}
+
+		expect(connection?.deref()).toBeUndefined();
+		// The test keeps the scope until here.
+		expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
+	});
+
+	// Bun keeps an async function that waits for a Promise that nothing can
+	// settle, so only Node.js can show that the scope itself holds nothing.
+	it.runIf(!process.versions.bun)(
+		"keeps no reference in a disposed scope to a value below a consumer that never finishes",
+		async () => {
+			let connection: WeakRef<object> | undefined;
+			let handler: WeakRef<object> | undefined;
+			const container = new ContainerBuilder()
+				.registerScopedFactory("connection", () => {
+					const value = {};
+					connection = new WeakRef(value);
+					return value;
+				})
+				.addScopedFactory("handlers", () => {
+					const value = {};
+					handler = new WeakRef(value);
+					return value;
+				})
+				.addScopedFactory("handlers", () => ({}))
+				.registerScopedFactory("consumer", (current) => {
+					current.get("connection");
+					current.getAll("handlers");
+					return {
+						[Symbol.asyncDispose]: () => new Promise<void>(() => {}),
+					};
+				})
+				.build();
+			const scope = container.startScope();
+			scope.get("consumer");
+			const controller = new AbortController();
+			const disposal = scope
+				.disposeAsync({ signal: controller.signal })
+				.catch((error: unknown) => error);
+			await nextTask();
+			controller.abort(new Error("request deadline"));
+			await disposal;
+
+			const alive = () =>
+				connection?.deref() !== undefined || handler?.deref() !== undefined;
+			for (let round = 0; round < 5 && alive(); round++) {
+				await nextTask();
+				collectGarbage();
+			}
+
+			expect([connection?.deref(), handler?.deref()]).toEqual([
+				undefined,
+				undefined,
+			]);
+			// The test keeps the scope until here.
+			expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
+		},
+	);
 });

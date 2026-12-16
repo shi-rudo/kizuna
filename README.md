@@ -1071,10 +1071,10 @@ not settled. Each of them becomes a failure with `signal.reason` in the
 `DisposalError`. A service with nothing left to clean up is no failure. The
 disposal goes on with the other services and starts their cleanup, and
 `maxAsyncDisposalConcurrency` still holds: a cleanup keeps its slot until it
-settles. A cleanup that still waits for a slot when the wait for it ends never
-starts, and it is a failure too. A cleanup that fails after the abort goes to
-the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. Without a listener,
-Kizuna drops that failure.
+settles. A cleanup that still waits for a slot when the wait for it ends is a
+failure too; it starts later, in the background, when a slot frees. A cleanup
+that fails after the abort goes to the diagnostics listener as
+`UNAWAITED_CLEANUP_FAILED`. Without a listener, Kizuna drops that failure.
 
 After an abort, Kizuna does not start the cleanup of a service whose running
 consumer cleanup it stopped waiting for, nor of the services below it, while
@@ -1083,13 +1083,14 @@ to flush data into a pool. Each of them with cleanup work is a failure with
 `signal.reason`. Once the consumer cleanup settles, Kizuna cleans them up in
 the background, in dependency order and within
 `maxAsyncDisposalConcurrency`. `disposeAsync()` does not wait for this, and a
-failure goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. A
-consumer cleanup that never settles keeps them open. A consumer cleanup
-that never started, because the wait for its slot ended, runs no code that
-could use its dependencies, so Kizuna does not hold them back: each one still
-starts when a slot frees in time, otherwise it is a failure with
-`signal.reason`. A dependency
-whose consumers settled still starts its cleanup. A cleanup that Kizuna
+failure goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. The
+same holds below a consumer cleanup that still waited for a slot at the
+abort: it starts later, so its dependencies wait for it. A consumer cleanup
+that never settles keeps them open, and a late cleanup that never settles
+keeps its slot, like any other cleanup. In a scope, late cleanups do not
+start once the root started its disposal, because the singletons below them
+may already be closed. A dependency whose consumers settled still starts its
+cleanup. A cleanup that Kizuna
 stopped waiting for can still run after `disposeAsync()` settled, and a later
 `dispose()` or `disposeAsync()` call does not wait for it. The extra task is a
 timer of 0 milliseconds, so a test with fake timers advances the timers to let
@@ -1683,8 +1684,9 @@ its code. The event object itself carries the structured fields.
 - `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits
   for: the Promise value of a factory that disposed its own container with
   `disposeAsync()`, an asynchronous cleanup that `dispose()` started but
-  cannot wait for, or a cleanup that fails after the signal of
-  `disposeAsync()` aborts. No other channel reports these failures. Without a
+  cannot wait for, a cleanup that fails after the signal of `disposeAsync()`
+  aborts, or a cleanup that starts after the abort, in the background. No
+  other channel reports these failures. Without a
   listener, Kizuna drops them: no event, no log, and no rejection.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all

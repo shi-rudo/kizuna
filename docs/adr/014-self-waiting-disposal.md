@@ -57,8 +57,11 @@ slow consumer may still write into them, and a closed pool would cut those
 writes off. These services are failures. Revised on 2026-12-16: once that
 consumer cleanup settles, the disposal cleans them up in the background, in
 dependency order and within the concurrency limit, and reports a failure as
-`UNAWAITED_CLEANUP_FAILED`. Before, they stayed open for good, which leaked a
-pooled connection for each request deadline on a scope disposal. A dependency whose
+`UNAWAITED_CLEANUP_FAILED`. A cleanup that still waited for a slot at the
+abort also starts later, when a slot frees, and its dependencies wait for it.
+In a scope, late cleanups do not start once the root started its disposal.
+Before, these services stayed open for good, which leaked a pooled connection
+for each request deadline on a scope disposal. A dependency whose
 consumers settled still starts its cleanup. A cleanup that the disposal
 stopped waiting for can run after the disposal settled. The caller chose to
 stop waiting, so the disposal reports these services instead of waiting for
