@@ -80,6 +80,8 @@ export const container = builder.build();
 
 A graceful shutdown stops accepting requests, waits for the running requests and their scope disposals, and then disposes the root container. Closing the server is not enough: it waits for open connections, not for handlers. An aborted request closes its connection while its handler can still run. The examples below track the work of each request with `track()` and wait for it with `drain()`.
 
+The order also protects `async` values. If a scope or the root container starts its disposal while an `async` creation is still pending, a caller that awaits that Promise receives the value before, during, or after its cleanup. Kizuna does not prevent this. Dispose a scope only after its handler has finished, and dispose the root only after `drain()`.
+
 ```typescript
 // lib/in-flight.ts
 const inFlight = new Set<Promise<unknown>>();

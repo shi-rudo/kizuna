@@ -3,6 +3,10 @@
 Kizuna never writes to the console. It reports diagnostic events to a listener
 that `build()` receives. Scopes report to the listener of their root container.
 
+Pass a listener in production, at least for `error` events. Without a
+listener, Kizuna drops a cleanup failure that no caller waits for: no event,
+no log, and no rejection.
+
 ## Log every event
 
 ```typescript
@@ -17,6 +21,11 @@ const container = builder
     },
   });
 ```
+
+The `logger` registration owns `logger`, because its factory returns an
+object that exists outside the container. If `logger` has a cleanup hook, the
+root container calls it at shutdown. See
+[common-mistakes.md](common-mistakes.md#high-returning-a-shared-object-from-a-singleton-or-scoped-factory).
 
 Each event has a `code`, a `level`, and a `message`. The level names match
 common logger methods (`error`, `warn`, `debug`), so this listener needs no
@@ -44,7 +53,7 @@ scopes, look for a scope that a response event disposes. Such an event does not 
 request that the client aborts. Dispose the scope in `finally` after the
 handler instead.
 
-`UNAWAITED_CLEANUP_FAILED` covers two cases:
+`UNAWAITED_CLEANUP_FAILED` covers three cases:
 
 - A singleton or scoped factory disposes its own container with
   `disposeAsync()` and returns a Promise value. `disposeAsync()` does not wait
@@ -52,6 +61,12 @@ handler instead.
 - `dispose()` starts an asynchronous cleanup that it cannot wait for. The
   `DisposalError` contains a `TypeError`, and the later rejection arrives as
   this event.
+- A cleanup fails after the signal of `disposeAsync()` aborts. The
+  `DisposalError` contains `signal.reason` for that service, and the later
+  failure arrives as this event.
+
+Without a listener, Kizuna drops these failures. No other channel reports
+them.
 
 `SERVICE_CREATED` reports each value that a lifecycle created. A cache hit
 reports nothing. `path` is the resolution chain of the container that resolved
