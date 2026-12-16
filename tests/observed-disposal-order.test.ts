@@ -1385,4 +1385,58 @@ describe("a transient service that a consumer looks up after its creation", () =
 
 		expect(events).toEqual(["outbox", "pool"]);
 	});
+
+	it.each([
+		"without",
+		"after",
+	] as const)("lets a running creation in another scope change only its own edges, %s a transient warm-up", async (warmUp) => {
+		const events: string[] = [];
+		let first: { disposeAsync(): Promise<void> } | undefined;
+		let disposeFirst = false;
+		let disposal: Promise<void> | undefined;
+		const resource = (name: string, slow = false) => ({
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push(`${name}:start`);
+				if (slow) {
+					await new Promise((resolve) => setTimeout(resolve, 0));
+				}
+				events.push(`${name}:end`);
+			},
+		});
+		const container = new ContainerBuilder()
+			.registerScopedFactory("pool", () => resource("pool"), "a")
+			.registerScopedFactory("a", (current) => {
+				current.get("pool");
+				if (disposeFirst) {
+					disposal = first?.disposeAsync();
+				}
+				return resource("a");
+			})
+			.registerTransientFactory("t", () => ({}))
+			.registerScopedFactory("x", (current) => ({ t: current.get("t") }))
+			.registerScopedFactory("c", (current) => {
+				current.get("a");
+				return resource("c", true);
+			})
+			.build();
+		if (warmUp === "after") {
+			container.startScope().get("x");
+		}
+		const scope = container.startScope();
+		first = scope;
+		scope.get("c");
+		disposeFirst = true;
+
+		container.startScope().get("c");
+		await disposal;
+
+		expect(events).toEqual([
+			"pool:start",
+			"pool:end",
+			"c:start",
+			"c:end",
+			"a:start",
+			"a:end",
+		]);
+	});
 });
