@@ -45,7 +45,7 @@ describe("the cost of a disposal plan with many lookups", () => {
 				"singleton",
 				Array.from(
 					{ length: Math.min(index, 5) },
-					(_, lookup) => `s${index - 1 - lookup}`,
+					(_lookupSlot, lookup) => `s${index - 1 - lookup}`,
 				),
 			),
 		);
