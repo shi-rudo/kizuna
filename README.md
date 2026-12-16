@@ -1632,10 +1632,12 @@ result to `Promise<Awaited<T>>`. Custom properties from a Promise subclass or
 thenable are not available on the stored Promise. Transient factories return
 their exact factory value.
 
-This applies only to factory results. An instance that a registered class
-creates with `new` is never a Promise, so Kizuna returns it as it is, also
-when its class has a `then` method, for example a lazy query. Kizuna does not
-call that `then`, and the caller can still await the instance.
+An instance of a registered class is not a Promise, so Kizuna returns it as it
+is, also when its class has a `then` method, for example a lazy query. Kizuna
+does not call that `then`, also not when another registration returns the
+instance, and the caller can still await it. A constructor that returns
+something other than an instance of its class, for example a Promise, and an
+instance of a class that extends `Promise` keep the Promise handling.
 
 `get()` does not await the `Promise`. Each consumer must await the returned
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then

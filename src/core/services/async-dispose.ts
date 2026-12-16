@@ -157,16 +157,24 @@ export function hasCleanupHook(value: unknown): boolean {
 }
 
 /**
- * The instances that a registered class constructed. `new` never returns a
- * Promise, so such an instance is a plain value, also when its class has a
- * `then` method, for example a lazy query.
+ * The instances that a registered class constructed. Such an instance is a
+ * plain value, also when its class has a `then` method, for example a lazy
+ * query. All copies of the package share the set, as they share borrowing.
  */
-const constructed = new WeakSet<object>();
+const sharedKey = Symbol.for("kizuna.constructed");
+const shared = globalThis as { [sharedKey]?: WeakSet<object> };
+shared[sharedKey] ??= new WeakSet<object>();
+const constructed: WeakSet<object> = shared[sharedKey];
 
-/** Marks an instance that a registered class constructed. @internal */
-export function markConstructed<T>(instance: T): T {
-	// `new` always returns an object.
-	constructed.add(instance as object);
+/**
+ * Marks an instance of `type`. A constructor can return another object, for
+ * example a Promise; that value keeps its own handling.
+ * @internal
+ */
+export function markConstructed<T>(instance: T, type: Function): T {
+	if (instance instanceof type && !(instance instanceof Promise)) {
+		constructed.add(instance as object);
+	}
 	return instance;
 }
 

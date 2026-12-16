@@ -38,7 +38,7 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 			);
 		}
 		this.useFactory(dependencies, (...args: any[]) =>
-			markConstructed(new constructorType(...args)),
+			markConstructed(new constructorType(...args), constructorType),
 		);
 	}
 
