@@ -993,6 +993,7 @@ export class ContainerBuilder<
 				this.registrations,
 				this.multiRegistrations,
 				this.registrationOrder,
+				diagnostics,
 			),
 			{
 				diagnostics,

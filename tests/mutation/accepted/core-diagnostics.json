@@ -140,6 +140,18 @@
 			],
 			"kind": "message",
 			"reason": "Only the message text of the diagnostic event changes; its code, level, and payload fields stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`'${serviceKey}' resolved '${dependencyKey}' during its creation without declaring it`",
+			"replacement": "``",
+			"context": [
+				"level: \"warn\",",
+				"message: `'${serviceKey}' resolved '${dependencyKey}' during its creation without declaring it`,",
+				"serviceKey,"
+			],
+			"kind": "message",
+			"reason": "The tests check the code and the fields of the event, not the wording of its message."
 		}
 	]
 }

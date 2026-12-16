@@ -51,6 +51,7 @@ It also exports these public types:
 - `ContainerDisposedEvent`
 - `ServiceCreatedEvent`
 - `DisposableTransientEvent`
+- `UndeclaredDependencyEvent`
 - `ValidationIssue`
 - `ValidationIssueCode`
 - `ValidationPathSegment`

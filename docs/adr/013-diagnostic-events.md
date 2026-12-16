@@ -44,6 +44,7 @@ Each event has a `code`, a `level`, and a `message`:
 | `CONTAINER_DISPOSED` | `debug` | `container`, `mode`, `failureCount` |
 | `SERVICE_CREATED` | `debug` | `serviceKey`, `lifetime`, `container`, `path` |
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` |
+| `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` |
 
 The rules:
 
@@ -60,6 +61,17 @@ The rules:
   own a transient value and clean it up with `using`. A root container and its
   scopes report each key once, so a transient that every request creates
   produces one event.
+- `UNDECLARED_DEPENDENCY` (revised on 2026-12-16) reports a creation that
+  resolved a key that its registration does not declare. Validation sees only
+  declared keys, so such a lookup is a dependency that it cannot check. The
+  catalog already records every key that a creation resolves for the cleanup
+  order. A key counts when the creation resolved it with a lookup of its own,
+  not when Kizuna injected it for a declared key, and each registration
+  reports it once. A key that a transient inside passes on is the transient's
+  own event. The event is delivered after the creation recorded all of its
+  keys, so a listener that disposes the root sees a complete plan. Only the
+  lookups until the factory returns count; an `async` factory reports none
+  after its first `await`.
 - `DISPOSABLE_TRANSIENT` does not inspect a Promise value. Kizuna returns a
   transient value unchanged, so it cannot hand out an observer Promise as the
   singleton and scoped lifecycles do. A handler for both outcomes on the
@@ -70,8 +82,9 @@ The rules:
   registration, whose `disposeAsync()` waits for the Promise.
 - `warn` is the default. Kizuna never writes to the console, so a listener is
   the only channel for a warning, and a listener that needs a level option
-  first would rarely receive one. Each key warns once, so the default stays
-  quiet. `error` keeps only the failures.
+  first would rarely receive one. `DISPOSABLE_TRANSIENT` warns once per key
+  and `UNDECLARED_DEPENDENCY` once per registration and key, so the default
+  stays quiet. `error` keeps only the failures.
 - Codes use the same upper snake case as validation issue codes and error
   codes. Field names match `DisposalFailure`.
 - The event union is open. A later version can add codes. A listener branches
@@ -113,7 +126,8 @@ about events.
   `diagnostics_channel` without a dependency in Kizuna.
 - Without the option or below `debug`, the resolution path does not build
   events. At `warn`, the default, it checks each transient value for a
-  cleanup hook until its key has reported one.
+  cleanup hook until its key has reported one, and it keeps the keys that a
+  creation looks up itself until the creation returns.
 - Each code and field becomes public API. Adding a code is compatible.
   Removing or renaming a code or a field is a breaking change.
 - A listener that switches exhaustively over `code` must handle unknown codes.

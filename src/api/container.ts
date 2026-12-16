@@ -272,7 +272,15 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	[resolveDependency](key: string): unknown {
 		this.ensureNotDisposed();
+		this.catalog.injecting++;
+		try {
+			return this.resolveDeclared(key);
+		} finally {
+			this.catalog.injecting--;
+		}
+	}
 
+	private resolveDeclared(key: string): unknown {
 		const service = this.services.get(key);
 		if (service) {
 			return this.resolveSingle(key, service);
@@ -305,9 +313,9 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * on the root or on one of its containers becomes a dependency of the value.
 	 * @internal
 	 */
-	[trackCreation](observed: Set<string>, create: CreateInstance): void {
+	[trackCreation](service: ServiceWrapper, create: CreateInstance): void {
 		const held = this.ownership.held;
-		this.catalog.track(observed, (resolved) => create(resolved, held));
+		this.catalog.track(service, (resolved) => create(resolved, held));
 	}
 
 	/** @internal */
@@ -316,8 +324,8 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/** @internal */
-	[trackTransient](observed: Set<string>, create: () => void): void {
-		this.catalog.trackTransient(observed, create);
+	[trackTransient](service: ServiceWrapper, create: () => void): void {
+		this.catalog.trackTransient(service, create);
 	}
 
 	/**

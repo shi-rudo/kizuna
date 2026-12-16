@@ -47,6 +47,7 @@ creation events. Use `debug` for development and troubleshooting.
 | `CONTAINER_DISPOSED` | `debug` | `container`, `mode`, `failureCount` | Confirm shutdown and match scope disposals |
 | `SERVICE_CREATED` | `debug` | `serviceKey`, `lifetime`, `container`, `path` | Find services that are created more often than expected |
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` | Find transient values whose cleanup hook nobody calls |
+| `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` | Find lookups that validation cannot check, and declare their keys |
 
 If `SCOPE_STARTED` events grow faster than the `CONTAINER_DISPOSED` events of
 scopes, look for a scope that a response event disposes. Such an event does not fire for a
@@ -81,6 +82,22 @@ singleton starts at the first singleton in the chain. `lifetime` names the
 owner only for a singleton: the root container. A scoped value belongs to a
 scope that the event does not identify, and Kizuna does not own transient
 values.
+
+`UNDECLARED_DEPENDENCY` reports a creation that resolved a key with a lookup
+of its own, while its registration does not declare that key. A lookup of its
+own goes through the container that its factory received, or through any
+container of the root that the creation calls. Kizuna does not count the keys
+that it injects for a declared key. `build()` and `validate()` see only
+declared keys, so they cannot check a missing key, a cycle, or a captive
+dependency through this lookup. Declare the key after the factory, or use the
+form with a key array. A factory that chooses its key at runtime reports each
+key that it resolves: declare every key that it can choose, or ignore the code
+in the listener. A root container and its scopes report each registration and
+key once, after a creation returned its value. Only the lookups until then
+count: an `async` factory reports the lookups before its first `await`, also
+when its Promise rejects later, and none after it. A transient value that a
+creation resolves reports its own lookups; the creation around it does not
+report them again.
 
 `DISPOSABLE_TRANSIENT` reports a transient registration that created a value
 with `[Symbol.asyncDispose]`, `[Symbol.dispose]`, or `dispose()`. Kizuna does

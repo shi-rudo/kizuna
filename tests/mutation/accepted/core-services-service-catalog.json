@@ -162,7 +162,7 @@
 			"original": "{ this.finishRelease(); }",
 			"replacement": "{}",
 			"context": [
-				"} finally {",
+				"}",
 				"if (this.releasePending && this.creating.length === 0) {",
 				"this.finishRelease();"
 			],
@@ -182,40 +182,16 @@
 			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
-			"mutator": "BlockStatement",
-			"original": "{ if (this.releasePending && this.creating.length === 0) { this.finishRelease(); } }",
-			"replacement": "{}",
-			"context": [
-				"}",
-				"} finally {",
-				"if (this.releasePending && this.creating.length === 0) {"
-			],
-			"kind": "equivalent",
-			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
-		},
-		{
 			"mutator": "ConditionalExpression",
 			"original": "this.releasePending && this.creating.length === 0",
 			"replacement": "false",
 			"context": [
-				"} finally {",
+				"}",
 				"if (this.releasePending && this.creating.length === 0) {",
 				"this.finishRelease();"
 			],
 			"kind": "equivalent",
 			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "!observed.has(key)",
-			"replacement": "true",
-			"context": [
-				"private record(observed: Set<string>, key: string): void {",
-				"if (!observed.has(key)) {",
-				"observed.add(key);"
-			],
-			"kind": "performance",
-			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() adds a key only before the deferred release finishes, because finishRelease() waits until the creation stack is empty. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing."
 		},
 		{
 			"mutator": "OptionalChaining",
@@ -281,13 +257,9 @@
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
-			"context": [
-				"if (!(this.transientObserved as Set<string>).has(key)) {",
-				"this.transientLookups ??= [];",
-				"this.transientLookups.push(key);"
-			],
+			"context": ["*/", "private readonly undeclared: string[] = [];", "/**"],
 			"kind": "equivalent",
-			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
+			"reason": "The list then starts with one entry. Each creation reads and drops only the part from the length at its start, so no creation ever reads that entry."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -318,9 +290,9 @@
 			"original": "this.creating.length > 0",
 			"replacement": "true",
 			"context": [
-				"trackTransient(observed: Set<string>, create: () => void): void {",
+				"const observed = service.observed;",
 				"if (this.creating.length > 0) {",
-				"this.track(observed, create, true);"
+				"this.track(service, create, true);"
 			],
 			"kind": "performance",
 			"reason": "Outside a creation the collect level records the same keys through observe(), and there is no level below to pass values to; only the extra sets cost time."
@@ -330,24 +302,12 @@
 			"original": "this.creating.length > 0",
 			"replacement": "this.creating.length >= 0",
 			"context": [
-				"trackTransient(observed: Set<string>, create: () => void): void {",
+				"const observed = service.observed;",
 				"if (this.creating.length > 0) {",
-				"this.track(observed, create, true);"
+				"this.track(service, create, true);"
 			],
 			"kind": "performance",
 			"reason": "Outside a creation the collect level records the same keys through observe(), and there is no level below to pass values to; only the extra sets cost time."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ this.transientObserved = outerObserved; this.transientLookups = outerLookups; }",
-			"replacement": "{}",
-			"context": [
-				"}",
-				"} finally {",
-				"this.transientObserved = outerObserved;"
-			],
-			"kind": "equivalent",
-			"reason": "An inner frame records its list before the finally. Without the reset the outer frame adds its later lookups to that list and reads it at its end, so it records the same keys; a key that only the inner set already holds is reached through the edge to the inner transient."
 		},
 		{
 			"mutator": "ArrayDeclaration",
@@ -380,6 +340,102 @@
 			],
 			"kind": "equivalent",
 			"reason": "track() always passes its transparent flag, so the default reaches only the levels that observe() creates for a step. Those levels have no owner, and the flag is read only for a level that has one."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "this.reportUndeclared?.(service, key)",
+			"replacement": "this.reportUndeclared(service, key)",
+			"context": [
+				"if (!service.getDependencies().includes(key)) {",
+				"this.reportUndeclared?.(service, key);",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "The list gets keys only when the reporter has the method, so the call never runs without it."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!observed.has(key)",
+			"replacement": "true",
+			"context": [
+				"private record(observed: Set<string>, key: string): void {",
+				"if (!observed.has(key)) {",
+				"observed.add(key);"
+			],
+			"kind": "performance",
+			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() adds a key only before the deferred release finishes, because finishRelease() waits until the creation stack is empty. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"if (!(this.transientObserved as Set<string>).has(key)) {",
+				"this.transientLookups ??= [];",
+				"this.transientLookups.push(key);"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"const level = this.collect(create, observed, transparent);",
+				"if (this.undeclared.length !== start) {",
+				"lookups = this.undeclared.slice(start);"
+			],
+			"kind": "performance",
+			"reason": "The creation then copies an empty part and looks up the reported keys of its registration, and reports nothing, because the part is empty."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"} finally {",
+				"if (this.undeclared.length !== start) {",
+				"this.undeclared.length = start;"
+			],
+			"kind": "equivalent",
+			"reason": "The list then gets its own length again, which changes nothing; the check only saves the write."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"}",
+				"if (this.undeclared.length !== start) {",
+				"reported = this.undeclared.slice(start);"
+			],
+			"kind": "performance",
+			"reason": "The creation then copies an empty part and looks up the reported keys of its registration, and reports nothing, because the part is empty."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"this.injecting = injecting;",
+				"if (this.undeclared.length !== start) {",
+				"this.undeclared.length = start;"
+			],
+			"kind": "equivalent",
+			"reason": "The list then gets its own length again, which changes nothing; the check only saves the write."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.transientChecked?.has(key) === false",
+			"replacement": "true",
+			"context": [
+				"}",
+				"if (this.injecting === 0 && this.transientChecked?.has(key) === false) {",
+				"this.undeclared.push(key);"
+			],
+			"kind": "performance",
+			"reason": "The transient then notes every lookup, also without a listener and also a checked key. The report checks the same set again and reports nothing more; without a listener it has no method to call."
 		}
 	]
 }

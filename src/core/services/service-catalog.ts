@@ -1,3 +1,4 @@
+import type { DiagnosticsReporter } from "../diagnostics.js";
 import {
 	createDisposalLayers,
 	createDisposalPlan,
@@ -55,18 +56,53 @@ export class ServiceCatalog {
 	private readonly resolved: Set<unknown>[] = [];
 	/** True for the level of a transient creation, which passes its keys on. */
 	private readonly carries: boolean[] = [];
+	/**
+	 * The keys that running creations resolved themselves, with a lookup of
+	 * their own and not to inject a declared key. A creation reads its part
+	 * when it succeeds and drops it in any case. A creation inside drops its
+	 * own part first, so the part of each creation holds only its own keys.
+	 */
+	private readonly undeclared: string[] = [];
+	/**
+	 * Above 0 while a declared key is injected. A transient outside a cached
+	 * creation reports only the lookups that it makes at 0.
+	 */
+	injecting = 0;
+	/**
+	 * The keys that each registration already checked, by its observed
+	 * dependencies: its declared keys and its reported keys. A later creation
+	 * notes only the keys that are not in it, so after the first creations it
+	 * does no work.
+	 */
+	private checked: WeakMap<Set<string>, Set<string>> | undefined;
+
+	/** The checked keys of the registration with `observed`. */
+	private checkedFor(observed: Set<string>): Set<string> {
+		this.checked ??= new WeakMap();
+		let checked = this.checked.get(observed);
+		if (!checked) {
+			checked = new Set();
+			this.checked.set(observed, checked);
+		}
+		return checked;
+	}
+	private readonly reportUndeclared: DiagnosticsReporter["undeclaredDependency"];
 	// The observed dependencies and the new lookups of a transient creation
 	// outside any cached creation. A cached creation records the lookups of a
 	// transient inside it as its own.
 	transientObserved: Set<string> | undefined;
 	private transientLookups: string[] | undefined;
+	/** The checked keys of that transient registration, while a listener receives them. */
+	private transientChecked: Set<string> | undefined;
 	private released = false;
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
 		multiRegistrations: ReadonlyMap<string, readonly ServiceWrapper[]>,
 		registrationOrder: readonly ServiceWrapper[],
+		diagnostics: DiagnosticsReporter,
 	) {
+		this.reportUndeclared = diagnostics.undeclaredDependency;
 		this.singleMap = new Map(registrations);
 		this.groupMap = new Map(
 			[...multiRegistrations].map(([key, services]) => [key, [...services]]),
@@ -190,9 +226,19 @@ export class ServiceCatalog {
 	 * the creation around it. A direct edge keeps the order of that creation
 	 * when the plan drops an edge of the transient that closes a cycle.
 	 */
-	track(observed: Set<string>, create: CollectStep, transparent = false): void {
+	track(
+		service: ServiceWrapper,
+		create: CollectStep,
+		transparent = false,
+	): void {
+		const observed = service.observed;
+		const start = this.undeclared.length;
+		let lookups: string[] | undefined;
 		try {
 			const level = this.collect(create, observed, transparent);
+			if (this.undeclared.length !== start) {
+				lookups = this.undeclared.slice(start);
+			}
 			for (const key of level.keys) {
 				this.record(observed, key);
 			}
@@ -206,8 +252,32 @@ export class ServiceCatalog {
 				}
 			}
 		} finally {
+			if (this.undeclared.length !== start) {
+				this.undeclared.length = start;
+			}
 			if (this.releasePending && this.creating.length === 0) {
 				this.finishRelease();
+			}
+		}
+		// Only now: a listener can dispose the root, which needs every key.
+		this.reportLookups(service, lookups);
+	}
+
+	/** Reports each undeclared key once per registration. */
+	private reportLookups(
+		service: ServiceWrapper,
+		lookups: readonly string[] | undefined,
+	): void {
+		if (!lookups) {
+			return;
+		}
+		const checked = this.checkedFor(service.observed);
+		for (const key of lookups) {
+			if (!checked.has(key)) {
+				checked.add(key);
+				if (!service.getDependencies().includes(key)) {
+					this.reportUndeclared?.(service, key);
+				}
 			}
 		}
 	}
@@ -225,15 +295,22 @@ export class ServiceCatalog {
 	// the value up later is disposed before them. Inside a cached creation, the
 	// keys also count for that creation. Once the root released its
 	// registrations, a creation records nothing.
-	trackTransient(observed: Set<string>, create: () => void): void {
+	trackTransient(service: ServiceWrapper, create: () => void): void {
+		const observed = service.observed;
 		if (this.creating.length > 0) {
-			this.track(observed, create, true);
+			this.track(service, create, true);
 			return;
 		}
 		const outerObserved = this.transientObserved;
 		const outerLookups = this.transientLookups;
+		const start = this.undeclared.length;
+		const injecting = this.injecting;
+		const outerChecked = this.transientChecked;
 		this.transientObserved = observed;
 		this.transientLookups = undefined;
+		this.transientChecked = this.reportUndeclared && this.checkedFor(observed);
+		this.injecting = 0;
+		let reported: string[] | undefined;
 		try {
 			create();
 			// The creation changed the field through the lookups that it made.
@@ -243,16 +320,28 @@ export class ServiceCatalog {
 					this.record(observed, key);
 				}
 			}
+			if (this.undeclared.length !== start) {
+				reported = this.undeclared.slice(start);
+			}
 		} finally {
 			this.transientObserved = outerObserved;
 			this.transientLookups = outerLookups;
+			this.transientChecked = outerChecked;
+			this.injecting = injecting;
+			if (this.undeclared.length !== start) {
+				this.undeclared.length = start;
+			}
 		}
+		this.reportLookups(service, reported);
 	}
 
 	noteTransientLookup(key: string): void {
 		if (!(this.transientObserved as Set<string>).has(key)) {
 			this.transientLookups ??= [];
 			this.transientLookups.push(key);
+		}
+		if (this.injecting === 0 && this.transientChecked?.has(key) === false) {
+			this.undeclared.push(key);
 		}
 	}
 
@@ -275,6 +364,11 @@ export class ServiceCatalog {
 		const keys = this.creating[top];
 		for (const inner of level.keys) {
 			keys.add(inner);
+		}
+		// A declared key of the creation is injected here too; the report skips it.
+		const owner = this.owners[top];
+		if (this.reportUndeclared && owner && !this.checkedFor(owner).has(key)) {
+			this.undeclared.push(key);
 		}
 		for (const inner of level.values) {
 			this.resolved[top].add(inner);
