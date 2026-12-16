@@ -40,12 +40,16 @@ export const trackCreation: unique symbol = Symbol("kizuna.trackCreation");
  */
 export const holdValue: unique symbol = Symbol("kizuna.holdValue");
 
+/** Records the lookups of a transient creation. @internal */
+export const trackTransient: unique symbol = Symbol("kizuna.trackTransient");
+
 /** The container that resolves a service: its dependencies and its creations. */
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
 	[trackCreation](observed: Set<string>, create: CreateInstance): void;
 	[holdValue](value: unknown): void;
+	[trackTransient](observed: Set<string>, create: () => void): void;
 }
 
 /** Counts finished creations of cached values, so a later value has a higher number. */
@@ -123,6 +127,17 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		this.created = ++creations;
 		// A retry after rejection creates a different Promise.
 		this.groupDelivery = undefined;
+	}
+
+	// A factory that receives the container can look keys up, so its lookups
+	// are recorded. Other forms receive their declared dependencies, which are
+	// edges already.
+	creatingTransient(container: ServiceResolver, create: () => void): void {
+		if (this._injects) {
+			create();
+		} else {
+			container[trackTransient](this.observed, create);
+		}
 	}
 
 	/**

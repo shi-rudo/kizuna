@@ -53,6 +53,12 @@ export class ServiceCatalog {
 	private readonly owners: (Set<string> | undefined)[] = [];
 	/** The values that each level of `creating` resolved so far. */
 	private readonly resolved: Set<unknown>[] = [];
+	// The observed dependencies and the new lookups of a transient creation
+	// outside any cached creation. A cached creation records the lookups of a
+	// transient inside it as its own.
+	transientObserved: Set<string> | undefined;
+	private transientLookups: string[] | undefined;
+	private released = false;
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
@@ -189,6 +195,41 @@ export class ServiceCatalog {
 		}
 	}
 
+	// Runs the creation of a transient value. Outside a cached creation, the
+	// keys that it resolves become dependencies in `observed` when it
+	// succeeds, so a consumer that looks the value up later is disposed
+	// before them. A creation that disposed the root records nothing.
+	trackTransient(observed: Set<string>, create: () => void): void {
+		if (this.creating.length > 0) {
+			create();
+			return;
+		}
+		const outerObserved = this.transientObserved;
+		const outerLookups = this.transientLookups;
+		this.transientObserved = observed;
+		this.transientLookups = undefined;
+		try {
+			create();
+			// The creation changed the field through the lookups that it made.
+			const lookups = this.transientLookups as string[] | undefined;
+			if (lookups && !this.released) {
+				for (const key of lookups) {
+					this.record(observed, key);
+				}
+			}
+		} finally {
+			this.transientObserved = outerObserved;
+			this.transientLookups = outerLookups;
+		}
+	}
+
+	noteTransientLookup(key: string): void {
+		if (!this.transientObserved?.has(key)) {
+			this.transientLookups ??= [];
+			this.transientLookups.push(key);
+		}
+	}
+
 	/**
 	 * Runs one resolution step of a creation. When it succeeds, its key, the
 	 * keys that it resolved, and the owned values that it resolved count for
@@ -251,6 +292,7 @@ export class ServiceCatalog {
 	 * exist before the registrations go; the order data derives from it.
 	 */
 	release(): void {
+		this.released = true;
 		this.singleMap.clear();
 		this.groupMap.clear();
 		this.indices = undefined;

@@ -734,6 +734,12 @@ creates a value, so a resolution outside a creation costs one length check
 more. A lookup counts for the creation that runs at that moment, also when
 other code makes it during that creation.
 
+A transient factory that receives the container records its lookups too, also
+when it runs outside the creation of a cached value. The keys become
+dependencies of the transient registration. A consumer that declares the
+transient key, also one that looks the value up only after its own creation,
+is then cleaned before what the transient value uses.
+
 Kizuna cannot see two kinds of lookup:
 
 - A lookup after an `await` in an `async` factory.

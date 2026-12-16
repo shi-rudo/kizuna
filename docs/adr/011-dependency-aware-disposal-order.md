@@ -4,7 +4,9 @@
 
 Accepted. Revised on 2026-12-08: the graph also holds the keys that the
 creation of a value resolved, and sync disposal disposes the value that was
-created last first inside a layer. See the revision below.
+created last first inside a layer. See the revision below. Revised on
+2026-12-16: a transient factory that receives the container records its
+lookups for the transient registration, also outside a cached creation.
 
 ## Context
 
@@ -47,7 +49,12 @@ undeclared lookups. One application had 123 of them and no declared edge.
 The container now records observed edges. While a singleton or scoped value is
 created, each key that its factory or constructor resolves is a dependency of
 its registration. This includes the keys that a transient service resolves
-while it is created inside that creation. The edge is the same for every value
+while it is created inside that creation. A transient value that is created
+outside a cached creation records its keys for its own registration when its
+factory receives the container, so a consumer that declares the transient key
+and looks the value up later is cleaned before them. A transient that receives
+its declared dependencies records nothing: its keys are edges already. The
+edge is the same for every value
 of the registration, so a lookup in one scope also orders the services of other
 scopes.
 

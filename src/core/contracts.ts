@@ -52,6 +52,8 @@ export interface InstanceSource<TResolver> {
 	 * `create` resolves as a dependency of this source (ADR-011).
 	 */
 	creating(resolver: TResolver, create: CreateInstance): void;
+	/** Runs the creation of a transient value and records its lookups. */
+	creatingTransient(resolver: TResolver, create: () => void): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
 	/** Marks a value that the resolving container holds but does not own. */
