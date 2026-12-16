@@ -47,6 +47,11 @@ const byRegistration =
 export interface DisposalOwner<TService> {
 	/** Returns the owned service at a registration index, if there is one. */
 	ownedAt(index: number): TService | undefined;
+	/**
+	 * False once a cleanup that an abort gave up on may no longer start, for
+	 * example in a scope whose root disposed the singletons below it.
+	 */
+	allowsLateCleanup?(): boolean;
 }
 
 /**
@@ -377,8 +382,10 @@ export function captureCleanupStart(): CleanupStart {
  * cleanup. The failures follow registration order.
  *
  * With `signal`, a group below a consumer cleanup that the disposal stopped
- * waiting for does not start. Its services with cleanup work are failures
- * with `signal.reason`.
+ * waiting for does not start with the disposal. Its services with cleanup
+ * work are failures with `signal.reason`. The group starts later, in the
+ * background, once that consumer cleanup settled; its failures go to
+ * `reportLateFailure`.
  */
 export async function disposeByPlan<
 	TService extends { disposeAsync(): Promise<void>; needsCleanup(): boolean },
@@ -403,15 +410,24 @@ export async function disposeByPlan<
 	let nextReady = 0;
 	let settledGroups = 0;
 	/**
-	 * Groups that must not start: a consumer cleanup still runs that the
-	 * disposal stopped waiting for, so it may still use these services.
+	 * For a group that must not start with the disposal, the consumer cleanups
+	 * that it waits for: the disposal stopped waiting for them, so they may
+	 * still use its services.
 	 */
-	const abandoned = plan.groups.map(() => false);
+	const after: (Promise<unknown>[] | undefined)[] = [];
+	/** What the dependency groups of a group wait for before they start late. */
+	const blockers: (Promise<unknown>[] | undefined)[] = [];
 
 	const settle = (groupIndex: number): void => {
 		settledGroups++;
+		const blocking = blockers[groupIndex];
 		for (const dependencyGroup of plan.groups[groupIndex].dependencyGroups) {
-			abandoned[dependencyGroup] ||= abandoned[groupIndex];
+			if (blocking) {
+				after[dependencyGroup] = [
+					...(after[dependencyGroup] ?? []),
+					...blocking,
+				];
+			}
 			remainingConsumerGroups[dependencyGroup]--;
 			if (remainingConsumerGroups[dependencyGroup] === 0) {
 				ready.push(dependencyGroup);
@@ -426,23 +442,35 @@ export async function disposeByPlan<
 			while (nextReady < ready.length) {
 				const groupIndex = ready[nextReady++];
 				const tasks: Promise<void>[] = [];
+				const waits = after[groupIndex];
+				const late: Promise<void>[] = [];
 				for (const index of plan.groups[groupIndex].members) {
 					const service = owner.ownedAt(index);
-					if (service !== undefined && abandoned[groupIndex]) {
+					if (service !== undefined && waits) {
 						if (service.needsCleanup()) {
 							failures.push({ index, service, error: signal?.reason });
 						}
+						const start = async (): Promise<void> => {
+							if (owner.allowsLateCleanup?.() !== false) {
+								await startCleanupOf(owner, () => service.disposeAsync());
+							}
+						};
+						late.push(
+							Promise.all(waits)
+								.then(() =>
+									service.needsCleanup() ? runCleanup(start) : start(),
+								)
+								.catch((error: unknown) => reportLateFailure(service, error)),
+						);
 					} else if (service !== undefined) {
 						// The cleanup keeps its slot until it settles, also after an abort.
 						// A cleanup that still waits for a slot when the wait for it ends
-						// never starts: it cannot run after the disposal reported.
-						// A service without cleanup work needs no slot: its cleanup only
-						// closes the lifecycle and settles at once.
+						// starts later, when a slot frees, unless the owner no longer
+						// allows it. A service without cleanup work needs no slot: its
+						// cleanup only closes the lifecycle and settles at once.
 						let gaveUp = false;
-						let started = false;
 						const start = async (): Promise<void> => {
-							if (!gaveUp) {
-								started = true;
+							if (!gaveUp || owner.allowsLateCleanup?.() !== false) {
 								await startCleanupOf(owner, () => service.disposeAsync());
 							}
 						};
@@ -457,13 +485,20 @@ export async function disposeByPlan<
 									failures.push({ index, service, error });
 								},
 								(error) => reportLateFailure(service, error),
-								() => {
+								(running) => {
 									gaveUp = true;
-									abandoned[groupIndex] ||= started;
+									blockers[groupIndex] = [
+										...(blockers[groupIndex] ?? []),
+										running,
+									];
 								},
 							),
 						);
 					}
+				}
+				if (waits) {
+					// The dependencies of a group that starts late wait for it.
+					blockers[groupIndex] = [Promise.all(waits.concat(late))];
 				}
 				if (tasks.length === 0) {
 					settle(groupIndex);
@@ -496,7 +531,7 @@ async function waitForCleanup(
 	aborted: Promise<never> | undefined,
 	recordFailure: (error: unknown) => void,
 	reportLateFailure: (error: unknown) => void,
-	giveUp: () => void,
+	giveUp: (running: Promise<unknown>) => void,
 ): Promise<void> {
 	let settled = false;
 	const watched = cleanup.finally(() => {
@@ -520,8 +555,7 @@ async function waitForCleanup(
 	} catch (error) {
 		recordFailure(error);
 		if (!settled) {
-			giveUp();
-			watched.catch(reportLateFailure);
+			giveUp(watched.catch(reportLateFailure));
 		}
 	}
 }

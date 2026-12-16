@@ -135,6 +135,10 @@ export class ScopeOwnership implements ServiceOwnership {
 		this.held = new HeldValues(root.held);
 	}
 
+	allowsLateCleanup(): boolean {
+		return !this.root.isClosed;
+	}
+
 	obtainSingle(key: string): ServiceWrapper | undefined {
 		this.ensureRootOpen();
 		const root = this.catalog.singles.get(key);

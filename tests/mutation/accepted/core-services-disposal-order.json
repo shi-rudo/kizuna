@@ -166,25 +166,13 @@
 			"reason": "No owner is the string. isStartingCleanup() never matches it, and captureCleanupStart() outside a cleanup start then marks the string instead of undefined, which no owner matches either."
 		},
 		{
-			"mutator": "ArrowFunction",
-			"original": "() => false",
-			"replacement": "() => undefined",
-			"context": [
-				"*/",
-				"const abandoned = plan.groups.map(() => false);",
-				"const settle = (groupIndex: number): void => {"
-			],
-			"kind": "equivalent",
-			"reason": "The flags are only read as truthy and only combined with ||=, so undefined acts as false."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
 			"context": [
 				"const groupIndex = ready[nextReady++];",
 				"const tasks: Promise<void>[] = [];",
-				"for (const index of plan.groups[groupIndex].members) {"
+				"const waits = after[groupIndex];"
 			],
 			"kind": "equivalent",
 			"reason": "Every owned member of a group that is not abandoned adds a task, so an empty task list only occurs for a group whose members were all abandoned. The disposal then settles these groups one microtask later per such group; no caller code runs in that drain except a getter of `reason` on a custom DisposalSignal. The dependency groups of such a group are abandoned as well, so no cleanup starts and the failures, sorted by index, stay the same."
@@ -195,7 +183,7 @@
 			"replacement": "true",
 			"context": [
 				"const service = owner.ownedAt(index);",
-				"if (service !== undefined && abandoned[groupIndex]) {",
+				"if (service !== undefined && waits) {",
 				"if (service.needsCleanup()) {"
 			],
 			"kind": "equivalent",
@@ -218,7 +206,7 @@
 			"original": "service !== undefined",
 			"replacement": "true",
 			"context": [
-				"}",
+				");",
 				"} else if (service !== undefined) {",
 				"// The cleanup keeps its slot until it settles, also after an abort."
 			],
@@ -264,6 +252,42 @@
 			],
 			"kind": "equivalent",
 			"reason": "Both callers attach a handler to `aborted` in the same synchronous run: waitUnlessAborted through Promise.race, disposeByPlan through waitForCleanup of its first root group, which always has a task. The rejection is never unhandled."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"after[dependencyGroup] = [",
+				"...(after[dependencyGroup] ?? []),",
+				"...blocking,"
+			],
+			"kind": "equivalent",
+			"reason": "Promise.all() treats the extra string as a value that is ready at once, so the late cleanups wait for the same Promises."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const waits = after[groupIndex];",
+				"const late: Promise<void>[] = [];",
+				"for (const index of plan.groups[groupIndex].members) {"
+			],
+			"kind": "equivalent",
+			"reason": "Promise.all() treats the extra string as a value that is ready at once, so the late cleanups wait for the same Promises."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"blockers[groupIndex] = [",
+				"...(blockers[groupIndex] ?? []),",
+				"running,"
+			],
+			"kind": "equivalent",
+			"reason": "Promise.all() treats the extra string as a value that is ready at once, so the late cleanups wait for the same Promises."
 		}
 	]
 }

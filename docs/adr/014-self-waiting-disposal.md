@@ -50,12 +50,20 @@ signal aborts, the disposal gives each cleanup one more task to settle. Then
 it stops waiting for each cleanup and factory Promise that has not settled,
 records it as a failure with `signal.reason`, and goes on with the other
 services. A cleanup keeps its slot of `maxAsyncDisposalConcurrency` until it
-settles, so the limit still holds; a cleanup that still waits for a slot never
-starts. After an abort, the disposal starts no cleanup of a service whose
+settles, so the limit still holds; a cleanup that still waits for a slot does
+not start with the disposal. After an abort, the disposal starts no cleanup of a service whose
 consumer cleanup it stopped waiting for, also not of the services below it: a
 slow consumer may still write into them, and a closed pool would cut those
-writes off. These services stay open for good, because the container is
-disposed and releases them, and they are failures. A dependency whose
+writes off. These services are failures. Revised on 2026-12-16: once that
+consumer cleanup settles, the disposal cleans them up in the background, in
+dependency order and within the concurrency limit, and reports a failure as
+`UNAWAITED_CLEANUP_FAILED`. A cleanup that still waited for a slot at the
+abort also starts later, when a slot frees, and its dependencies wait for it.
+In a scope, late cleanups do not start once the root started its disposal,
+and the root does not wait for a late cleanup that already runs. A borrower
+counts its late cleanups to its lifetime, so its source must outlive them.
+Before, these services stayed open for good, which leaked a pooled connection
+for each request deadline on a scope disposal. A dependency whose
 consumers settled still starts its cleanup. A cleanup that the disposal
 stopped waiting for can run after the disposal settled. The caller chose to
 stop waiting, so the disposal reports these services instead of waiting for
