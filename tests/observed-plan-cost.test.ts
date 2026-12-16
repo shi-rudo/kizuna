@@ -17,6 +17,7 @@ import {
  *   about 23 ms after the change, and about 38 ms with coverage.
  *
  * The bound leaves room for slow machines and coverage on both sides.
+ * Under heavy outside load, a single build took up to 450 ms once.
  */
 const planBoundMs = 250;
 
@@ -31,10 +32,18 @@ const node = (
 	observed,
 });
 
+/**
+ * The fastest of three builds, so that a moment in which other processes
+ * hold the CPU does not fail the test. A regression makes every build slow.
+ */
 const buildTime = (nodes: readonly DisposalNode[]): number => {
-	const started = performance.now();
-	createDisposalPlan(nodes);
-	return performance.now() - started;
+	let fastest = Number.POSITIVE_INFINITY;
+	for (let build = 0; build < 3; build++) {
+		const started = performance.now();
+		createDisposalPlan(nodes);
+		fastest = Math.min(fastest, performance.now() - started);
+	}
+	return fastest;
 };
 
 describe("the cost of a disposal plan with many lookups", () => {
