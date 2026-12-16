@@ -486,22 +486,6 @@
 			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "owner && !this.carries[level]",
-			"replacement": "true",
-			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
-			"kind": "equivalent",
-			"reason": "Then the running creation also drops the keys of the step that runs above it, which names a value whose creation has not returned yet. The scope has no such value to order, so the order of its created values does not change."
-		},
-		{
-			"mutator": "LogicalOperator",
-			"original": "owner && !this.carries[level]",
-			"replacement": "owner || !this.carries[level]",
-			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
-			"kind": "equivalent",
-			"reason": "Then the running creation also drops the keys of the step that runs above it, which names a value whose creation has not returned yet. The scope has no such value to order, so the order of its created values does not change."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",

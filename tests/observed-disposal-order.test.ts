@@ -561,6 +561,52 @@ describe("disposal order from observed lookups", () => {
 		expect(events).toEqual(["F", "G", "|", "X", "G", "B", "F"]);
 	});
 
+	it("keeps the lookups that a running transient passed on when the scope disposes during the creation", async () => {
+		const events: string[] = [];
+		let later = false;
+		let pending: Promise<void> | undefined;
+		let second: { disposeAsync(): Promise<void> } | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("B", (current) => {
+				if (!later) {
+					current.get("A");
+				}
+				return recorded("B", events);
+			})
+			.registerScopedFactory("A", (current) => {
+				if (later) {
+					current.get("T");
+				}
+				return recorded("A", events);
+			})
+			.registerTransientFactory("T", (current) => {
+				if (later) {
+					current.get("B");
+					pending = second?.disposeAsync();
+				}
+				return {};
+			})
+			.build();
+		const first = root.startScope();
+		first.get("B");
+		await first.disposeAsync();
+		events.push("|");
+		later = true;
+		const scope = root.startScope();
+		second = scope;
+
+		try {
+			scope.get("A");
+		} catch {
+			// The scope closed during the creation.
+		}
+		await pending;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// In the second scope, A looked up B through T, so A goes first there.
+		expect(events).toEqual(["B", "A", "|", "A", "B"]);
+	});
+
 	it("does not take the running lookups of the same registration in another scope", () => {
 		const events: string[] = [];
 		let fails = true;
