@@ -106,11 +106,12 @@ instead. List each fixed lookup key after it:
 
 Only `config` is a fixed key. The pool key depends on a value at runtime.
 
-A factory may return the value of a registration that it resolves. The
-registration that the value came from owns it and cleans it up; the alias
-cleans up nothing, so a scope never closes a singleton that the root owns. A
-value that the factory gets in another way belongs to the registration that
-returns it.
+A factory may return a value that a singleton or scoped service of its
+container already holds, also after an `await`. The registration that holds
+the value owns it and cleans it up; the alias cleans up nothing, so a scope
+never closes a singleton that the root owns. A value that the container does
+not hold yet, for example one from another container, belongs to the
+registration that returns it.
 
 An undeclared container lookup stays invisible to validation. Cleanup order
 still sees it if the factory makes it before it returns, but not after an

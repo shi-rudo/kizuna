@@ -37,6 +37,7 @@ import {
 	type ServiceOwnership,
 } from "../core/services/service-ownership.js";
 import {
+	holdValue,
 	reportValueCreated,
 	resolveDependency,
 	type ServiceWrapper,
@@ -304,7 +305,13 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * @internal
 	 */
 	[trackCreation](observed: Set<string>, create: CreateInstance): void {
-		this.catalog.track(observed, create);
+		const held = this.ownership.held;
+		this.catalog.track(observed, (resolved) => create(resolved, held));
+	}
+
+	/** @internal */
+	[holdValue](value: unknown): void {
+		this.ownership.held.hold(value);
 	}
 
 	/**

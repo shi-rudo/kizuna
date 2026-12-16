@@ -1,4 +1,3 @@
-import type { CreateInstance } from "../contracts.js";
 import {
 	createDisposalLayers,
 	createDisposalPlan,
@@ -8,6 +7,9 @@ import {
 	type DisposalPlan,
 } from "./disposal-order.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
+
+/** Runs one level of a creation with the values that it resolves. */
+type CollectStep = (resolved: Set<unknown>) => void;
 
 /**
  * The registrations of one built container, with the service wrappers of its
@@ -166,7 +168,7 @@ export class ServiceCatalog {
 	 * lookups so far, but only for that plan. A new key drops the computed
 	 * plan. After the release, the plan stays as it is.
 	 */
-	track(observed: Set<string>, create: CreateInstance): void {
+	track(observed: Set<string>, create: CollectStep): void {
 		try {
 			const level = this.collect(create, observed);
 			for (const key of level.keys) {
@@ -224,7 +226,7 @@ export class ServiceCatalog {
 	 * belongs to.
 	 */
 	private collect(
-		run: CreateInstance,
+		run: CollectStep,
 		observed?: Set<string>,
 	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();

@@ -33,11 +33,19 @@ export const reportValueCreated: unique symbol = Symbol(
  */
 export const trackCreation: unique symbol = Symbol("kizuna.trackCreation");
 
+/**
+ * Marks a value that the container holds without owning it, such as a
+ * borrowed singleton.
+ * @internal
+ */
+export const holdValue: unique symbol = Symbol("kizuna.holdValue");
+
 /** The container that resolves a service: its dependencies and its creations. */
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
 	[trackCreation](observed: Set<string>, create: CreateInstance): void;
+	[holdValue](value: unknown): void;
 }
 
 /** Counts finished creations of cached values, so a later value has a higher number. */
@@ -106,6 +114,10 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	/**
 	 * Runs the creation of a cached value and records when it finishes.
 	 */
+	hold(container: ServiceResolver, value: unknown): void {
+		container[holdValue](value);
+	}
+
 	creating(container: ServiceResolver, create: CreateInstance): void {
 		container[trackCreation](this.observed, create);
 		this.created = ++creations;

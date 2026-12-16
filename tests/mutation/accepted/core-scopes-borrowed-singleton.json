@@ -40,6 +40,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "The borrower closes every owned lifecycle before it disposes any of them, so close() already ran and set the reference to null."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "value !== this.held",
+			"replacement": "true",
+			"context": [
+				"const value = (this.reference as BorrowedSingletonReference).resolve();",
+				"if (value !== this.held) {",
+				"this.held = value;"
+			],
+			"kind": "performance",
+			"reason": "The check only skips repeated calls for the same value: holding it again adds nothing to the WeakSet, and only an extra microtask runs."
 		}
 	]
 }

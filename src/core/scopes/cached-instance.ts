@@ -13,6 +13,7 @@ import {
 	type CleanupStart,
 	captureCleanupStart,
 } from "../services/disposal-order.js";
+import type { HeldValues } from "../services/held-values.js";
 import {
 	observeDiscardedPromise,
 	observePromiseRejection,
@@ -36,7 +37,7 @@ export class CachedInstance {
 	private readonly _factory: LifecycleFactory;
 	private _instance: any;
 	private _initialized = false;
-	/** True when the value is one that the creation resolved: its owner cleans it up. */
+	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
 	/**
 	 * The async cleanup of the cached value, selected once, so scheduling and
@@ -147,13 +148,13 @@ export class CachedInstance {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): void {
-		source.creating(resolver, (resolved) => {
+		source.creating(resolver, (resolved, held) => {
 			const args = source.factoryArguments(resolver);
 			// Resolving the arguments can close this lifecycle.
 			const factory = this._factory.require();
 			this._creating = true;
 			try {
-				this.create(factory(...args), resolved, source);
+				this.create(factory(...args), resolved, held, source);
 			} finally {
 				this._creating = false;
 			}
@@ -171,9 +172,10 @@ export class CachedInstance {
 	private create<TResolver>(
 		factoryValue: unknown,
 		resolved: ReadonlySet<unknown>,
+		held: HeldValues,
 		source: InstanceSource<TResolver>,
 	): void {
-		const alias = resolved.has(factoryValue);
+		const alias = resolved.has(factoryValue) || held.has(factoryValue);
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
@@ -208,7 +210,11 @@ export class CachedInstance {
 			// This runs before the cleanup reads the alias flag: the cleanup
 			// waits for the same value later.
 			void whenFulfilled(instance, (settled) => {
-				this._alias = resolved.has(settled) || settledValues.has(settled);
+				this._alias =
+					resolved.has(settled) ||
+					settledValues.has(settled) ||
+					held.has(settled);
+				held.hold(settled);
 			});
 		}
 		// Reading then on the result or a dependency can close the scope
@@ -227,6 +233,7 @@ export class CachedInstance {
 		}
 		this._instance = instance;
 		this._initialized = true;
+		held.hold(instance);
 	}
 
 	/**

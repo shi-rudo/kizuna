@@ -1,4 +1,5 @@
 import type { UnawaitedFailureSink } from "./services/async-dispose.js";
+import type { HeldValues } from "./services/held-values.js";
 import type { ServiceWrapper } from "./services/service-wrapper.js";
 
 /** Lifetime classification of a service lifecycle. */
@@ -27,8 +28,14 @@ export const rootScopedModes = ["reject", "allow"] as const;
 /** What the root container does when it resolves a scoped service. */
 export type RootScopedServices = (typeof rootScopedModes)[number];
 
-/** A creation can check its result against the dependencies it resolved, even during shutdown. */
-export type CreateInstance = (resolved: ReadonlySet<unknown>) => void;
+/**
+ * A creation can check its result against the dependencies it resolved, even
+ * during shutdown, and against the values that its container holds.
+ */
+export type CreateInstance = (
+	resolved: ReadonlySet<unknown>,
+	held: HeldValues,
+) => void;
 
 /**
  * Creates the factory arguments of one service and receives each value that
@@ -47,6 +54,8 @@ export interface InstanceSource<TResolver> {
 	creating(resolver: TResolver, create: CreateInstance): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
+	/** Marks a value that the resolving container holds but does not own. */
+	hold(resolver: TResolver, value: unknown): void;
 }
 
 /** Internal runtime contract for service lifecycles. */
