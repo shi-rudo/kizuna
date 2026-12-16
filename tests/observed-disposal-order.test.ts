@@ -1302,4 +1302,141 @@ describe("a transient service that a consumer looks up after its creation", () =
 
 		expect(events).toEqual(["registry", "outbox"]);
 	});
+
+	it.each([
+		"singleton",
+		"scoped",
+	] as const)("cleans a %s late value before what a transient looked up when the transient starts the disposal", async (lifetime) => {
+		const events: string[] = [];
+		let poolOpen = true;
+		let disposal: Promise<void> | undefined;
+		const pool = () => ({
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push("pool");
+				poolOpen = false;
+			},
+		});
+		const outbox = (current: { get(key: "client"): unknown }) => ({
+			client: current.get("client"),
+			async [Symbol.asyncDispose](): Promise<void> {
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				events.push(poolOpen ? "outbox" : "outbox:pool-closed");
+			},
+		});
+		const client = (current: {
+			get(key: "pool"): unknown;
+			disposeAsync(): Promise<void>;
+		}) => {
+			const value = { pool: current.get("pool") };
+			disposal = current.disposeAsync();
+			return value;
+		};
+		const container =
+			lifetime === "singleton"
+				? new ContainerBuilder()
+						.registerSingletonFactory("pool", pool)
+						.registerTransientFactory("client", client as never)
+						.registerSingletonFactory("outbox", outbox as never)
+						.build()
+				: new ContainerBuilder()
+						.registerScopedFactory("pool", pool)
+						.registerTransientFactory("client", client as never)
+						.registerScopedFactory("outbox", outbox as never)
+						.build();
+		const owner = lifetime === "singleton" ? container : container.startScope();
+
+		expect(() => owner.get("outbox" as never)).toThrow(ContainerDisposedError);
+		await disposal;
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("orders a late value after what a running transient looked up when the transient edge closes a cycle", async () => {
+		const events: string[] = [];
+		let poolOpen = true;
+		let disposal: Promise<void> | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory(
+				"pool",
+				() => ({
+					async [Symbol.asyncDispose](): Promise<void> {
+						events.push("pool");
+						poolOpen = false;
+					},
+				}),
+				"client",
+			)
+			.registerTransientFactory("client", (current) => {
+				const pool = current.get("pool");
+				disposal = current.disposeAsync();
+				return { pool };
+			})
+			.registerSingletonFactory("outbox", (current) => ({
+				client: current.get("client"),
+				async [Symbol.asyncDispose](): Promise<void> {
+					await new Promise((resolve) => setTimeout(resolve, 0));
+					events.push(poolOpen ? "outbox" : "outbox:pool-closed");
+				},
+			}))
+			.build();
+
+		expect(() => container.get("outbox")).toThrow(ContainerDisposedError);
+		await disposal;
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it.each([
+		"without",
+		"after",
+	] as const)("lets a running creation in another scope change only its own edges, %s a transient warm-up", async (warmUp) => {
+		const events: string[] = [];
+		let first: { disposeAsync(): Promise<void> } | undefined;
+		let disposeFirst = false;
+		let disposal: Promise<void> | undefined;
+		const resource = (name: string, slow = false) => ({
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push(`${name}:start`);
+				if (slow) {
+					await new Promise((resolve) => setTimeout(resolve, 0));
+				}
+				events.push(`${name}:end`);
+			},
+		});
+		const container = new ContainerBuilder()
+			.registerScopedFactory("pool", () => resource("pool"), "a")
+			.registerScopedFactory("a", (current) => {
+				current.get("pool");
+				if (disposeFirst) {
+					disposal = first?.disposeAsync();
+				}
+				return resource("a");
+			})
+			.registerTransientFactory("t", () => ({}))
+			.registerScopedFactory("x", (current) => ({ t: current.get("t") }))
+			.registerScopedFactory("c", (current) => {
+				current.get("a");
+				return resource("c", true);
+			})
+			.build();
+		if (warmUp === "after") {
+			container.startScope().get("x");
+		}
+		const scope = container.startScope();
+		first = scope;
+		scope.get("c");
+		disposeFirst = true;
+
+		container.startScope().get("c");
+		await disposal;
+
+		expect(events).toEqual([
+			"pool:start",
+			"pool:end",
+			"c:start",
+			"c:end",
+			"a:start",
+			"a:end",
+		]);
+	});
 });

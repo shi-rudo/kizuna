@@ -348,6 +348,38 @@
 			],
 			"kind": "equivalent",
 			"reason": "An inner frame records its list before the finally. Without the reset the outer frame adds its later lookups to that list and reads it at its end, so it records the same keys; a key that only the inner set already holds is reached through the edge to the inner transient."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const added: [Set<string>, string][] = [];",
+				"let above: string[] = [];",
+				"for (let level = this.creating.length - 1; level >= 0; level--) {"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": ["if (!this.carries[level]) {", "above = [];", "}"],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"observed?: Set<string>,",
+				"carries = false,",
+				"): { keys: Set<string>; values: Set<unknown> } {"
+			],
+			"kind": "equivalent",
+			"reason": "track() always passes its transparent flag, so the default reaches only the levels that observe() creates for a step. Those levels have no owner, and the flag is read only for a level that has one."
 		}
 	]
 }
