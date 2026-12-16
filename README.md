@@ -532,8 +532,7 @@ root throw a `ScopeRequiredError`:
 
 The root then caches no scoped value. A singleton that the resolution created
 before it reached the scoped service stays cached. The `chain` property of the
-error is the
-resolution chain of the root. It ends with the scoped key, or with the
+error is the resolution chain of the root. It ends with the scoped key, or with the
 multi-registration key. Singleton and transient services still resolve from
 the root.
 
