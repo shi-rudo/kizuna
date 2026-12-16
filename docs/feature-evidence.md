@@ -156,7 +156,7 @@ The values were measured on 2026-12-13, after the shutdown fixes for aliases and
 - Root entry, minified ESM, gzip: 11.66 KiB, budget 12.5 KiB
 - Shipped `dist/index.mjs`, gzip: 26.6 KiB, budget 30 KiB
 - Packed tarball: 250.9 KiB, budget 288 KiB
-- Unpacked package: 1122.2 KiB, budget 1165 KiB
+- Unpacked package: 1122.2 KiB, budget 1280 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of
