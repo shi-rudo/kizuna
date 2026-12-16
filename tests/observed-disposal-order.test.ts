@@ -375,6 +375,52 @@ describe("disposal order from observed lookups", () => {
 		expect(events).toEqual(["a", "b", "a", "b"]);
 	});
 
+	it("keeps the edge of the first registration for a cycle of lookups that a declared cycle closes into one group", () => {
+		const events: string[] = [];
+		let aLooksUpB = true;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("a", (current) => {
+				if (aLooksUpB) {
+					current.get("b");
+				}
+				return recorded("a", events);
+			})
+			.registerScopedFactory(
+				"b",
+				(current) => {
+					if (!aLooksUpB) {
+						current.get("a");
+					}
+					return recorded("b", events);
+				},
+				"c" as never,
+			)
+			.registerScopedFactory("c", () => recorded("c", events), "d" as never)
+			.registerScopedFactory(
+				"d",
+				(current) => {
+					current.get("a");
+					return recorded("d", events);
+				},
+				"c",
+			)
+			.build({ validation: "deferred" });
+		const first = root.startScope();
+		first.get("a");
+		aLooksUpB = false;
+		const second = root.startScope();
+		second.get("b");
+		const third = root.startScope();
+		third.get("d");
+
+		first.dispose();
+		second.dispose();
+		third.dispose();
+
+		// a before b stays. The lookups of b and d would close a cycle with it.
+		expect(events).toEqual(["a", "b", "a", "b", "a", "d"]);
+	});
+
 	it("records the lookups of a value created after the plan was used", () => {
 		const events: string[] = [];
 		const root = new ContainerBuilder()

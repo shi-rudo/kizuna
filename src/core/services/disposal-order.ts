@@ -126,7 +126,11 @@ export function createDisposalPlan(
 		edges[consumerIndex].push(dependencyIndex);
 		reverseEdges[dependencyIndex].push(consumerIndex);
 	};
-	/** True if `from` reaches `to` along the edges added so far. */
+	/**
+	 * True if `from` reaches `to` along the edges added so far. Both lie in one
+	 * component of the graph with every edge, and so does every path between
+	 * them, so the search stays inside that component.
+	 */
 	const reaches = (from: number, to: number): boolean => {
 		const seen = new Set([from]);
 		const pending = [from];
@@ -135,7 +139,10 @@ export function createDisposalPlan(
 				return true;
 			}
 			for (const next of edges[node]) {
-				if (!seen.has(next)) {
+				if (
+					!seen.has(next) &&
+					componentWithAll[next] === componentWithAll[from]
+				) {
 					seen.add(next);
 					pending.push(next);
 				}
