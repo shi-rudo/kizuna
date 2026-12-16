@@ -742,7 +742,10 @@ A transient factory that receives the container records its lookups too, for
 its own registration, whenever it creates a value. The keys become
 dependencies of the transient registration. A consumer that declares the
 transient key, also one that looks the value up only after its own creation,
-is then cleaned before what the transient value uses.
+is then cleaned before what the transient value uses. The only exception is a
+cycle: if an edge of the transient would close a cycle with an observed edge
+of a singleton or scoped registration, the plan keeps the edge of that
+registration and drops the edge of the transient.
 
 Kizuna cannot see two kinds of lookup:
 
