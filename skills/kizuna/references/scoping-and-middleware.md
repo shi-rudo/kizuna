@@ -559,7 +559,7 @@ app.get('/users/export', (c) => {
 });
 ```
 
-A stream starts to pull as soon as the response exists. If the body is then
+A stream starts to pull as soon as it is created. If the body is then
 discarded without being read to the end or cancelled, the stream never
 disposes its scope, and the shutdown drain waits for it until the deadline.
 Create the stream only for a response that will be sent with its body. Answer
