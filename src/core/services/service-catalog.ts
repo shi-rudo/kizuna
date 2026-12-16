@@ -42,6 +42,8 @@ export class ServiceCatalog {
 	private plan: DisposalPlan | undefined;
 	private layers: readonly number[] | undefined;
 	private groupOf: readonly number[] | undefined;
+	/** The plans of scopes whose own lookups the shared plan dropped, by those lookups. */
+	private scopePlans: Map<string, DisposalPlan> | undefined;
 	private releasePending = false;
 	/**
 	 * The keys that each running creation and each resolution step inside it
@@ -51,7 +53,7 @@ export class ServiceCatalog {
 	 */
 	readonly creating: Set<string>[] = [];
 	/** The observed dependencies of each creation on `creating`; none for a step. */
-	private readonly owners: (Set<string> | undefined)[] = [];
+	private readonly owners: (ServiceWrapper | undefined)[] = [];
 	/** The values that each level of `creating` resolved so far. */
 	private readonly resolved: Set<unknown>[] = [];
 	/** True for the level of a transient creation, which passes its keys on. */
@@ -133,18 +135,34 @@ export class ServiceCatalog {
 	}
 
 	/** The async disposal plan over all registrations. */
-	disposalPlan(): DisposalPlan {
+	disposalPlan(preferred?: readonly [number, string][]): DisposalPlan {
 		// A creation can start the disposal, for example from its factory. Its
 		// lookups so far order the cleanup of its late value. They count for
 		// this plan only: the creation can still fail, and a failed creation
-		// keeps no edge.
+		// keeps no edge. A plan with preferred lookups is built for one scope.
+		// After the release, only the kept plan remains.
 		const added = this.addRunningLookups();
 		if (added.length === 0) {
-			this.plan ??= createDisposalPlan(this.registrations);
-			return this.plan;
+			if (!(preferred && this.registrations.length)) {
+				this.plan ??= createDisposalPlan(this.registrations);
+				return this.plan;
+			}
+			// Scopes with the same lookups share their plan until a new key.
+			const key = JSON.stringify(preferred);
+			this.scopePlans ??= new Map();
+			let plan = this.scopePlans.get(key);
+			if (!plan) {
+				// A few lookup sets cover the usual scopes; more start over.
+				if (this.scopePlans.size >= 16) {
+					this.scopePlans.clear();
+				}
+				plan = createDisposalPlan(this.registrations, preferred);
+				this.scopePlans.set(key, plan);
+			}
+			return plan;
 		}
 		try {
-			return createDisposalPlan(this.registrations);
+			return createDisposalPlan(this.registrations, preferred);
 		} finally {
 			for (const [observed, key] of added) {
 				observed.delete(key);
@@ -163,7 +181,7 @@ export class ServiceCatalog {
 		let above: string[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
 			above.push(...this.creating[level]);
-			const observed = this.owners[level];
+			const observed = this.owners[level]?.observed;
 			if (observed) {
 				for (const key of above) {
 					if (!observed.has(key)) {
@@ -179,6 +197,26 @@ export class ServiceCatalog {
 		return added;
 	}
 
+	/**
+	 * The keys that the running creation of `service` resolved so far, also
+	 * through the steps and transient values above it; none when no creation
+	 * with it runs.
+	 */
+	runningLookups(service: ServiceWrapper): string[] {
+		let above: string[] = [];
+		for (let level = this.creating.length - 1; level >= 0; level--) {
+			above.push(...this.creating[level]);
+			const owner = this.owners[level];
+			if (owner === service) {
+				return above;
+			}
+			if (owner && !this.carries[level]) {
+				above = [];
+			}
+		}
+		return [];
+	}
+
 	/** True while a running creation has lookups that the plan does not know. */
 	private hasRunningLookups(): boolean {
 		const added = this.addRunningLookups();
@@ -192,9 +230,12 @@ export class ServiceCatalog {
 	disposalSequence(
 		indices: Iterable<number>,
 		owner: DisposalOwner<ServiceWrapper>,
+		plan?: DisposalPlan,
 	): readonly number[] {
 		let layers: readonly number[];
-		if (this.hasRunningLookups()) {
+		if (plan) {
+			layers = createDisposalLayers(plan);
+		} else if (this.hasRunningLookups()) {
 			layers = createDisposalLayers(this.disposalPlan());
 		} else {
 			this.layers ??= createDisposalLayers(this.disposalPlan());
@@ -235,7 +276,7 @@ export class ServiceCatalog {
 		const start = this.undeclared.length;
 		let lookups: string[] | undefined;
 		try {
-			const level = this.collect(create, observed, transparent);
+			const level = this.collect(create, service, transparent);
 			if (this.undeclared.length !== start) {
 				lookups = this.undeclared.slice(start);
 			}
@@ -250,6 +291,9 @@ export class ServiceCatalog {
 				for (const value of level.values) {
 					this.resolved[top].add(value);
 				}
+			}
+			if (service.getLifetime() === "scoped") {
+				service.lookups = level.keys;
 			}
 		} finally {
 			if (this.undeclared.length !== start) {
@@ -286,7 +330,7 @@ export class ServiceCatalog {
 	private record(observed: Set<string>, key: string): void {
 		if (!observed.has(key)) {
 			observed.add(key);
-			this.plan = this.layers = this.groupOf = undefined;
+			this.plan = this.layers = this.groupOf = this.scopePlans = undefined;
 		}
 	}
 
@@ -367,7 +411,11 @@ export class ServiceCatalog {
 		}
 		// A declared key of the creation is injected here too; the report skips it.
 		const owner = this.owners[top];
-		if (this.reportUndeclared && owner && !this.checkedFor(owner).has(key)) {
+		if (
+			this.reportUndeclared &&
+			owner &&
+			!this.checkedFor(owner.observed).has(key)
+		) {
 			this.undeclared.push(key);
 		}
 		for (const inner of level.values) {
@@ -386,18 +434,18 @@ export class ServiceCatalog {
 
 	/**
 	 * Runs `run` on its own level of the stack and returns the keys and the
-	 * values that it resolved. `observed` names the creation that the level
+	 * values that it resolved. `owner` is the service whose creation the level
 	 * belongs to.
 	 */
 	private collect(
 		run: CollectStep,
-		observed?: Set<string>,
+		owner?: ServiceWrapper,
 		carries = false,
 	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();
 		const values = new Set<unknown>();
 		this.creating.push(keys);
-		this.owners.push(observed);
+		this.owners.push(owner);
 		this.resolved.push(values);
 		this.carries.push(carries);
 		try {

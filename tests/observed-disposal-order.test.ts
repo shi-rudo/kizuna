@@ -301,7 +301,7 @@ describe("disposal order from observed lookups", () => {
 		expect(events.sort()).toEqual(["first", "second"]);
 	});
 
-	it("keeps the edge of the first registration for a cycle that lookups in two scopes form", () => {
+	it("cleans each scope by its own lookups when two scopes look up in opposite directions", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -335,11 +335,401 @@ describe("disposal order from observed lookups", () => {
 		first.dispose();
 		second.dispose();
 
-		// The edge of the registration that comes first stays: a before b.
-		expect(events).toEqual(["a", "b", "a", "b"]);
+		// In the second scope, b looked up a, so b goes first there.
+		expect(events).toEqual(["a", "b", "b", "a"]);
 	});
 
-	it("keeps the edge of the first registration for a cycle that lookups in two scopes form, also above a declared cycle", () => {
+	it("adds the own lookups of a scope in registration order, so a declared edge decides as in the shared plan", () => {
+		const events: string[] = [];
+		const root = new ContainerBuilder()
+			.registerScopedFactory("k4", (current) => {
+				current.get("t");
+				return recorded("k4", events);
+			})
+			.registerScopedFactory("k6", (current) => {
+				current.get("k4");
+				return recorded("k6", events);
+			})
+			.registerTransientFactory("t", () => ({}), "k6" as never)
+			.build({ validation: "deferred" });
+		const scope = root.startScope();
+		scope.get("k6");
+
+		scope.dispose();
+
+		expect(events).toEqual(["k4", "k6"]);
+	});
+
+	it("does not count the lookups of a transient in a scope as lookups of the scope", () => {
+		const events: string[] = [];
+		let later = false;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("A", (current) => {
+				current.get("T");
+				current.get("D");
+				return recorded("A", events);
+			})
+			.registerScopedFactory("B", (current) => {
+				if (!later) {
+					current.get("T");
+				}
+				return recorded("B", events);
+			})
+			.registerScopedFactory("D", () => recorded("D", events))
+			.registerTransientFactory(
+				"T",
+				(current) => {
+					if (later) {
+						current.get("B");
+					}
+					return {};
+				},
+				"D" as never,
+			)
+			.build({ validation: "deferred" });
+		const first = root.startScope();
+		first.get("B");
+		first.dispose();
+		events.push("|");
+		later = true;
+		const second = root.startScope();
+		second.get("A");
+
+		second.dispose();
+
+		expect(events).toEqual(["B", "|", "A", "B", "D"]);
+	});
+
+	it("keeps the lookups of a creation that still runs when a creation inside it disposes the scope", async () => {
+		const events: string[] = [];
+		let later = false;
+		let pending: Promise<unknown> | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("a", (current) => {
+				if (!later) {
+					current.get("b");
+				}
+				return recorded("a", events);
+			})
+			.registerScopedFactory("b", (current) => {
+				if (later) {
+					current.get("a");
+					try {
+						current.get("closer");
+					} catch {
+						// The scope closed during this lookup; b still returns.
+					}
+				}
+				return recorded("b", events);
+			})
+			.registerScopedFactory("closer", (current) => {
+				pending = current.disposeAsync().catch(() => undefined);
+				return {};
+			})
+			.build({ validation: "deferred" });
+		const first = root.startScope();
+		first.get("a");
+		first.dispose();
+		events.push("|");
+		later = true;
+		const second = root.startScope();
+
+		try {
+			second.get("b");
+		} catch {
+			// The scope closed during the creation.
+		}
+		await pending;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// In the second scope, b looked up a, so b goes first there.
+		expect(events).toEqual(["a", "b", "|", "b", "a"]);
+	});
+
+	it("does not count the lookups of a transient that runs when the scope disposes", async () => {
+		const events: string[] = [];
+		let later = false;
+		let pending: Promise<void> | undefined;
+		let second: { disposeAsync(): Promise<void> } | undefined;
+		const root = new ContainerBuilder()
+			.registerTransientFactory("T", (current) => {
+				if (later) {
+					current.get("B");
+					current.get("E");
+					pending = second?.disposeAsync();
+				}
+				return {};
+			})
+			.registerScopedFactory("E", () => recorded("E", events))
+			.registerScopedFactory("A", (current) => {
+				if (later) {
+					current.get("T");
+				}
+				return recorded("A", events);
+			})
+			.registerScopedFactory("B", (current) => {
+				if (!later) {
+					current.get("T");
+				}
+				return recorded("B", events);
+			})
+			.registerScopedFactory("F", (current) => {
+				if (!later) {
+					current.get("G");
+				}
+				return recorded("F", events);
+			})
+			.registerScopedFactory("G", (current) => {
+				if (later) {
+					current.get("F");
+				}
+				return recorded("G", events);
+			})
+			.build({ validation: "deferred" });
+		const first = root.startScope();
+		first.get("B");
+		first.get("F");
+		await first.disposeAsync();
+		events.push("|");
+		later = true;
+		const scope = root.startScope();
+		second = scope;
+		scope.get("G");
+
+		try {
+			scope.get("A");
+		} catch {
+			// The scope closed during the creation.
+		}
+		await pending;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(events).toEqual(["B", "F", "G", "|", "G", "A", "F", "B", "E"]);
+	});
+
+	it("does not count the keys of a creation above the running one, whose edge the plan dropped", async () => {
+		const events: string[] = [];
+		let later = false;
+		let pending: Promise<void> | undefined;
+		let second: { disposeAsync(): Promise<void> } | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("X", () => recorded("X", events), "B" as never)
+			.registerScopedFactory("A", (current) => {
+				if (later) {
+					current.get("B");
+				}
+				return recorded("A", events);
+			})
+			.registerScopedFactory("B", (current) => {
+				if (later) {
+					current.get("X");
+					pending = second?.disposeAsync();
+				}
+				return recorded("B", events);
+			})
+			.registerScopedFactory("F", (current) => {
+				if (!later) {
+					current.get("G");
+				}
+				return recorded("F", events);
+			})
+			.registerScopedFactory("G", (current) => {
+				if (later) {
+					current.get("F");
+				}
+				return recorded("G", events);
+			})
+			.build({ validation: "deferred" });
+		const first = root.startScope();
+		first.get("F");
+		await first.disposeAsync();
+		events.push("|");
+		later = true;
+		const scope = root.startScope();
+		second = scope;
+		scope.get("G");
+		scope.get("X");
+
+		try {
+			scope.get("A");
+		} catch {
+			// The scope closed during the creation.
+		}
+		await pending;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(events).toEqual(["F", "G", "|", "X", "G", "B", "F"]);
+	});
+
+	it("keeps the lookups that a running transient passed on when the scope disposes during the creation", async () => {
+		const events: string[] = [];
+		let later = false;
+		let pending: Promise<void> | undefined;
+		let second: { disposeAsync(): Promise<void> } | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("B", (current) => {
+				if (!later) {
+					current.get("A");
+				}
+				return recorded("B", events);
+			})
+			.registerScopedFactory("A", (current) => {
+				if (later) {
+					current.get("T");
+				}
+				return recorded("A", events);
+			})
+			.registerTransientFactory("T", (current) => {
+				if (later) {
+					current.get("B");
+					pending = second?.disposeAsync();
+				}
+				return {};
+			})
+			.build();
+		const first = root.startScope();
+		first.get("B");
+		await first.disposeAsync();
+		events.push("|");
+		later = true;
+		const scope = root.startScope();
+		second = scope;
+
+		try {
+			scope.get("A");
+		} catch {
+			// The scope closed during the creation.
+		}
+		await pending;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// In the second scope, A looked up B through T, so A goes first there.
+		expect(events).toEqual(["B", "A", "|", "A", "B"]);
+	});
+
+	it("does not take the running lookups of the same registration in another scope", () => {
+		const events: string[] = [];
+		let fails = true;
+		let first: { dispose(): void } | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("A", () => recorded("A", events), "k" as never)
+			.registerScopedFactory("k", (current) => {
+				if (fails) {
+					throw new Error("not ready");
+				}
+				current.get("B");
+				first?.dispose();
+				return recorded("k", events);
+			})
+			.registerScopedFactory("B", (current) => {
+				current.get("A");
+				return recorded("B", events);
+			})
+			.build({ validation: "deferred" });
+		const scope = root.startScope();
+		first = scope;
+		scope.get("B");
+		expect(() => scope.get("k")).toThrow();
+		fails = false;
+
+		root.startScope().get("k");
+
+		// In the first scope, B looked up A; the k of the other scope does not count.
+		expect(events).toEqual(["B", "A"]);
+	});
+
+	// A sync dispose() cleans up a before the late value of b exists, with or
+	// without another scope, so only disposeAsync() can keep the order.
+	it.each([
+		"disposeAsync",
+	] as const)("keeps the lookups of a creation that still runs when its scope calls %s()", async (method) => {
+		const events: string[] = [];
+		let later = false;
+		let pending: Promise<unknown> | undefined;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("a", (current) => {
+				if (!later) {
+					current.get("b");
+				}
+				return recorded("a", events);
+			})
+			.registerScopedFactory("b", (current) => {
+				if (later) {
+					current.get("a");
+					const result = (current as unknown as Record<string, () => unknown>)[
+						method
+					]();
+					pending = Promise.resolve(result).catch(() => undefined);
+				}
+				return recorded("b", events);
+			})
+			.build();
+		const first = root.startScope();
+		first.get("a");
+		first.dispose();
+		events.push("|");
+		later = true;
+		const second = root.startScope();
+
+		try {
+			second.get("b");
+		} catch {
+			// The scope closed during the creation.
+		}
+		await pending;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// In the second scope, b looked up a, so b goes first there.
+		expect(events).toEqual(["a", "b", "|", "b", "a"]);
+	});
+
+	it.each([
+		["dispose()", (scope: { dispose(): void }) => scope.dispose()],
+		[
+			"disposeAsync()",
+			(scope: { disposeAsync(): Promise<void> }) => scope.disposeAsync(),
+		],
+	] as const)("keeps the order of its own lookups in every later scope with %s", async (_, dispose) => {
+		const events: string[] = [];
+		let uowLooksUpAudit = true;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("uow", (current) => {
+				if (uowLooksUpAudit) {
+					current.get("auditLog");
+				}
+				return recorded("uow", events);
+			})
+			.registerScopedFactory("auditLog", (current) => {
+				if (!uowLooksUpAudit) {
+					current.get("uow");
+				}
+				return recorded("auditLog", events);
+			})
+			.build();
+		const first = root.startScope();
+		first.get("uow");
+		await dispose(first as never);
+		uowLooksUpAudit = false;
+		const later = [root.startScope(), root.startScope()];
+		for (const scope of later) {
+			scope.get("auditLog");
+		}
+
+		for (const scope of later) {
+			await dispose(scope as never);
+		}
+
+		expect(events).toEqual([
+			"uow",
+			"auditLog",
+			"auditLog",
+			"uow",
+			"auditLog",
+			"uow",
+		]);
+	});
+
+	it("cleans each scope by its own lookups when two scopes look up in opposite directions, also above a declared cycle", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -371,11 +761,11 @@ describe("disposal order from observed lookups", () => {
 		first.dispose();
 		second.dispose();
 
-		// The edge of the registration that comes first stays: a before b.
-		expect(events).toEqual(["a", "b", "a", "b"]);
+		// In the second scope, b looked up a, so b goes first there.
+		expect(events).toEqual(["a", "b", "b", "a"]);
 	});
 
-	it("keeps the edge of the first registration for a cycle of lookups that a declared cycle closes into one group", () => {
+	it("cleans each scope by its own lookups when the lookups of several scopes and a declared cycle close one group", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -418,7 +808,8 @@ describe("disposal order from observed lookups", () => {
 		third.dispose();
 
 		// a before b stays. The lookups of b and d would close a cycle with it.
-		expect(events).toEqual(["a", "b", "a", "b", "a", "d"]);
+		// Each scope follows its own lookups: b looked up a, and d looked up a.
+		expect(events).toEqual(["a", "b", "b", "a", "d", "a"]);
 	});
 
 	it("records the lookups of a value created after the plan was used", () => {

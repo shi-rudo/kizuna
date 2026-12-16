@@ -8,7 +8,7 @@
 			"context": [
 				"import type { ServiceWrapper } from \"./service-wrapper.js\";",
 				"const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };",
-				"/**"
+				"/** Orders lookups by the registration index of their consumer; a stable sort. */"
 			],
 			"kind": "equivalent",
 			"reason": "emptyPlan only goes to disposeByPlan(), which returns at once when `groups` is empty and never reads `rootGroups` then.",
@@ -37,6 +37,18 @@
 			],
 			"kind": "performance",
 			"reason": "For a scope that created nothing, createDisposalSubplan() with no selected index returns a plan without groups, and disposeByPlan() returns at once for it, like for emptyPlan. The fast path only skips building the shared plan and the subplan."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"const lookups: [number, string][] = [];",
+				"let conflicts = false;",
+				"for (const [index, service] of this.created) {"
+			],
+			"kind": "performance",
+			"reason": "The scope then builds a plan of its own also when the shared plan kept all of its lookups. Its lookups come first, but every edge that the shared plan kept stays and every edge that it dropped still closes the same cycle, so the plan has the same edges and only costs a build."
 		}
 	]
 }

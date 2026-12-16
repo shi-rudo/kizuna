@@ -30,7 +30,10 @@ import { commandReplayPath, propertyRuns } from "./support/property-runs";
  * cleanup by the plan of ADR-011: the declared keys, then the keys that each
  * creation looked up. An observed edge that would close a cycle with the
  * edges before it is dropped, and the observed edges of singleton and scoped
- * registrations come before those of transient registrations.
+ * registrations come before those of transient registrations. A scope whose
+ * own lookups the shared plan dropped puts them before all other observed
+ * edges, in the registration order of their consumers; once the root is
+ * disposed, it keeps the shared plan.
  */
 
 type Lifetime = "singleton" | "scoped" | "transient";
@@ -613,6 +616,21 @@ function registrationOffsets(specs: readonly KeySpec[]): readonly number[] {
 	});
 }
 
+/** Adds the keys that `value` looked up, also through the values that `through` accepts. */
+function collect(
+	value: Value,
+	through: (dep: Value) => boolean,
+	keys: Set<number>,
+): Set<number> {
+	for (const dep of value.creationDeps) {
+		keys.add(dep.spec.index);
+		if (through(dep)) {
+			collect(dep, through, keys);
+		}
+	}
+	return keys;
+}
+
 /**
  * The keys that each registration observed, by registration index. A
  * singleton or scoped creation observes each key that it looked up, also
@@ -627,18 +645,6 @@ function observedKeys(model: Model): Set<number>[] {
 	const observed = model.specs.flatMap((spec) =>
 		Array.from({ length: spec.count }, () => new Set<number>()),
 	);
-	const collect = (
-		value: Value,
-		through: (dep: Value) => boolean,
-		keys: Set<number>,
-	): void => {
-		for (const dep of value.creationDeps) {
-			keys.add(dep.spec.index);
-			if (through(dep)) {
-				collect(dep, through, keys);
-			}
-		}
-	};
 	for (const value of model.run.created) {
 		const spec = value.spec;
 		const transient = spec.lifetime === "transient";
@@ -662,7 +668,13 @@ function observedKeys(model: Model): Set<number>[] {
  * then those of transient registrations, each in registration order; an
  * observed edge that would close a cycle is dropped.
  */
-function disposalOrder(model: Model): (from: number, to: number) => boolean {
+function disposalOrder(
+	model: Model,
+	preferred: readonly (readonly [number, number])[] = [],
+): {
+	before: (from: number, to: number) => boolean;
+	dropped: Set<string>;
+} {
 	const { specs } = model;
 	const offsets = registrationOffsets(specs);
 	const registrationsOf = (key: number) =>
@@ -690,33 +702,78 @@ function disposalOrder(model: Model): (from: number, to: number) => boolean {
 		}
 		return false;
 	};
+	const dropped = new Set<string>();
+	const addObserved = (consumer: number, key: number): void => {
+		for (const dependency of registrationsOf(key)) {
+			if (edges[consumer].has(dependency)) {
+				continue;
+			}
+			if (follows(dependency, consumer)) {
+				dropped.add(`${consumer}>${key}`);
+			} else {
+				edges[consumer].add(dependency);
+			}
+		}
+	};
+	for (const [consumer, key] of preferred) {
+		addObserved(consumer, key);
+	}
 	const observed = observedKeys(model);
 	for (const transient of [false, true]) {
 		specOf.forEach((spec, consumer) => {
-			if ((spec.lifetime === "transient") !== transient) {
-				return;
-			}
-			for (const key of observed[consumer]) {
-				for (const dependency of registrationsOf(key)) {
-					if (
-						!edges[consumer].has(dependency) &&
-						!follows(dependency, consumer)
-					) {
-						edges[consumer].add(dependency);
-					}
+			if ((spec.lifetime === "transient") === transient) {
+				for (const key of observed[consumer]) {
+					addObserved(consumer, key);
 				}
 			}
 		});
 	}
-	return (from, to) => from !== to && follows(from, to);
+	return { before: (from, to) => from !== to && follows(from, to), dropped };
+}
+
+/**
+ * The order for the values that a container cleans. A scope keeps the order
+ * of its own lookups when the shared plan dropped one of them.
+ */
+function orderFor(
+	model: Model,
+	container: number,
+	cleaned: readonly Value[],
+): (from: number, to: number) => boolean {
+	const shared = disposalOrder(model);
+	// The root keeps only its plan once it released its registrations.
+	if (container === 0 || model.containers[0].disposed) {
+		return shared.before;
+	}
+	const offsets = registrationOffsets(model.specs);
+	const own = cleaned.flatMap((value) =>
+		[
+			...collect(
+				value,
+				(dep) => dep.spec.lifetime === "transient",
+				new Set<number>(),
+			),
+		].map(
+			(key) => [offsets[value.spec.index] + value.registration, key] as const,
+		),
+	);
+	// Own lookups follow the registration order of their consumers.
+	own.sort((left, right) => left[0] - right[0]);
+	return own.some(([consumer, key]) => shared.dropped.has(`${consumer}>${key}`))
+		? disposalOrder(model, own).before
+		: shared.before;
 }
 
 /** Each consumer in the plan finishes its cleanup before a dependency starts. */
-function checkOrder(model: Model, cleaned: readonly Value[]): void {
+function checkOrder(
+	model: Model,
+	container: number,
+	cleaned: readonly Value[],
+): void {
 	const offsets = registrationOffsets(model.specs);
 	const indexOf = (value: Value) =>
 		offsets[value.spec.index] + value.registration;
-	const before = disposalOrder(model);
+	const before = orderFor(model, container, cleaned);
 	for (const consumer of cleaned) {
 		for (const dep of cleaned) {
 			if (before(indexOf(consumer), indexOf(dep))) {
@@ -753,7 +810,7 @@ async function disposeContainer(
 		model.owner.delete(value);
 	}
 	checkCleanups(model);
-	checkOrder(model, cleaned);
+	checkOrder(model, index, cleaned);
 }
 
 class Resolve implements fc.AsyncCommand<Model, Model> {

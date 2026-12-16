@@ -3,6 +3,7 @@ import type { DiagnosticsReporter } from "../diagnostics.js";
 import { ContainerDisposedError } from "../errors.js";
 import {
 	createDisposalSubplan,
+	createGroupIndex,
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
@@ -11,6 +12,10 @@ import type { ServiceCatalog } from "./service-catalog.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
 
 const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };
+
+/** Orders lookups by the registration index of their consumer; a stable sort. */
+const byConsumer = (left: [number, string], right: [number, string]): number =>
+	left[0] - right[0];
 
 /**
  * Which service a container uses for each registration, and which services it
@@ -177,7 +182,39 @@ export class ScopeOwnership implements ServiceOwnership {
 
 	/** Orders only the created services, by the layers of the shared plan. */
 	disposalSequence(): readonly number[] {
-		return this.catalog.disposalSequence(this.created.keys(), this);
+		const own = this.ownLookups();
+		return this.catalog.disposalSequence(
+			this.created.keys(),
+			this,
+			own && this.catalog.disposalPlan(own),
+		);
+	}
+
+	/**
+	 * The lookups of the scoped values that the scope created, also of one
+	 * whose creation still runs, when the shared plan dropped one of them:
+	 * another scope looked up in the opposite direction first. The plan of this
+	 * scope then adds its own lookups right after the declared edges, in
+	 * registration order like the rest of the plan.
+	 */
+	private ownLookups(): [number, string][] | undefined {
+		const dropped = this.catalog.disposalPlan().dropped;
+		if (!dropped) {
+			return undefined;
+		}
+		const lookups: [number, string][] = [];
+		let conflicts = false;
+		for (const [index, service] of this.created) {
+			if (service.getLifetime() !== "scoped") {
+				continue;
+			}
+			for (const key of service.lookups ??
+				this.catalog.runningLookups(service)) {
+				lookups.push([index, key]);
+				conflicts ||= dropped.has(`${index}>${key}`);
+			}
+		}
+		return conflicts ? lookups.sort(byConsumer) : undefined;
 	}
 
 	/**
@@ -189,9 +226,11 @@ export class ScopeOwnership implements ServiceOwnership {
 		if (this.created.size === 0) {
 			return emptyPlan;
 		}
+		const own = this.ownLookups();
+		const plan = this.catalog.disposalPlan(own);
 		return createDisposalSubplan(
-			this.catalog.disposalPlan(),
-			this.catalog.disposalGroupOf(),
+			plan,
+			own ? createGroupIndex(plan) : this.catalog.disposalGroupOf(),
 			this.created.keys(),
 		);
 	}

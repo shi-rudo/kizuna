@@ -80,6 +80,8 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * In one disposal layer, the higher number is disposed first.
 	 */
 	created = 0;
+	/** The keys that the creation of the cached value resolved. */
+	lookups: ReadonlySet<string> | undefined;
 	/** Shared by all scopes that use the same cached group member. */
 	groupDelivery: InstanceSource<ServiceResolver>["groupDelivery"];
 
