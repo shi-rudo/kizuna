@@ -214,7 +214,11 @@ export class CachedInstance {
 					resolved.has(settled) ||
 					settledValues.has(settled) ||
 					held.has(settled);
-				held.hold(settled);
+				// Only an owned value is held: a lookup of another scope must
+				// not turn a value that comes back from a pool into an alias.
+				if (!this._alias) {
+					held.hold(settled);
+				}
 			});
 		}
 		// Reading then on the result or a dependency can close the scope
@@ -233,7 +237,9 @@ export class CachedInstance {
 		}
 		this._instance = instance;
 		this._initialized = true;
-		held.hold(instance);
+		if (!alias) {
+			held.hold(instance);
+		}
 	}
 
 	/**

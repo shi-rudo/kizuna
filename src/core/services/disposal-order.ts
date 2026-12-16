@@ -9,6 +9,7 @@ export interface DisposalNode {
 	getDependencies(): readonly string[];
 	/** The keys that the creation of a value resolved. */
 	readonly observed: Iterable<string>;
+	getLifetime(): string;
 }
 
 /** One circular or acyclic unit in the disposal graph. */
@@ -140,6 +141,8 @@ export function createDisposalPlan(
 
 	// Declared edges come first. An observed edge that would close a cycle is
 	// dropped, so a lookup cannot undo a declared order or merge two groups.
+	// The observed edges of created values come before those of transient
+	// registrations, so a transient lookup cannot displace them.
 	registrationOrder.forEach((node, consumerIndex) => {
 		for (const dependencyKey of node.getDependencies()) {
 			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
@@ -147,19 +150,25 @@ export function createDisposalPlan(
 			}
 		}
 	});
-	registrationOrder.forEach((node, consumerIndex) => {
-		for (const dependencyKey of node.observed) {
-			for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
-				// A declared key is already an edge; only a new edge needs the search.
-				if (
-					!edges[consumerIndex].includes(dependencyIndex) &&
-					!reaches(dependencyIndex, consumerIndex)
-				) {
-					addEdge(consumerIndex, dependencyIndex);
+	const addObservedEdges = (transient: boolean): void =>
+		registrationOrder.forEach((node, consumerIndex) => {
+			if ((node.getLifetime() === "transient") !== transient) {
+				return;
+			}
+			for (const dependencyKey of node.observed) {
+				for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
+					// A declared key is already an edge; only a new edge needs the search.
+					if (
+						!edges[consumerIndex].includes(dependencyIndex) &&
+						!reaches(dependencyIndex, consumerIndex)
+					) {
+						addEdge(consumerIndex, dependencyIndex);
+					}
 				}
 			}
-		}
-	});
+		});
+	addObservedEdges(false);
+	addObservedEdges(true);
 
 	const components = findStronglyConnectedComponents(edges, reverseEdges);
 	const componentByNode = new Array<number>(registrationOrder.length);

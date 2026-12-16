@@ -253,6 +253,42 @@ describe("a factory that returns the value of another registration", () => {
 });
 
 describe("ownership that the alias rule must not take away", () => {
+	it.each([
+		"sync",
+		"async",
+	] as const)("lets a scope release a pooled object that it once resolved from another scope and later got back (%s)", async (form) => {
+		const free: { inUse: boolean; dispose(): void }[] = [];
+		const acquire = () => {
+			const connection = free.pop() ?? {
+				inUse: false,
+				dispose(): void {
+					connection.inUse = false;
+					free.push(connection);
+				},
+			};
+			connection.inUse = true;
+			return connection;
+		};
+		const container = new ContainerBuilder()
+			.registerScopedFactory("conn", acquire)
+			.registerScopedFactory("mirror", () =>
+				form === "sync"
+					? other.get("conn")
+					: Promise.resolve(other.get("conn")),
+			)
+			.build();
+		const other = container.startScope();
+		const scope = container.startScope();
+		const mirrored = await scope.get("mirror");
+		other.dispose();
+		const own = scope.get("conn");
+
+		scope.dispose();
+
+		expect(own).toBe(mirrored);
+		expect(own.inUse).toBe(false);
+	});
+
 	it("lets each scope release a value that an outside pool hands out again", () => {
 		let releases = 0;
 		const connection = {

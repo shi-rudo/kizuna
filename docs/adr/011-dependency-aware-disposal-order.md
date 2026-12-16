@@ -83,8 +83,10 @@ and a failed creation keeps no edge for later scopes.
 A lookup counts for the creation that runs at that moment, also when other
 code makes it, for example a singleton that kept its container and is called
 while another value is created. When two observed edges would form a cycle,
-the edge of the registration that comes first in registration order stays,
-because the plan adds observed edges in that order.
+the plan keeps the edge that it adds first. It adds the observed edges of
+singleton and scoped registrations first and those of transient registrations
+after them, each in registration order. A lookup of a transient therefore
+cannot displace an edge of a created value (revised on 2026-12-16).
 
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come
