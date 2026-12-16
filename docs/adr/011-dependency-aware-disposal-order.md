@@ -4,7 +4,9 @@
 
 Accepted. Revised on 2026-12-08: the graph also holds the keys that the
 creation of a value resolved, and sync disposal disposes the value that was
-created last first inside a layer. See the revision below.
+created last first inside a layer. See the revision below. Revised on
+2026-12-16: a transient factory that receives the container records its
+lookups for the transient registration, also outside a cached creation.
 
 ## Context
 
@@ -47,9 +49,13 @@ undeclared lookups. One application had 123 of them and no declared edge.
 The container now records observed edges. While a singleton or scoped value is
 created, each key that its factory or constructor resolves is a dependency of
 its registration. This includes the keys that a transient service resolves
-while it is created inside that creation. The edge is the same for every value
-of the registration, so a lookup in one scope also orders the services of other
-scopes.
+while it is created inside that creation. A transient factory that receives
+the container also records its keys for its own registration, inside or
+outside a cached creation, so a consumer that declares the transient key and
+looks the value up later is cleaned before them. A transient that receives its
+declared dependencies records nothing: its keys are edges already. The edge is
+the same for every value of the registration, so a lookup in one scope also
+orders the services of other scopes.
 
 The root, its scopes, and its singleton resolver share one list of the values
 that are being created. A scoped value that looks up a singleton therefore
@@ -63,7 +69,7 @@ resolution step inside a creation collects its keys first. It passes them on
 when it succeeds, and the creation records them when it succeeds. A factory
 can catch a failed lookup, also the error of a transient service that looked
 up other keys first, and that lookup adds no edge. A cached value resolves
-nothing, so a warm resolution step outside a creation costs one length check
+nothing, so a warm resolution step outside a creation costs a length check and one field read
 of the shared list. A step inside a creation also collects its keys in a small
 set.
 

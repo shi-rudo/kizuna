@@ -199,6 +199,43 @@ describe("a factory that returns the value of another registration", () => {
 
 		expect(alias.cleanups).toBe(0);
 	});
+	it("leaves a scoped value of another scope to that scope when a transient returns it", () => {
+		const container = new ContainerBuilder()
+			.registerScopedFactory("conn", countingPool)
+			.registerTransientFactory("lent", () => other.get("conn"))
+			.registerScopedFactory("borrowedConn", (current) => current.get("lent"))
+			.build();
+		const other = container.startScope();
+		const scope = container.startScope();
+		const conn = scope.get("borrowedConn");
+
+		scope.dispose();
+		other.dispose();
+
+		expect(conn.cleanups).toBe(1);
+	});
+
+	it("lets a scoped service own a value of another scope that a cached dependency resolved", () => {
+		const container = new ContainerBuilder()
+			.registerScopedFactory("conn", countingPool)
+			.registerScopedFactory("holder", () => ({ conn: other.get("conn") }))
+			.registerScopedFactory(
+				"borrowedConn",
+				(current) => current.get("holder").conn,
+			)
+			.build();
+		const other = container.startScope();
+		const scope = container.startScope();
+		const conn = scope.get("borrowedConn");
+
+		scope.dispose();
+		other.dispose();
+
+		// The value came from another scope through a cached value, so both
+		// scopes own it, as the alias rule documents.
+		expect(conn.cleanups).toBe(2);
+	});
+
 	it("leaves a scoped group member of another scope to that scope", () => {
 		const container = new ContainerBuilder()
 			.addScopedFactory("conns", countingPool)

@@ -53,6 +53,12 @@ export class ServiceCatalog {
 	private readonly owners: (Set<string> | undefined)[] = [];
 	/** The values that each level of `creating` resolved so far. */
 	private readonly resolved: Set<unknown>[] = [];
+	// The observed dependencies and the new lookups of a transient creation
+	// outside any cached creation. A cached creation records the lookups of a
+	// transient inside it as its own.
+	transientObserved: Set<string> | undefined;
+	private transientLookups: string[] | undefined;
+	private released = false;
 
 	constructor(
 		registrations: ReadonlyMap<string, ServiceWrapper>,
@@ -167,12 +173,25 @@ export class ServiceCatalog {
 	 * dependencies in `observed`. A plan that is built while it runs uses its
 	 * lookups so far, but only for that plan. A new key drops the computed
 	 * plan. After the release, the plan stays as it is.
+	 *
+	 * A transient creation is transparent: its keys and values also count for
+	 * the creation around it. A direct edge keeps the order of that creation
+	 * when the plan drops an edge of the transient that closes a cycle.
 	 */
-	track(observed: Set<string>, create: CollectStep): void {
+	track(observed: Set<string>, create: CollectStep, transparent = false): void {
 		try {
 			const level = this.collect(create, observed);
 			for (const key of level.keys) {
 				this.record(observed, key);
+			}
+			const top = this.creating.length - 1;
+			if (transparent && top >= 0) {
+				for (const key of level.keys) {
+					this.creating[top].add(key);
+				}
+				for (const value of level.values) {
+					this.resolved[top].add(value);
+				}
 			}
 		} finally {
 			if (this.releasePending && this.creating.length === 0) {
@@ -189,11 +208,49 @@ export class ServiceCatalog {
 		}
 	}
 
+	// Runs the creation of a transient value. When it succeeds, the keys that
+	// it resolves become dependencies in `observed`, so a consumer that looks
+	// the value up later is disposed before them. Inside a cached creation, the
+	// keys also count for that creation. Once the root released its
+	// registrations, a creation records nothing.
+	trackTransient(observed: Set<string>, create: () => void): void {
+		if (this.creating.length > 0) {
+			this.track(observed, create, true);
+			return;
+		}
+		const outerObserved = this.transientObserved;
+		const outerLookups = this.transientLookups;
+		this.transientObserved = observed;
+		this.transientLookups = undefined;
+		try {
+			create();
+			// The creation changed the field through the lookups that it made.
+			const lookups = this.transientLookups as string[] | undefined;
+			if (lookups && !this.released) {
+				for (const key of lookups) {
+					this.record(observed, key);
+				}
+			}
+		} finally {
+			this.transientObserved = outerObserved;
+			this.transientLookups = outerLookups;
+		}
+	}
+
+	noteTransientLookup(key: string): void {
+		if (!(this.transientObserved as Set<string>).has(key)) {
+			this.transientLookups ??= [];
+			this.transientLookups.push(key);
+		}
+	}
+
 	/**
 	 * Runs one resolution step of a creation. When it succeeds, its key, the
 	 * keys that it resolved, and the owned values that it resolved count for
 	 * the creation around it. A failed step adds nothing: a factory can catch
-	 * its error.
+	 * its error. A transient creation inside the step passes its keys on to
+	 * the step; other lookups during the step, for example while a transient
+	 * with declared dependencies is constructed, reach the step directly.
 	 */
 	observe<T>(key: string, resolve: () => T): T {
 		let value: T | undefined;
@@ -251,6 +308,7 @@ export class ServiceCatalog {
 	 * exist before the registrations go; the order data derives from it.
 	 */
 	release(): void {
+		this.released = true;
 		this.singleMap.clear();
 		this.groupMap.clear();
 		this.indices = undefined;

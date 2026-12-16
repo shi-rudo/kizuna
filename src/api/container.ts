@@ -42,6 +42,7 @@ import {
 	resolveDependency,
 	type ServiceWrapper,
 	trackCreation,
+	trackTransient,
 } from "../core/services/service-wrapper.js";
 import {
 	type BorrowableSingletonSource,
@@ -314,6 +315,11 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.ownership.held.hold(value);
 	}
 
+	/** @internal */
+	[trackTransient](observed: Set<string>, create: () => void): void {
+		this.catalog.trackTransient(observed, create);
+	}
+
 	/**
 	 * Resolves a key with one registration and wraps resolution failures. A
 	 * singleton resolves through the singleton resolver of the root. During
@@ -327,8 +333,12 @@ export class Container<TRegistry extends ServiceRegistry>
 				this.creating.length > 0
 					? this.catalog.observe(key, () => this.track(key, service))
 					: this.track(key, service);
-			if (this.creating.length > 0 && service.getLifetime() !== "transient") {
-				this.catalog.resolvedValue(value);
+			if (this.creating.length > 0) {
+				if (service.getLifetime() !== "transient") {
+					this.catalog.resolvedValue(value);
+				}
+			} else if (this.catalog.transientObserved) {
+				this.catalog.noteTransientLookup(key);
 			}
 			return value;
 		} catch (error) {
@@ -770,6 +780,9 @@ export class Container<TRegistry extends ServiceRegistry>
 						this.catalog.resolvedValue(values[index]);
 					}
 				}
+			}
+			if (this.creating.length === 0 && this.catalog.transientObserved) {
+				this.catalog.noteTransientLookup(typeName);
 			}
 			return values;
 		} catch (error) {

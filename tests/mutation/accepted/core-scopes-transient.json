@@ -1,0 +1,17 @@
+{
+	"file": "src/core/scopes/transient.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "source.receivesContainer",
+			"replacement": "true",
+			"context": [
+				"// Only a factory that receives the container can look keys up.",
+				"if (source.receivesContainer) {",
+				"source.creatingTransient(resolver, () => {"
+			],
+			"kind": "performance",
+			"reason": "A factory that receives its declared dependencies then runs in a frame and notes only those keys, which the plan already holds as declared edges."
+		}
+	]
+}

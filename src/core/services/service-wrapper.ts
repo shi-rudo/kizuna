@@ -40,12 +40,16 @@ export const trackCreation: unique symbol = Symbol("kizuna.trackCreation");
  */
 export const holdValue: unique symbol = Symbol("kizuna.holdValue");
 
+/** Records the lookups of a transient creation. @internal */
+export const trackTransient: unique symbol = Symbol("kizuna.trackTransient");
+
 /** The container that resolves a service: its dependencies and its creations. */
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
 	[trackCreation](observed: Set<string>, create: CreateInstance): void;
 	[holdValue](value: unknown): void;
+	[trackTransient](observed: Set<string>, create: () => void): void;
 }
 
 /** Counts finished creations of cached values, so a later value has a higher number. */
@@ -62,6 +66,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	private _lifecycle: ServiceLifecycle | null;
 	private _dependencies: readonly string[];
 	private readonly _injects: boolean;
+	readonly receivesContainer: boolean;
 	private readonly _lifetime: ServiceLifetime;
 	private readonly _valueOwnership: ServiceValueOwnership;
 	/**
@@ -91,6 +96,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		this._lifecycle = lifecycle;
 		this._dependencies = Object.freeze([...dependencies]); // Immutable copy
 		this._injects = injects;
+		this.receivesContainer = !injects;
 		this._lifetime = lifecycle.lifetime;
 		this._valueOwnership = lifecycle.valueOwnership;
 	}
@@ -123,6 +129,10 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		this.created = ++creations;
 		// A retry after rejection creates a different Promise.
 		this.groupDelivery = undefined;
+	}
+
+	creatingTransient(container: ServiceResolver, create: () => void): void {
+		container[trackTransient](this.observed, create);
 	}
 
 	/**

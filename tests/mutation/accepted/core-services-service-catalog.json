@@ -264,6 +264,90 @@
 			],
 			"kind": "equivalent",
 			"reason": "With releasePending left true, the end of a later creation calls finishRelease() again. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan stays by ??=, the list is already empty, and the second call changes nothing."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!(this.transientObserved as Set<string>).has(key)",
+			"replacement": "true",
+			"context": [
+				"noteTransientLookup(key: string): void {",
+				"if (!(this.transientObserved as Set<string>).has(key)) {",
+				"this.transientLookups ??= [];"
+			],
+			"kind": "performance",
+			"reason": "A known key is noted again, and record() ignores a key that the observed set already holds."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"if (!(this.transientObserved as Set<string>).has(key)) {",
+				"this.transientLookups ??= [];",
+				"this.transientLookups.push(key);"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "top >= 0",
+			"replacement": "true",
+			"context": [
+				"const top = this.creating.length - 1;",
+				"if (transparent && top >= 0) {",
+				"for (const key of level.keys) {"
+			],
+			"kind": "equivalent",
+			"reason": "trackTransient() passes transparent only while a cached creation runs, so a level below always exists."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "top >= 0",
+			"replacement": "top > 0",
+			"context": [
+				"const top = this.creating.length - 1;",
+				"if (transparent && top >= 0) {",
+				"for (const key of level.keys) {"
+			],
+			"kind": "equivalent",
+			"reason": "A transient inside a cached creation runs inside a resolution step of that creation, so at least two levels are below it and top is at least 1."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.creating.length > 0",
+			"replacement": "true",
+			"context": [
+				"trackTransient(observed: Set<string>, create: () => void): void {",
+				"if (this.creating.length > 0) {",
+				"this.track(observed, create, true);"
+			],
+			"kind": "performance",
+			"reason": "Outside a creation the collect level records the same keys through observe(), and there is no level below to pass values to; only the extra sets cost time."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "this.creating.length > 0",
+			"replacement": "this.creating.length >= 0",
+			"context": [
+				"trackTransient(observed: Set<string>, create: () => void): void {",
+				"if (this.creating.length > 0) {",
+				"this.track(observed, create, true);"
+			],
+			"kind": "performance",
+			"reason": "Outside a creation the collect level records the same keys through observe(), and there is no level below to pass values to; only the extra sets cost time."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.transientObserved = outerObserved; this.transientLookups = outerLookups; }",
+			"replacement": "{}",
+			"context": [
+				"}",
+				"} finally {",
+				"this.transientObserved = outerObserved;"
+			],
+			"kind": "equivalent",
+			"reason": "An inner frame records its list before the finally. Without the reset the outer frame adds its later lookups to that list and reads it at its end, so it records the same keys; a key that only the inner set already holds is reached through the edge to the inner transient."
 		}
 	]
 }

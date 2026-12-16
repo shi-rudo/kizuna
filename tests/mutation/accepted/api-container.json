@@ -2,30 +2,6 @@
 	"file": "src/api/container.ts",
 	"survivors": [
 		{
-			"mutator": "ConditionalExpression",
-			"original": "this.creating.length > 0",
-			"replacement": "true",
-			"context": [
-				": this.track(key, service);",
-				"if (this.creating.length > 0 && service.getLifetime() !== \"transient\") {",
-				"this.catalog.resolvedValue(value);"
-			],
-			"kind": "performance",
-			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "this.creating.length > 0",
-			"replacement": "this.creating.length >= 0",
-			"context": [
-				": this.track(key, service);",
-				"if (this.creating.length > 0 && service.getLifetime() !== \"transient\") {",
-				"this.catalog.resolvedValue(value);"
-			],
-			"kind": "performance",
-			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "new Array<unknown>(group.length)",
 			"replacement": "new Array()",
@@ -148,6 +124,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "ServiceResolutionError only compares the registration kind with \"multi\" to choose the word in its message, so \"\" gives the same message as \"single\"; the kind is not stored on the error."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.creating.length === 0",
+			"replacement": "true",
+			"context": [
+				"}",
+				"if (this.creating.length === 0 && this.catalog.transientObserved) {",
+				"this.catalog.noteTransientLookup(typeName);"
+			],
+			"kind": "equivalent",
+			"reason": "With a frame open, a running creation can only be one that the transient started; that creation records the key itself, so the transient already reaches it through that creation."
 		}
 	]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, ContainerDisposedError } from "../src";
 
 /** A cleanup hook that records its start and its end and waits for a gate. */
 const gatedResource = (name: string, events: string[]) => {
@@ -848,5 +848,404 @@ describe("tie-break inside a disposal layer", () => {
 		secondScope.dispose();
 
 		expect(events).toEqual(["second", "first", "first", "second"]);
+	});
+});
+
+describe("a transient service that a consumer looks up after its creation", () => {
+	/** A consumer that declares "client" and looks it up only after its creation. */
+	const buildOutbox = (events: string[], lifetime: "singleton" | "scoped") => {
+		let open = true;
+		const builder = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				dispose(): void {
+					open = false;
+					events.push("pool");
+				},
+			}))
+			.registerTransientFactory("client", (current) => ({
+				pool: current.get("pool"),
+			}));
+		const outbox = (current: { get(key: "client"): unknown }) => {
+			const value = {
+				client: undefined as unknown,
+				connect(): void {
+					value.client = current.get("client");
+				},
+				dispose(): void {
+					events.push(open ? "outbox" : "outbox:pool-closed");
+				},
+			};
+			return value;
+		};
+		return lifetime === "singleton"
+			? builder.registerSingletonFactory("outbox", outbox, "client").build()
+			: builder.registerScopedFactory("outbox", outbox, "client").build();
+	};
+
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("disposes the consumer before what the transient looked up, with %s()", async (method) => {
+		const events: string[] = [];
+		const container = buildOutbox(events, "singleton");
+		container.get("outbox").connect();
+
+		await container[method]();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("disposes a scoped consumer before what the transient looked up", async () => {
+		const events: string[] = [];
+		const container = buildOutbox(events, "scoped");
+		const scope = container.startScope();
+		scope.get("outbox").connect();
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("records the lookups of a transient that another transient resolves", () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("connection", (current) => ({
+				pool: current.get("pool"),
+			}))
+			.registerTransientFactory("client", (current) => ({
+				connection: current.get("connection"),
+			}))
+			.registerSingletonFactory(
+				"outbox",
+				(current) => {
+					const outbox = recorded("outbox", events);
+					return Object.assign(outbox, {
+						connect: () => current.get("client"),
+					});
+				},
+				"client",
+			)
+			.build();
+		container.get("outbox").connect();
+
+		container.dispose();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("records a multi-registration key that a transient looks up", () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.addSingletonFactory("pools", () => recorded("pool", events))
+			.registerTransientFactory("client", (current) => ({
+				pools: current.getAll("pools"),
+			}))
+			.registerSingletonFactory(
+				"outbox",
+				(current) => {
+					const outbox = recorded("outbox", events);
+					return Object.assign(outbox, {
+						connect: () => current.get("client"),
+					});
+				},
+				"client",
+			)
+			.build();
+		container.get("outbox").connect();
+
+		container.dispose();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("adds no edge for a transient that looked up a key and then threw", async () => {
+		const events: string[] = [];
+		const outbox = gatedResource("outbox", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("client", (current) => {
+				current.get("pool");
+				throw new Error("client failed");
+			})
+			.registerSingletonFactory("outbox", () => outbox.value, "client")
+			.build();
+		container.get("outbox");
+		expect(() => container.get("client")).toThrow();
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		const startedWhileOutboxRuns = [...events];
+		outbox.finish();
+		await disposal;
+
+		expect(startedWhileOutboxRuns).toContain("pool");
+	});
+
+	it("keeps the plan of a surviving scope when a transient disposes the root", async () => {
+		const events: string[] = [];
+		let root: { dispose(): void } | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerScopedFactory("connection", () => recorded("connection", events))
+			.registerScopedFactory("session", (current) => {
+				current.get("connection");
+				return recorded("session", events);
+			})
+			.registerTransientFactory("job", (current) => {
+				current.get("pool");
+				root?.dispose();
+				return {};
+			})
+			.build();
+		root = container;
+		const scope = container.startScope();
+		scope.get("session");
+
+		container.get("job");
+		scope.dispose();
+
+		expect(events).toEqual(["pool", "session", "connection"]);
+	});
+
+	it("records a lookup that a transient makes after it resolved another transient", () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("options", () => ({ retries: 3 }))
+			.registerTransientFactory("client", (current) => ({
+				options: current.get("options"),
+				pool: current.get("pool"),
+			}))
+			.registerSingletonFactory(
+				"outbox",
+				(current) => {
+					const outbox = recorded("outbox", events);
+					return Object.assign(outbox, {
+						connect: () => current.get("client"),
+					});
+				},
+				"client",
+			)
+			.build();
+		container.get("outbox").connect();
+
+		container.dispose();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("keeps the declared order of a surviving scope when a transient disposes the root", () => {
+		const events: string[] = [];
+		let root: { dispose(): void } | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerScopedFactory("connection", () => recorded("connection", events))
+			.registerScopedFactory(
+				"session",
+				(current) => {
+					const session = recorded("session", events);
+					return Object.assign(session, {
+						open: () => current.get("connection"),
+					});
+				},
+				"connection",
+			)
+			.registerTransientFactory("job", (current) => {
+				current.get("pool");
+				root?.dispose();
+				return {};
+			})
+			.build();
+		root = container;
+		const scope = container.startScope();
+		scope.get("session").open();
+
+		container.get("job");
+		scope.dispose();
+
+		expect(events).toEqual(["pool", "session", "connection"]);
+	});
+
+	it("records the lookups of each transient that the application resolves in turn", () => {
+		const events: string[] = [];
+		const outbox = (name: string, client: "first" | "second") => {
+			return (current: { get(key: string): unknown }) =>
+				Object.assign(recorded(name, events), {
+					connect: () => current.get(client),
+				});
+		};
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("first", () => ({}))
+			.registerTransientFactory("second", (current) => ({
+				pool: current.get("pool"),
+			}))
+			.registerSingletonFactory("outbox", outbox("outbox", "second"), "second")
+			.build();
+		container.get("first");
+		container.get("outbox").connect();
+
+		container.dispose();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("records the lookups of a transient that a consumer looks up while another value is created", () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("client", (current) => ({
+				pool: current.get("pool"),
+			}))
+			.registerSingletonFactory(
+				"outbox",
+				(current) =>
+					Object.assign(recorded("outbox", events), {
+						connect: () => current.get("client"),
+					}),
+				"client",
+			)
+			.registerSingletonFactory("server", ["outbox"], (outbox) => {
+				outbox.connect();
+				return {};
+			})
+			.build();
+		container.get("server");
+
+		container.dispose();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("records the lookups of a transient that a consumer looks up while another transient is created", () => {
+		const events: string[] = [];
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerTransientFactory("client", (current) => ({
+				pool: current.get("pool"),
+			}))
+			.registerSingletonFactory(
+				"outbox",
+				(current) =>
+					Object.assign(recorded("outbox", events), {
+						connect: () => current.get("client"),
+					}),
+				"client",
+			)
+			.registerTransientFactory("job", ["outbox"], (outbox) => {
+				outbox.connect();
+				return {};
+			})
+			.registerTransientFactory("runner", (current) => current.get("job"))
+			.build();
+		container.get("runner");
+
+		container.dispose();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it.each([
+		"key-array",
+		"constructor",
+	] as const)("records what other code looks up while a %s transient is created inside a creation", async (form) => {
+		const events: string[] = [];
+		let open = true;
+		class Client {
+			constructor(readonly registry: { pool(): unknown }) {
+				registry.pool();
+			}
+		}
+		const base = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async dispose(): Promise<void> {
+					await null;
+					open = false;
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory("registry", (current) => ({
+				pool: () => current.get("pool"),
+			}));
+		const withClient =
+			form === "key-array"
+				? base.registerTransientFactory("client", ["registry"], (registry) => ({
+						pool: registry.pool(),
+					}))
+				: base.registerTransient("client", Client, "registry");
+		const container = withClient
+			.registerSingletonFactory("outbox", (current) => {
+				current.get("client");
+				return {
+					async dispose(): Promise<void> {
+						await null;
+						events.push(open ? "outbox" : "outbox:pool-closed");
+					},
+				};
+			})
+			.build();
+		container.get("registry");
+		container.get("outbox");
+
+		await container.disposeAsync();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("disposes the root during a key-array transient that other code made a lookup for", () => {
+		let root: { dispose(): void } | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({ dispose(): void {} }))
+			.registerSingletonFactory("registry", (current) => ({
+				shutdown: () => {
+					current.get("pool");
+					root?.dispose();
+				},
+			}))
+			.registerTransientFactory("job", ["registry"], (registry) => {
+				registry.shutdown();
+				return {};
+			})
+			.registerSingletonFactory("outbox", (current) => {
+				current.get("job");
+				return {};
+			})
+			.build();
+		root = container;
+		container.get("registry");
+
+		expect(() => container.get("outbox")).toThrow(ContainerDisposedError);
+	});
+
+	it("keeps a consumer before what a transient looked up when the transient edge closes a cycle", async () => {
+		const events: string[] = [];
+		const consumer = gatedResource("consumer", events);
+		let usePool = false;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", (current) => {
+				current.get("job");
+				return recorded("pool", events);
+			})
+			.registerTransientFactory("job", (current) =>
+				usePool ? { pool: current.get("pool") } : {},
+			)
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("job");
+				return consumer.value;
+			})
+			.build();
+		container.get("pool");
+		usePool = true;
+		container.get("consumer");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		const startedWhileConsumerRuns = [...events];
+		consumer.finish();
+		await disposal;
+
+		expect(startedWhileConsumerRuns).toEqual(["consumer:start"]);
 	});
 });

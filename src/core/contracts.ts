@@ -52,6 +52,13 @@ export interface InstanceSource<TResolver> {
 	 * `create` resolves as a dependency of this source (ADR-011).
 	 */
 	creating(resolver: TResolver, create: CreateInstance): void;
+	/**
+	 * True when the factory receives the container and can look keys up.
+	 * Other forms receive their declared dependencies, which are edges already.
+	 */
+	readonly receivesContainer: boolean;
+	/** Runs the creation of a transient value and records its lookups. */
+	creatingTransient(resolver: TResolver, create: () => void): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
 	/** Marks a value that the resolving container holds but does not own. */
