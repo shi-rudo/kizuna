@@ -104,6 +104,35 @@ Service 'userService' is a singleton but depends on scoped service 'requestConte
 Change `userService` to scoped, or remove its dependency on request state. A
 singleton must not store a scoped value.
 
+## Scope required
+
+`build()` does not report this error. It occurs during resolution:
+
+```text
+The root container cannot resolve 'transaction', which has a scoped registration. Resolve it from a scope: reportJob -> transaction
+```
+
+By default, the root container rejects a scoped service. It throws a
+`ScopeRequiredError` for `root.get()` of a scoped key, for a transient service
+that the root resolves and that needs a scoped service, and for `root.getAll()`
+of a key with a scoped registration. The `chain` property ends with the scoped
+key, or with the multi-registration key. The root caches nothing.
+
+Start a scope and resolve the service from it:
+
+```typescript
+const scope = container.startScope();
+try {
+  scope.get('reportJob').run();
+} finally {
+  await scope.disposeAsync();
+}
+```
+
+`build({ rootScopedServices: 'allow' })` turns the rule off. The root then
+keeps one value of each scoped service until the root is disposed, and every
+caller of the root shares it.
+
 ## Factory dependency metadata
 
 Declare fixed container lookups after the factory:
@@ -147,6 +176,7 @@ Each error that the public API can throw has an exported class with a literal
 | `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `key`, `cause` |
 | `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `chain` |
 | `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` |
+| `ScopeRequiredError` | `SCOPE_REQUIRED` | `chain` |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` |
 | `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — |
@@ -161,10 +191,13 @@ Each error that the public API can throw has an exported class with a literal
 `InvalidBuildOptionsError` reports an unsupported `build()` option. Its
 `option` field is the path, for example `diagnostics.level`, or `options` when
 the options value itself is not a plain object. Only `undefined` selects a
-default; `null` is an unsupported value.
+default; `null` is an unsupported value. `rootScopedServices` accepts only
+`'reject'` and `'allow'`.
 
 A `ServiceResolutionError` holds the original error as its `cause`. If a
-dependency fails, the `cause` is the error of that dependency.
+dependency fails, the `cause` is the error of that dependency. Kizuna does not
+wrap a `CaptiveDependencyError` or a `ScopeRequiredError` in a
+`ServiceResolutionError`.
 
 `dispose()` and `disposeAsync()` close the container before any cleanup runs.
 A call on the disposed container throws `ContainerDisposedError`. A live scope

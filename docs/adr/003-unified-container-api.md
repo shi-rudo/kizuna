@@ -45,8 +45,12 @@ const container = new ContainerBuilder()
 
 container.get('logger');
 container.get(database);
-container.get('userService');
 container.get('config');
+
+// Scoped services resolve from a scope.
+const scope = container.startScope();
+scope.get(cache);
+scope.get('userService');
 ```
 
 Each registration method adds its key and service type to the inferred

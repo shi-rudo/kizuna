@@ -556,27 +556,9 @@ class ECommerceApplication {
 	}
 
 	/**
-	 * Domain-specific service accessors with inferred return types.
-	 * These methods provide access to services without exposing the domain containers.
+	 * Shared service accessors with inferred return types. Domain services are
+	 * scoped: resolve them from a domain scope (see the scope methods below).
 	 */
-
-	// User Domain Services (fully typed!)
-	getUserService(): UserService {
-		return this.userDomainContainer.get("UserService");
-	}
-
-	getUserNotificationService(): UserNotificationService {
-		return this.userDomainContainer.get("UserNotificationService");
-	}
-
-	// Order Domain Services (fully typed!)
-	getOrderService(): OrderService {
-		return this.orderDomainContainer.get("OrderService");
-	}
-
-	getPaymentService(): PaymentService {
-		return this.orderDomainContainer.get("PaymentService");
-	}
 
 	// Shared Infrastructure Services (fully typed!)
 	getLogger(): Logger {

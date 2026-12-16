@@ -18,6 +18,7 @@ import {
 	InvalidServiceKeyError,
 	type RegistrationKind,
 	RegistrationKindError,
+	ScopeRequiredError,
 	ServiceNotRegisteredError,
 	ServiceResolutionError,
 	SingletonBorrowError,
@@ -106,6 +107,8 @@ export interface ContainerContext {
 	readonly singletons?: Container<ServiceRegistry>;
 	/** The root container that a singleton resolver resolves for. */
 	readonly owner?: Container<ServiceRegistry>;
+	/** True for a root that rejects scoped services. */
+	readonly scopeRequired?: boolean;
 }
 
 /**
@@ -151,6 +154,8 @@ export class Container<TRegistry extends ServiceRegistry>
 	private readonly singletons: Container<ServiceRegistry>;
 	/** Set only for a singleton resolver: the root that it resolves for. */
 	private readonly owner: Container<ServiceRegistry> | undefined;
+	/** True only for a root that rejects scoped services. */
+	private readonly scopeRequired: boolean;
 	private _disposed = false;
 	/**
 	 * The running `disposeAsync()` cleanup. A concurrent call waits for it and
@@ -193,6 +198,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.diagnostics = context.diagnostics;
 		this.maxAsyncDisposalConcurrency = context.maxAsyncDisposalConcurrency;
 		this.owner = context.owner;
+		this.scopeRequired = !context.owner && context.scopeRequired === true;
 		this.singletons = context.owner
 			? this
 			: (context.singletons ??
@@ -328,10 +334,14 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * every singleton that is being created, so a second resolution of such a
 	 * singleton is a cycle, whichever container asks for it.
 	 * @throws {CaptiveDependencyError} If a singleton resolver meets a scoped service
+	 * @throws {ScopeRequiredError} If a root that rejects them meets a scoped service
 	 */
 	private track(key: string, service: ServiceWrapper): unknown {
-		if (this.owner && service.getLifetime() === "scoped") {
-			throw new CaptiveDependencyError([...this._resolution.path, key]);
+		if (
+			(this.owner || this.scopeRequired) &&
+			service.getLifetime() === "scoped"
+		) {
+			throw this.scopedRejection([...this._resolution.path, key]);
 		}
 		const resolver =
 			service.getLifetime() === "singleton" ? this.singletons : this;
@@ -732,13 +742,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	): any[] {
 		try {
 			this.ensureRootOpen();
-			if (this.owner) {
+			if (this.owner || this.scopeRequired) {
 				for (const service of resolvers) {
 					if (service.getLifetime() === "scoped") {
-						throw new CaptiveDependencyError([
-							...this._resolution.path,
-							typeName,
-						]);
+						throw this.scopedRejection([...this._resolution.path, typeName]);
 					}
 				}
 			}
@@ -785,9 +792,17 @@ export class Container<TRegistry extends ServiceRegistry>
 		return values;
 	}
 
+	/** The error for a scoped service that this container must not resolve. */
+	private scopedRejection(chain: string[]): Error {
+		return this.owner
+			? new CaptiveDependencyError(chain)
+			: new ScopeRequiredError(chain);
+	}
+
 	/**
-	 * Returns the error to throw for a failed resolution of a key. A cycle error
-	 * and a captive dependency error keep their chain unwrapped. A disposal error stays unwrapped only when this
+	 * Returns the error to throw for a failed resolution of a key. A cycle
+	 * error, a captive dependency error, and a scope required error keep their
+	 * chain unwrapped. A disposal error stays unwrapped only when this
 	 * container itself is disposed; otherwise the caller needs the key of the
 	 * service that met another disposed container.
 	 */
@@ -799,6 +814,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		const passesThrough =
 			error instanceof CircularDependencyError ||
 			error instanceof CaptiveDependencyError ||
+			error instanceof ScopeRequiredError ||
 			(error instanceof ContainerDisposedError && this.isDisposed);
 		return passesThrough
 			? error

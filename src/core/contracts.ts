@@ -21,6 +21,12 @@ export const validationModes = ["eager", "deferred"] as const;
 /** When `build()` validates the dependency graph. */
 export type ValidationMode = (typeof validationModes)[number];
 
+/** What the root container does when it resolves a scoped service. @internal */
+export const rootScopedModes = ["reject", "allow"] as const;
+
+/** What the root container does when it resolves a scoped service. */
+export type RootScopedServices = (typeof rootScopedModes)[number];
+
 /** A creation can check its result against the dependencies it resolved, even during shutdown. */
 export type CreateInstance = (resolved: ReadonlySet<unknown>) => void;
 

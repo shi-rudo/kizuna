@@ -8,7 +8,8 @@ description: >
   addTransientFactory, borrowSingletonFrom, build(), validate(), get(), getAll(), startScope(),
   dispose(), disposeAsync(), Symbol.dispose, Symbol.asyncDispose,
   getRegisteredServiceNames(), ServiceContainer, build({ diagnostics }),
-  DiagnosticEvent, ContainerValidationError, CircularDependencyError.
+  DiagnosticEvent, ContainerValidationError, CircularDependencyError,
+  ScopeRequiredError.
   Activate when registering services, choosing lifecycles, managing request
   scopes, registering multiple implementations under one key, debugging
   validation errors, logging container events, testing with mock containers, deploying to edge
@@ -46,6 +47,8 @@ Services are plain classes, without decorators or base classes. The
    `ContainerValidationError` for missing, circular, and captive dependencies.
 3. Resolve with `get()`, or with `getAll()` for a multi-registration key.
 4. Start a scope for each request or unit of work, and dispose it at the end.
+   Resolve scoped services only from a scope. The root container throws a
+   `ScopeRequiredError` for them.
 5. At shutdown, stop accepting requests and let the running requests dispose
    their scopes. Dispose borrowers next, then the root container. Once the
    root starts its disposal, a scope cannot resolve services anymore, also
@@ -91,7 +94,7 @@ await container.disposeAsync(); // At application shutdown.
 | Lifetime | Values |
 | --- | --- |
 | Singleton | One per root container, shared by all scopes |
-| Scoped | One per container or scope that resolves it |
+| Scoped | One per scope that resolves it. The root container rejects it by default. |
 | Transient | A new value on each resolution. Kizuna does not track it, so the caller cleans it up. |
 
 Kizuna cleans up only the values that it owns. The
@@ -115,6 +118,12 @@ each value, including a borrowed singleton.
   keys.
 - Do not let a singleton depend on a scoped service. `build()` rejects this
   captive dependency.
+- Resolve a scoped service from a scope, also in a background job, a test, or
+  a script. The root container throws a `ScopeRequiredError` for a scoped key,
+  for a transient service that needs a scoped service, and for a `getAll()` key
+  with a scoped registration. `build({ rootScopedServices: 'allow' })` lets the
+  root keep one value that every caller of the root shares until shutdown. Use
+  it only when one value for the whole application is correct.
 - Keep the default validation. Use `build({ validation: 'deferred' })` only for
   a graph that must stay dynamic.
 - Scopes are read-only. Use a scoped factory for a value per request, for

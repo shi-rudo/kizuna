@@ -400,7 +400,7 @@ describe("ContainerBuilder - Unified API", () => {
 						features: { caching: true },
 					};
 				})
-				.build();
+				.build({ rootScopedServices: "allow" });
 
 			const logger = container.get("Logger");
 			const userService = container.get("UserService");

@@ -58,7 +58,8 @@ Pass the token to `get()` to preserve the interface type:
 
 ```typescript
 const container = builder.build();
-const emailService = container.get(EmailService); // IEmailService
+const scope = container.startScope(); // EmailService is scoped
+const emailService = scope.get(EmailService); // IEmailService
 ```
 
 `get()` rejects an unregistered token. It also rejects a token that has the

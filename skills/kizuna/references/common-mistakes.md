@@ -8,6 +8,7 @@ replaces it. The entries are sorted by impact: CRITICAL first, then HIGH.
 - [CRITICAL Omitting the mandatory string key](#critical-omitting-the-mandatory-string-key)
 - [CRITICAL Deferring validation without a dynamic graph](#critical-deferring-validation-without-a-dynamic-graph)
 - [CRITICAL Captive dependency — singleton holds scoped service](#critical-captive-dependency--singleton-holds-scoped-service)
+- [HIGH Resolving a scoped service from the root container](#high-resolving-a-scoped-service-from-the-root-container)
 - [HIGH Using factories when constructor registration works](#high-using-factories-when-constructor-registration-works)
 - [HIGH Re-registering a shared singleton in another container](#high-re-registering-a-shared-singleton-in-another-container)
 - [HIGH Mixing add* and register* on the same key](#high-mixing-add-and-register-on-the-same-key)
@@ -94,6 +95,48 @@ lookup in a singleton factory fails during resolution with a
 `CaptiveDependencyError`.
 
 Source: base-container-builder.ts validate()
+
+## HIGH Resolving a scoped service from the root container
+
+Wrong:
+
+```typescript
+const container = new ContainerBuilder()
+  .registerSingleton('pool', DatabasePool)
+  .registerScopedFactory('transaction', ['pool'], (pool) => pool.begin())
+  .build();
+
+async function runJob() {
+  const transaction = container.get('transaction'); // throws ScopeRequiredError
+  await transaction.commit();
+}
+```
+
+Correct:
+
+```typescript
+async function runJob() {
+  const scope = container.startScope();
+  try {
+    const transaction = scope.get('transaction');
+    await transaction.commit();
+  } finally {
+    await scope.disposeAsync();
+  }
+}
+```
+
+By default, the root container throws a `ScopeRequiredError` for a scoped key.
+It also throws for a transient service that needs a scoped service, and for a
+`getAll()` key with a scoped registration. Start a scope for each request, job,
+or other unit of work.
+
+Do not add `build({ rootScopedServices: 'allow' })` only to stop the error.
+With this option, the root keeps one value of each scoped service until
+shutdown. Two jobs that call `container.get('transaction')` then share one
+transaction.
+
+Source: container.ts (`ScopeRequiredError`), build-options.ts
 
 ## HIGH Using factories when constructor registration works
 

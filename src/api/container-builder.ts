@@ -168,9 +168,12 @@ type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
  *
  * // Fully type-safe resolution
  * const logger = container.get('Logger');        // Type: ConsoleLogger
- * const userService = container.get('UserService'); // Type: UserService
  * const database = container.get(Database);      // Type: IDatabase
  * const config = container.get('Config');        // Type: { env: string; debug: boolean }
+ *
+ * // Scoped services resolve from a scope
+ * const scope = container.startScope();
+ * const userService = scope.get('UserService');  // Type: UserService
  * ```
  *
  */
@@ -900,8 +903,12 @@ export class ContainerBuilder<
 	build(options: ContainerBuildOptions = {}): RootServiceContainer<TRegistry> {
 		this.ensureNotBuilt();
 
-		const { validation, diagnostics, maxAsyncDisposalConcurrency } =
-			resolveBuildOptions(options);
+		const {
+			validation,
+			diagnostics,
+			maxAsyncDisposalConcurrency,
+			rootScopedServices,
+		} = resolveBuildOptions(options);
 		if (validation === "eager") {
 			const issues = this.validate();
 			if (issues.length > 0) {
@@ -922,7 +929,11 @@ export class ContainerBuilder<
 				this.multiRegistrations,
 				this.registrationOrder,
 			),
-			{ diagnostics, maxAsyncDisposalConcurrency },
+			{
+				diagnostics,
+				maxAsyncDisposalConcurrency,
+				scopeRequired: rootScopedServices === "reject",
+			},
 		) as unknown as RootServiceContainer<TRegistry>;
 	}
 

@@ -238,7 +238,7 @@ describe("disposal order from observed lookups", () => {
 				current.get("pool");
 				return request.value;
 			})
-			.build();
+			.build({ rootScopedServices: "allow" });
 
 		root.get("request");
 		pool.finish();
@@ -483,7 +483,7 @@ describe("a lookup that fails during a creation", () => {
 				};
 			})
 			.registerScopedFactory("session", ["store"], () => session.value)
-			.build({ validation: "deferred" });
+			.build({ rootScopedServices: "allow", validation: "deferred" });
 		container.get("session");
 
 		const disposal = container.disposeAsync();

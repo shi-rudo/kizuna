@@ -12,6 +12,8 @@ Request scoping creates a fresh set of scoped service instances per request whil
 
 Scoped services share one instance within the scope. Different scopes get different instances. Singletons are shared across all scopes.
 
+Resolve scoped services only from a scope. By default, the root container throws a `ScopeRequiredError` (`code: 'SCOPE_REQUIRED'`) when it resolves a scoped service, also through a transient service or `getAll()`. Code outside a request, such as a background job, a queue consumer, or a script, starts its own scope too. `build({ rootScopedServices: 'allow' })` lets the root keep one value of each scoped service until the root is disposed. Every caller of the root shares that value.
+
 **Sync vs async disposal:** use `disposeAsync()` whenever any registered service has Promise-returning `dispose()` or implements `[Symbol.asyncDispose]` (DB connection pools, file handles, transaction rollback, queue producers). The sync variant starts async cleanup but cannot wait for it, and its `DisposalError` then contains a `TypeError`. Some framework hooks (Express `res.on('finish')`, Fastify `done`-callback hooks) cannot `await` directly; those are noted inline.
 
 ## Which framework pattern
@@ -344,10 +346,10 @@ export class KizunaShutdown implements OnApplicationShutdown {
 | Lifecycle | Root container | Scope A (Request 1) | Scope B (Request 2) |
 | --- | --- | --- | --- |
 | Singleton | Instance X | Instance X (same) | Instance X (same) |
-| Scoped | — | Instance A | Instance B (new) |
+| Scoped | Rejected (`ScopeRequiredError`); one shared instance with `rootScopedServices: 'allow'` | Instance A | Instance B (new) |
 | Transient | new each get() | new each get() | new each get() |
 | Multi (singleton) | [Impl1, Impl2] | [Impl1, Impl2] (same) | [Impl1, Impl2] (same) |
-| Multi (scoped) | — | [new A1, new A2] | [new B1, new B2] |
+| Multi (scoped) | Rejected (`ScopeRequiredError`); the same shared instances on each call with `rootScopedServices: 'allow'` | [new A1, new A2] | [new B1, new B2] |
 
 ## Disposal behavior
 

@@ -7,7 +7,7 @@ Every registration in Kizuna has one of three lifecycles. The lifecycle controls
 | Lifecycle | Instance creation | Sharing | Disposal | Use for |
 | --- | --- | --- | --- | --- |
 | Singleton | Lazy, on first `get()` | One instance forever | Instance cleanup runs when root container is disposed (see [Disposal behavior](#disposal-behavior) for sync vs async resolution rules) | DB pools, config, loggers |
-| Scoped | Lazy, on first `get()` within scope | One per scope | Instance cleanup runs when scope is disposed (see [Disposal behavior](#disposal-behavior)) | Per-request state, transactions |
+| Scoped | Lazy, on first `get()` within scope | One per scope; the root container rejects it by default | Instance cleanup runs when scope is disposed (see [Disposal behavior](#disposal-behavior)) | Per-request state, transactions |
 | Transient | Every `get()` call | Never shared | Not tracked | Stateless services, timestamps, UUIDs |
 
 ## Singleton
@@ -48,6 +48,11 @@ new ContainerBuilder()
 
 - Created on first `get()` within each scope, cached for that scope.
 - Different scopes get different instances.
+- Resolve it only from a scope. By default, the root container throws a
+  `ScopeRequiredError` for a scoped key, for a transient service that needs a
+  scoped service, and for a `getAll()` key with a scoped registration.
+  `build({ rootScopedServices: 'allow' })` lets the root keep one value until
+  the root is disposed. Every caller of the root shares that value.
 - `dispose()` calls `instance.dispose()` if the instance has that method (scoped.ts:233-249). Always dispose scopes when done.
 - After disposal, `get()` throws `"Cannot resolve from a disposed scoped lifecycle"`.
 
@@ -100,6 +105,9 @@ Kizuna also rejects the lookup during resolution. A singleton factory receives t
 | Scoped | Singleton, Scoped |
 | Transient | Singleton, Scoped, Transient |
 
+A transient service that depends on a scoped service must come from a scope.
+By default, the root container rejects it with a `ScopeRequiredError`.
+
 ## Factory return values
 
 Both `SingletonLifecycle` and `ScopedLifecycle` use a boolean `_initialized` flag to track whether an instance has been created. This means **any return value is cached correctly** — including `null`, `undefined`, `0`, and `false`. There is no "null breaks caching" issue.
@@ -120,7 +128,7 @@ Kizuna cleans only values that it owns and tracks.
 | Value | Cleanup owner |
 |---|---|
 | Singleton | The root container that registered it |
-| Scoped | The container or scope that resolved it |
+| Scoped | The scope that resolved it. With `rootScopedServices: 'allow'`, the root container owns the values that it resolved. |
 | Transient | The caller. Kizuna does not track transient values. |
 | Borrowed singleton | The source root container |
 

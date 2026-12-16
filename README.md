@@ -59,10 +59,16 @@ const container = new ContainerBuilder()
   .registerScoped('userService', UserService, 'db', 'logger')
   .build();
 
-// Get services with key and value inference
-const userService = container.get('userService'); // Type: UserService
+// Resolve a scoped service from a scope, for example one scope per request
+const scope = container.startScope();
+const userService = scope.get('userService'); // Type: UserService
 const user = userService.getUser('123');
+scope.dispose();
 ```
+
+A scoped service has one value for each scope. The root container that
+`build()` returns rejects it with a `ScopeRequiredError`. Read
+[Working with Scopes](#-working-with-scopes) for details.
 
 ## 🎨 The Unified API
 
@@ -95,7 +101,8 @@ const container = new ContainerBuilder()
   .build();
 
 // IDE suggests: 'Config', 'UserService', 'EmailService'
-const userService = container.get('UserService'); // Type: UserService ✨
+const scope = container.startScope();
+const userService = scope.get('UserService'); // Type: UserService ✨
 ```
 
 If an existing registration fails compilation, read the [typed constructor dependency migration](./docs/migrations/typed-constructor-dependencies.md).
@@ -147,7 +154,9 @@ const container = new ContainerBuilder()
   .build();
 
 const emailService = container.get(EmailService); // Type: IEmailService ✨
-const cache = container.get(Cache);               // Type: ICache ✨
+
+const scope = container.startScope();
+const cache = scope.get(Cache);                   // Type: ICache ✨ (scoped)
 ```
 
 ### 🏭 **Factory Registration** (For Complex Creation)
@@ -449,11 +458,14 @@ Use `build({ validation: 'deferred' })` only for a dynamic graph. This option
 disables build-time graph validation. Actual lookup failures then occur during
 resolution.
 
-Two rules also hold during resolution, in both validation modes and for
+Three rules also hold during resolution, in both validation modes and for
 lookups that a factory does not declare:
 
 - A singleton cannot resolve a scoped service. The resolution throws a
   `CaptiveDependencyError`.
+- By default, the root container cannot resolve a scoped service, also not
+  through a transient service or `getAll()`. The resolution throws a
+  `ScopeRequiredError`. Resolve the service from a scope.
 - A service cannot resolve itself again while Kizuna creates it, also not
   through another container of the same root. The resolution throws a
   `CircularDependencyError` before the factory runs a second time.
@@ -488,7 +500,44 @@ Node.js, browsers, and edge runtimes.
 
 ## 🔄 Working with Scopes
 
-Scopes provide service isolation for request processing, transactions, and multi-tenant scenarios:
+Scopes provide service isolation for request processing, transactions, and multi-tenant scenarios.
+
+Resolve each scoped service from a scope that `startScope()` creates. Each
+scope keeps one value of the service and cleans it up when you dispose the
+scope. A background job or a message handler also needs its own scope.
+
+By default, the root container rejects a scoped service. These calls on the
+root throw a `ScopeRequiredError`:
+
+- `root.get(key)` for a scoped key.
+- `root.get(key)` for a transient service that depends on a scoped service or
+  looks one up.
+- `root.getAll(key)` when the key has a scoped registration.
+
+The root then caches nothing. The `chain` property of the error is the
+resolution chain of the root. It ends with the scoped key, or with the
+multi-registration key. Singleton and transient services still resolve from
+the root.
+
+```typescript
+const root = new ContainerBuilder()
+  .registerScoped('Transaction', Transaction)
+  .build();
+
+root.get('Transaction'); // Throws ScopeRequiredError
+
+const scope = root.startScope();
+const transaction = scope.get('Transaction'); // One value for this scope
+await scope.disposeAsync();
+```
+
+The build option `rootScopedServices` controls this rule. Its default is
+`'reject'`. With `build({ rootScopedServices: 'allow' })`, the root keeps one
+value of each scoped service until you dispose the root. Every caller of the
+root shares this value. For example, two background jobs that call
+`root.get('Transaction')` get the same transaction. Use `'allow'` only when one
+value for the whole application is correct. An unsupported value throws an
+`InvalidBuildOptionsError` with `option: 'rootScopedServices'`.
 
 ### 🌐 **HTTP Request Processing**
 
@@ -951,20 +1000,24 @@ function createTestContainer() {
 }
 
 type TestContainer = ReturnType<typeof createTestContainer>;
+type TestScope = ReturnType<TestContainer['startScope']>;
 
 describe('UserService', () => {
   let testContainer: TestContainer;
+  let scope: TestScope;
 
   beforeEach(() => {
     testContainer = createTestContainer();
+    scope = testContainer.startScope(); // UserService is scoped
   });
 
   afterEach(() => {
+    scope.dispose();
     testContainer.dispose();
   });
 
   it('creates a user with typed test doubles', () => {
-    const userService = testContainer.get('UserService');
+    const userService = scope.get('UserService');
     const user = userService.createUser({ name: 'Test User' });
 
     expect(user).toEqual({ id: 'test-1', name: 'Test User' });
@@ -1018,7 +1071,8 @@ Read the examples in the [`examples/`](./examples) directory:
 - **Container**: an object that resolves registered services. The
   `ServiceContainer` type describes it.
 - **Root container**: the container that `build()` returns. It owns its
-  singleton registrations and can lend them. Its type is `RootServiceContainer`.
+  singleton registrations and can lend them. By default, it rejects scoped
+  services. Its type is `RootServiceContainer`.
 - **Scope**: a container that `startScope()` returns. It creates its own scoped
   instances and uses the singletons of its root container.
 - **Factory**: a function that creates a service. It receives the container that
@@ -1033,6 +1087,7 @@ The package root exports these runtime values:
 - `ServiceContainerToken`
 - `CircularDependencyError`
 - `CaptiveDependencyError`
+- `ScopeRequiredError`
 - `ContainerValidationError`
 - `DisposalError`
 - `ServiceNotRegisteredError`
@@ -1149,7 +1204,7 @@ Scopes and borrowers cannot lend a registration.
 #### Container Management
 
 ```typescript
-.build(options?: ContainerBuildOptions): RootServiceContainer<TRegistry> // { validation?, diagnostics?, maxAsyncDisposalConcurrency? }
+.build(options?: ContainerBuildOptions): RootServiceContainer<TRegistry> // { validation?, diagnostics?, maxAsyncDisposalConcurrency?, rootScopedServices? }
 .validate(): readonly ValidationIssue[]                // Validate the dependency graph
 .keyCount: number                                      // Number of registered keys (a multi-registration key counts once)
 .registrationCount: number                             // Number of registrations (each add*() call counts)
@@ -1225,6 +1280,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `key`, `cause` | a factory, a constructor, or a dependency fails during resolution |
 | `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `chain` | resolution enters a key that it is already resolving |
 | `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` | a singleton resolves a scoped service through its resolver |
+| `ScopeRequiredError` | `SCOPE_REQUIRED` | `chain` | the root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'` |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — | code uses a container or scope after its disposal started |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` | one or more cleanup operations fail |
 | `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — | `dispose()` runs while `disposeAsync()` of the same container still cleans up |
@@ -1232,7 +1288,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `key`, `existingKind`, `requestedKind` | a registration reuses a key |
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — | code registers a service after `build()` |
 | `InvalidServiceKeyError` | `INVALID_SERVICE_KEY` | `key` | a registration, dependency, or resolution key is not a valid string; extends `TypeError` |
-| `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives options or a `diagnostics` option that is not a plain object, a `null` value, an unsupported `validation` mode or `diagnostics.level`, or a `diagnostics.listener` that is not a function. `option` is the path, or `options` for the object itself; extends `TypeError` |
+| `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives options or a `diagnostics` option that is not a plain object, a `null` value, an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`, or a `diagnostics.listener` that is not a function. `option` is the path, or `options` for the object itself; extends `TypeError` |
 | `InvalidRegistrationError` | `INVALID_REGISTRATION` | `key` | a factory registration has no factory function, a constructor registration has no class, or a key array is followed by more than its factory; extends `TypeError` |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `key`, `reason` | `borrowSingletonFrom()` cannot borrow the singleton |
 
@@ -1244,11 +1300,12 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 
 A `ServiceResolutionError` holds the original error as its `cause`. When a
 dependency fails, the `cause` of the requested key is the error of that
-dependency:
+dependency. Kizuna does not wrap a `CaptiveDependencyError` or a
+`ScopeRequiredError` in a `ServiceResolutionError`:
 
 ```typescript
 try {
-  container.get('userService');
+  scope.get('userService');
 } catch (error) {
   if (error instanceof ServiceResolutionError) {
     console.error(`Could not create ${error.key}`, error.cause);
@@ -1452,7 +1509,8 @@ transient Promise factory.
 ### Service Lifecycles
 
 - **Singleton**: One instance per container (application lifetime)
-- **Scoped**: One instance per scope (request/transaction lifetime)  
+- **Scoped**: One instance per scope (request/transaction lifetime). The root
+  container rejects it by default.
 - **Transient**: New instance every time requested
 
 ## 🌍 Runtime Support

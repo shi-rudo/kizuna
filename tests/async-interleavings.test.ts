@@ -193,8 +193,11 @@ function buildRoot(
 			},
 		);
 	}
+	// The scenarios also resolve scoped services through the root.
 	return builder.build(
-		limit === undefined ? {} : { maxAsyncDisposalConcurrency: limit },
+		limit === undefined
+			? { rootScopedServices: "allow" }
+			: { maxAsyncDisposalConcurrency: limit, rootScopedServices: "allow" },
 	);
 }
 

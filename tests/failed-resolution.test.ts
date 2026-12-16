@@ -135,7 +135,7 @@ it("leaves a delivered transient Promise and its rejection to the caller", async
 	const root = new ContainerBuilder()
 		.addScopedFactory("jobs", () => ({}))
 		.addTransientFactory("jobs", () => job.promise)
-		.build();
+		.build({ rootScopedServices: "allow" });
 	const [, result] = root.getAll("jobs");
 
 	expect(result).toBe(job.promise);
