@@ -120,18 +120,6 @@
 			],
 			"kind": "equivalent",
 			"reason": "The only caller, the borrow check of the container, rejects a registration whose lifetime is not singleton before it calls ownsSingletonValue()."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "this._injects",
-			"replacement": "false",
-			"context": [
-				"creatingTransient(container: ServiceResolver, create: () => void): void {",
-				"if (this._injects) {",
-				"create();"
-			],
-			"kind": "equivalent",
-			"reason": "A transient that receives its declared dependencies then notes only those keys; the plan already has them as declared edges and skips an observed edge that it holds."
 		}
 	]
 }

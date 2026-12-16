@@ -175,7 +175,8 @@ export class ServiceCatalog {
 	 * plan. After the release, the plan stays as it is.
 	 *
 	 * A transient creation is transparent: its keys and values also count for
-	 * the creation around it.
+	 * the creation around it. A direct edge keeps the order of that creation
+	 * when the plan drops an edge of the transient that closes a cycle.
 	 */
 	track(observed: Set<string>, create: CollectStep, transparent = false): void {
 		try {
@@ -247,7 +248,9 @@ export class ServiceCatalog {
 	 * Runs one resolution step of a creation. When it succeeds, its key, the
 	 * keys that it resolved, and the owned values that it resolved count for
 	 * the creation around it. A failed step adds nothing: a factory can catch
-	 * its error.
+	 * its error. A transient creation inside the step passes its keys on to
+	 * the step; other lookups during the step, for example while a transient
+	 * with declared dependencies is constructed, reach the step directly.
 	 */
 	observe<T>(key: string, resolve: () => T): T {
 		let value: T | undefined;

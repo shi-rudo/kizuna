@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, ContainerDisposedError } from "../src";
 
 /** A cleanup hook that records its start and its end and waits for a gate. */
 const gatedResource = (name: string, events: string[]) => {
@@ -1145,5 +1145,107 @@ describe("a transient service that a consumer looks up after its creation", () =
 		container.dispose();
 
 		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it.each([
+		"key-array",
+		"constructor",
+	] as const)("records what other code looks up while a %s transient is created inside a creation", async (form) => {
+		const events: string[] = [];
+		let open = true;
+		class Client {
+			constructor(readonly registry: { pool(): unknown }) {
+				registry.pool();
+			}
+		}
+		const base = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async dispose(): Promise<void> {
+					await null;
+					open = false;
+					events.push("pool");
+				},
+			}))
+			.registerSingletonFactory("registry", (current) => ({
+				pool: () => current.get("pool"),
+			}));
+		const withClient =
+			form === "key-array"
+				? base.registerTransientFactory("client", ["registry"], (registry) => ({
+						pool: registry.pool(),
+					}))
+				: base.registerTransient("client", Client, "registry");
+		const container = withClient
+			.registerSingletonFactory("outbox", (current) => {
+				current.get("client");
+				return {
+					async dispose(): Promise<void> {
+						await null;
+						events.push(open ? "outbox" : "outbox:pool-closed");
+					},
+				};
+			})
+			.build();
+		container.get("registry");
+		container.get("outbox");
+
+		await container.disposeAsync();
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
+
+	it("disposes the root during a key-array transient that other code made a lookup for", () => {
+		let root: { dispose(): void } | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({ dispose(): void {} }))
+			.registerSingletonFactory("registry", (current) => ({
+				shutdown: () => {
+					current.get("pool");
+					root?.dispose();
+				},
+			}))
+			.registerTransientFactory("job", ["registry"], (registry) => {
+				registry.shutdown();
+				return {};
+			})
+			.registerSingletonFactory("outbox", (current) => {
+				current.get("job");
+				return {};
+			})
+			.build();
+		root = container;
+		container.get("registry");
+
+		expect(() => container.get("outbox")).toThrow(ContainerDisposedError);
+	});
+
+	it("keeps a consumer before what a transient looked up when the transient edge closes a cycle", async () => {
+		const events: string[] = [];
+		const consumer = gatedResource("consumer", events);
+		let usePool = false;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", (current) => {
+				current.get("job");
+				return recorded("pool", events);
+			})
+			.registerTransientFactory("job", (current) =>
+				usePool ? { pool: current.get("pool") } : {},
+			)
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("job");
+				return consumer.value;
+			})
+			.build();
+		container.get("pool");
+		usePool = true;
+		container.get("consumer");
+
+		const disposal = container.disposeAsync();
+		await flushMicrotasks();
+		const startedWhileConsumerRuns = [...events];
+		consumer.finish();
+		await disposal;
+
+		expect(startedWhileConsumerRuns).toEqual(["consumer:start"]);
 	});
 });
