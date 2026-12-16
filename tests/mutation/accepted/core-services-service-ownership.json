@@ -8,7 +8,7 @@
 			"context": [
 				"import type { ServiceWrapper } from \"./service-wrapper.js\";",
 				"const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };",
-				"/**"
+				"/** Orders lookups by the registration index of their consumer; a stable sort. */"
 			],
 			"kind": "equivalent",
 			"reason": "emptyPlan only goes to disposeByPlan(), which returns at once when `groups` is empty and never reads `rootGroups` then.",
@@ -51,16 +51,28 @@
 			"reason": "The scope then builds a plan of its own also when the shared plan kept all of its lookups. Its lookups come first, but every edge that the shared plan kept stays and every edge that it dropped still closes the same cycle, so the plan has the same edges and only costs a build."
 		},
 		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
+			"mutator": "ConditionalExpression",
+			"original": "service.getLifetime() !== \"scoped\"",
+			"replacement": "false",
 			"context": [
 				"for (const [index, service] of this.created) {",
-				"for (const key of service.lookups ?? []) {",
-				"lookups.push([index, key]);"
+				"if (service.getLifetime() !== \"scoped\") {",
+				"continue;"
 			],
 			"kind": "equivalent",
-			"reason": "Every value that a scope created went through a tracked creation, which set its lookups, so the fallback array is never used."
+			"reason": "A transient value keeps no keys. While its creation runs inside a scoped creation, its level passes its keys to that creation, whose lookups the loop reads too, so the transient adds edges that the scope already prefers through the scoped value."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ continue; }",
+			"replacement": "{}",
+			"context": [
+				"for (const [index, service] of this.created) {",
+				"if (service.getLifetime() !== \"scoped\") {",
+				"continue;"
+			],
+			"kind": "equivalent",
+			"reason": "A transient value keeps no keys. While its creation runs inside a scoped creation, its level passes its keys to that creation, whose lookups the loop reads too, so the transient adds edges that the scope already prefers through the scoped value."
 		}
 	]
 }

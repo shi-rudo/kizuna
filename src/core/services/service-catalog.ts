@@ -42,6 +42,8 @@ export class ServiceCatalog {
 	private plan: DisposalPlan | undefined;
 	private layers: readonly number[] | undefined;
 	private groupOf: readonly number[] | undefined;
+	/** The plans of scopes whose own lookups the shared plan dropped, by those lookups. */
+	private scopePlans: Map<string, DisposalPlan> | undefined;
 	private releasePending = false;
 	/**
 	 * The keys that each running creation and each resolution step inside it
@@ -140,9 +142,20 @@ export class ServiceCatalog {
 		// keeps no edge. A plan with preferred lookups is built for one scope.
 		// After the release, only the kept plan remains.
 		const added = this.addRunningLookups();
-		if (added.length === 0 && !(preferred && this.registrations.length)) {
-			this.plan ??= createDisposalPlan(this.registrations);
-			return this.plan;
+		if (added.length === 0) {
+			if (!(preferred && this.registrations.length)) {
+				this.plan ??= createDisposalPlan(this.registrations);
+				return this.plan;
+			}
+			// Scopes with the same lookups share their plan until a new key.
+			const key = JSON.stringify(preferred);
+			this.scopePlans ??= new Map();
+			let plan = this.scopePlans.get(key);
+			if (!plan) {
+				plan = createDisposalPlan(this.registrations, preferred);
+				this.scopePlans.set(key, plan);
+			}
+			return plan;
 		}
 		try {
 			return createDisposalPlan(this.registrations, preferred);
@@ -178,6 +191,26 @@ export class ServiceCatalog {
 			}
 		}
 		return added;
+	}
+
+	/**
+	 * The keys that the running creation with `observed` resolved so far, also
+	 * through the steps and transient values above it; none when no creation
+	 * with it runs.
+	 */
+	runningLookups(observed: Set<string>): string[] {
+		let above: string[] = [];
+		for (let level = this.creating.length - 1; level >= 0; level--) {
+			above.push(...this.creating[level]);
+			const owner = this.owners[level];
+			if (owner === observed) {
+				return above;
+			}
+			if (owner && !this.carries[level]) {
+				above = [];
+			}
+		}
+		return [];
 	}
 
 	/** True while a running creation has lookups that the plan does not know. */
@@ -255,7 +288,7 @@ export class ServiceCatalog {
 					this.resolved[top].add(value);
 				}
 			}
-			if (!transparent) {
+			if (service.getLifetime() === "scoped") {
 				service.lookups = level.keys;
 			}
 		} finally {
@@ -293,7 +326,7 @@ export class ServiceCatalog {
 	private record(observed: Set<string>, key: string): void {
 		if (!observed.has(key)) {
 			observed.add(key);
-			this.plan = this.layers = this.groupOf = undefined;
+			this.plan = this.layers = this.groupOf = this.scopePlans = undefined;
 		}
 	}
 

@@ -415,14 +415,6 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "!transparent",
-			"replacement": "true",
-			"context": ["}", "if (!transparent) {", "service.lookups = level.keys;"],
-			"kind": "equivalent",
-			"reason": "A transient wrapper then also keeps its keys. Only a scope reads the keys, and only of the values that it created, which are never transient."
-		},
-		{
-			"mutator": "ConditionalExpression",
 			"original": "this.hasRunningLookups()",
 			"replacement": "true",
 			"context": [
@@ -444,6 +436,122 @@
 			],
 			"kind": "performance",
 			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "preferred && this.registrations.length",
+			"replacement": "preferred || this.registrations.length",
+			"context": [
+				"if (added.length === 0) {",
+				"if (!(preferred && this.registrations.length)) {",
+				"this.plan ??= createDisposalPlan(this.registrations);"
+			],
+			"kind": "performance",
+			"reason": "A request without preferred lookups then also goes through the map of scope plans. It gets the same plan as the shared one, kept under another key, and builds it once more."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!plan",
+			"replacement": "true",
+			"context": [
+				"let plan = this.scopePlans.get(key);",
+				"if (!plan) {",
+				"plan = createDisposalPlan(this.registrations, preferred);"
+			],
+			"kind": "performance",
+			"reason": "The scope then builds its plan again instead of taking the one in the map. The plan has the same lookups and the same edges, so it is equal."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.scopePlans.set(key, plan);",
+			"replacement": ";",
+			"context": [
+				"plan = createDisposalPlan(this.registrations, preferred);",
+				"this.scopePlans.set(key, plan);",
+				"}"
+			],
+			"kind": "performance",
+			"reason": "The scope then builds its plan again instead of taking the one in the map. The plan has the same lookups and the same edges, so it is equal."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"runningLookups(observed: Set<string>): string[] {",
+				"let above: string[] = [];",
+				"for (let level = this.creating.length - 1; level >= 0; level--) {"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "owner && !this.carries[level]",
+			"replacement": "true",
+			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "owner && !this.carries[level]",
+			"replacement": "false",
+			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "owner && !this.carries[level]",
+			"replacement": "owner || !this.carries[level]",
+			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "!this.carries[level]",
+			"replacement": "this.carries[level]",
+			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ above = []; }",
+			"replacement": "{}",
+			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": ["if (owner && !this.carries[level]) {", "above = [];", "}"],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": ["}", "return [];", "}"],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "service.getLifetime() === \"scoped\"",
+			"replacement": "true",
+			"context": [
+				"}",
+				"if (service.getLifetime() === \"scoped\") {",
+				"service.lookups = level.keys;"
+			],
+			"kind": "performance",
+			"reason": "Singleton and transient values then also keep their keys. Only a scope reads the keys, and it skips every value that is not scoped, so this only keeps memory."
 		}
 	]
 }

@@ -13,6 +13,10 @@ import type { ServiceWrapper } from "./service-wrapper.js";
 
 const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };
 
+/** Orders lookups by the registration index of their consumer; a stable sort. */
+const byConsumer = (left: [number, string], right: [number, string]): number =>
+	left[0] - right[0];
+
 /**
  * Which service a container uses for each registration, and which services it
  * closes and disposes. A scope uses the service of the root for a singleton
@@ -187,9 +191,11 @@ export class ScopeOwnership implements ServiceOwnership {
 	}
 
 	/**
-	 * The lookups of the values that the scope created, when the shared plan
-	 * dropped one of them: another scope looked up in the opposite direction
-	 * first. The plan of this scope then puts its own lookups first.
+	 * The lookups of the scoped values that the scope created, also of one
+	 * whose creation still runs, when the shared plan dropped one of them:
+	 * another scope looked up in the opposite direction first. The plan of this
+	 * scope then adds its own lookups right after the declared edges, in
+	 * registration order like the rest of the plan.
 	 */
 	private ownLookups(): [number, string][] | undefined {
 		const dropped = this.catalog.disposalPlan().dropped;
@@ -199,12 +205,16 @@ export class ScopeOwnership implements ServiceOwnership {
 		const lookups: [number, string][] = [];
 		let conflicts = false;
 		for (const [index, service] of this.created) {
-			for (const key of service.lookups ?? []) {
+			if (service.getLifetime() !== "scoped") {
+				continue;
+			}
+			for (const key of service.lookups ??
+				this.catalog.runningLookups(service.observed)) {
 				lookups.push([index, key]);
 				conflicts ||= dropped.has(`${index}>${key}`);
 			}
 		}
-		return conflicts ? lookups : undefined;
+		return conflicts ? lookups.sort(byConsumer) : undefined;
 	}
 
 	/**

@@ -32,7 +32,8 @@ import { commandReplayPath, propertyRuns } from "./support/property-runs";
  * edges before it is dropped, and the observed edges of singleton and scoped
  * registrations come before those of transient registrations. A scope whose
  * own lookups the shared plan dropped puts them before all other observed
- * edges.
+ * edges, in the registration order of their consumers; once the root is
+ * disposed, it keeps the shared plan.
  */
 
 type Lifetime = "singleton" | "scoped" | "transient";
@@ -740,7 +741,8 @@ function orderFor(
 	cleaned: readonly Value[],
 ): (from: number, to: number) => boolean {
 	const shared = disposalOrder(model);
-	if (container === 0) {
+	// The root keeps only its plan once it released its registrations.
+	if (container === 0 || model.containers[0].disposed) {
 		return shared.before;
 	}
 	const offsets = registrationOffsets(model.specs);
@@ -755,6 +757,8 @@ function orderFor(
 			(key) => [offsets[value.spec.index] + value.registration, key] as const,
 		),
 	);
+	// Own lookups follow the registration order of their consumers.
+	own.sort((left, right) => left[0] - right[0]);
 	return own.some(([consumer, key]) => shared.dropped.has(`${consumer}>${key}`))
 		? disposalOrder(model, own).before
 		: shared.before;

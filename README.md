@@ -954,10 +954,13 @@ registration.
 
 The edges are shared by all scopes. When two scopes look up in opposite
 directions, for example `uow` looks up `auditLog` in one scope and
-`auditLog` looks up `uow` in another, the shared plan keeps the first edge.
-A scope that the shared plan does not fit builds its own plan at its
-disposal, with the lookups of its own values first. Each scope is therefore
-cleaned in the order of its own lookups.
+`auditLog` looks up `uow` in another, the shared plan keeps the edge of the
+registration that comes first. A scope that the shared plan does not fit
+builds its own plan at its disposal. Its own lookups, also those of a
+creation that still runs, come right after the declared edges, in
+registration order, so declared edges still win. Each scope is therefore
+cleaned in the order of its own lookups. A scope that is disposed after its
+root keeps the plan that the root had at its release.
 
 Kizuna cannot see two kinds of lookup:
 
