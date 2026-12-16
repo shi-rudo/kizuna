@@ -3,7 +3,8 @@
 	"compilerOptions": {
 		"declaration": false,
 		"noEmit": true,
-		"rootDir": "../.."
+		"rootDir": "../..",
+		"paths": { "kizuna-under-test": ["../../src/index.ts"] }
 	},
 	"include": ["../../src", "forward-keys.ts"]
 }

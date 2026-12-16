@@ -118,9 +118,9 @@ type DependencyKeys<TRegistry, TParameters extends readonly unknown[]> = {
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 
 /**
- * A key that a factory names. Any string fits, so the registration fails with
- * the message of `RegisteredAbove` instead of an overload that does not fit.
- * The registered keys stay in the union for completion.
+ * A key in a key array. Any string fits, so a missing key fails with the
+ * message of `RegisteredAbove` instead of an overload that does not fit. The
+ * parameter adds an array of the registered keys, which gives completions.
  */
 type NamedKey<TRegistry> = FactoryDependencyKey<TRegistry> | (string & {});
 
@@ -136,24 +136,27 @@ type RegisteredAbove<
 
 type MissingKeyMessages<TMissing> = [TMissing] extends [never]
 	? unknown
-	: {
-			readonly [K in TMissing &
-				string as `Key "${K}" is not registered above this registration`]: never;
-		};
+	: // A key typed `any` is not checked, as before.
+		0 extends 1 & TMissing
+		? unknown
+		: {
+				readonly [K in TMissing &
+					string as `Key "${K}" is not registered above this registration`]: never;
+			};
 
 /**
  * The factory parameter of a registration whose factory receives a container.
  * `TFactory` is the argument itself. When it is a key array, which belongs to
- * the other form, the check names its missing keys too.
+ * the other form, the check names its missing keys, because TypeScript 7
+ * reports only the error of the last overload.
  */
 type CheckedFactory<
 	TRegistry extends ServiceRegistry,
 	T,
-	TDeps extends readonly unknown[],
 	TFactory,
 > = RegisteredAbove<
 	TRegistry,
-	TFactory extends readonly unknown[] ? TFactory : TDeps
+	TFactory extends readonly unknown[] ? TFactory : []
 > &
 	TFactory &
 	Factory<TRegistry, T>;
@@ -549,7 +552,7 @@ export class ContainerBuilder<
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
-		dependencies: TKeys,
+		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
 	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
 	/**
@@ -557,23 +560,16 @@ export class ContainerBuilder<
 	 *
 	 * @template K - The string key for the service
 	 * @template T - The service type (inferred from factory return)
-	 * @template TDeps - The keys that the factory resolves; each must be registered above
 	 * @template TFactory - The factory argument, so that a type error can name the keys of a key array
 	 * @param key - The string key used to identify the service
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	registerSingletonFactory<
-		K extends string,
-		T,
-		const TDeps extends
-			readonly NamedKey<TRegistry>[] = FactoryDependencyKey<TRegistry>[],
-		const TFactory = unknown,
-	>(
+	registerSingletonFactory<K extends string, T, const TFactory = unknown>(
 		key: LiteralServiceKey<K>,
-		factory: CheckedFactory<TRegistry, T, TDeps, TFactory>,
-		...dependencies: TDeps
+		factory: CheckedFactory<TRegistry, T, TFactory>,
+		...dependencies: FactoryDependencyKey<TRegistry>[]
 	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
 	registerSingletonFactory(
 		key: string,
@@ -607,7 +603,7 @@ export class ContainerBuilder<
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
-		dependencies: TKeys,
+		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
 	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
 	/**
@@ -615,23 +611,16 @@ export class ContainerBuilder<
 	 *
 	 * @template K - The string key for the service
 	 * @template T - The service type (inferred from factory return)
-	 * @template TDeps - The keys that the factory resolves; each must be registered above
 	 * @template TFactory - The factory argument, so that a type error can name the keys of a key array
 	 * @param key - The string key used to identify the service
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	registerScopedFactory<
-		K extends string,
-		T,
-		const TDeps extends
-			readonly NamedKey<TRegistry>[] = FactoryDependencyKey<TRegistry>[],
-		const TFactory = unknown,
-	>(
+	registerScopedFactory<K extends string, T, const TFactory = unknown>(
 		key: LiteralServiceKey<K>,
-		factory: CheckedFactory<TRegistry, T, TDeps, TFactory>,
-		...dependencies: TDeps
+		factory: CheckedFactory<TRegistry, T, TFactory>,
+		...dependencies: FactoryDependencyKey<TRegistry>[]
 	): ContainerBuilder<TRegistry & Record<K, ObservedFactoryValue<T>>>;
 	registerScopedFactory(
 		key: string,
@@ -665,7 +654,7 @@ export class ContainerBuilder<
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
-		dependencies: TKeys,
+		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
 	): ContainerBuilder<TRegistry & Record<K, T>>;
 	/**
@@ -673,23 +662,16 @@ export class ContainerBuilder<
 	 *
 	 * @template K - The string key for the service
 	 * @template T - The service type (inferred from factory return)
-	 * @template TDeps - The keys that the factory resolves; each must be registered above
 	 * @template TFactory - The factory argument, so that a type error can name the keys of a key array
 	 * @param key - The string key used to identify the service
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	registerTransientFactory<
-		K extends string,
-		T,
-		const TDeps extends
-			readonly NamedKey<TRegistry>[] = FactoryDependencyKey<TRegistry>[],
-		const TFactory = unknown,
-	>(
+	registerTransientFactory<K extends string, T, const TFactory = unknown>(
 		key: LiteralServiceKey<K>,
-		factory: CheckedFactory<TRegistry, T, TDeps, TFactory>,
-		...dependencies: TDeps
+		factory: CheckedFactory<TRegistry, T, TFactory>,
+		...dependencies: FactoryDependencyKey<TRegistry>[]
 	): ContainerBuilder<TRegistry & Record<K, T>>;
 	registerTransientFactory(
 		key: string,
@@ -814,7 +796,7 @@ export class ContainerBuilder<
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
-		dependencies: TKeys,
+		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
 	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
 	/**
@@ -824,23 +806,16 @@ export class ContainerBuilder<
 	 *
 	 * @template K - The string key for the multi-registration
 	 * @template T - The service type (inferred from factory return)
-	 * @template TDeps - The keys that the factory resolves; each must be registered above
 	 * @template TFactory - The factory argument, so that a type error can name the keys of a key array
 	 * @param key - The shared key for this group of services
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	addSingletonFactory<
-		K extends string,
-		T,
-		const TDeps extends
-			readonly NamedKey<TRegistry>[] = FactoryDependencyKey<TRegistry>[],
-		const TFactory = unknown,
-	>(
+	addSingletonFactory<K extends string, T, const TFactory = unknown>(
 		key: LiteralServiceKey<K>,
-		factory: CheckedFactory<TRegistry, T, TDeps, TFactory>,
-		...dependencies: TDeps
+		factory: CheckedFactory<TRegistry, T, TFactory>,
+		...dependencies: FactoryDependencyKey<TRegistry>[]
 	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
 	addSingletonFactory(
 		key: string,
@@ -876,7 +851,7 @@ export class ContainerBuilder<
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
-		dependencies: TKeys,
+		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
 	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
 	/**
@@ -886,23 +861,16 @@ export class ContainerBuilder<
 	 *
 	 * @template K - The string key for the multi-registration
 	 * @template T - The service type (inferred from factory return)
-	 * @template TDeps - The keys that the factory resolves; each must be registered above
 	 * @template TFactory - The factory argument, so that a type error can name the keys of a key array
 	 * @param key - The shared key for this group of services
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	addScopedFactory<
-		K extends string,
-		T,
-		const TDeps extends
-			readonly NamedKey<TRegistry>[] = FactoryDependencyKey<TRegistry>[],
-		const TFactory = unknown,
-	>(
+	addScopedFactory<K extends string, T, const TFactory = unknown>(
 		key: LiteralServiceKey<K>,
-		factory: CheckedFactory<TRegistry, T, TDeps, TFactory>,
-		...dependencies: TDeps
+		factory: CheckedFactory<TRegistry, T, TFactory>,
+		...dependencies: FactoryDependencyKey<TRegistry>[]
 	): ContainerBuilder<AddToRegistry<TRegistry, K, ObservedFactoryValue<T>>>;
 	addScopedFactory(
 		key: string,
@@ -938,7 +906,7 @@ export class ContainerBuilder<
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
-		dependencies: TKeys,
+		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
 	): ContainerBuilder<AddToRegistry<TRegistry, K, T>>;
 	/**
@@ -948,23 +916,16 @@ export class ContainerBuilder<
 	 *
 	 * @template K - The string key for the multi-registration
 	 * @template T - The service type (inferred from factory return)
-	 * @template TDeps - The keys that the factory resolves; each must be registered above
 	 * @template TFactory - The factory argument, so that a type error can name the keys of a key array
 	 * @param key - The shared key for this group of services
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	addTransientFactory<
-		K extends string,
-		T,
-		const TDeps extends
-			readonly NamedKey<TRegistry>[] = FactoryDependencyKey<TRegistry>[],
-		const TFactory = unknown,
-	>(
+	addTransientFactory<K extends string, T, const TFactory = unknown>(
 		key: LiteralServiceKey<K>,
-		factory: CheckedFactory<TRegistry, T, TDeps, TFactory>,
-		...dependencies: TDeps
+		factory: CheckedFactory<TRegistry, T, TFactory>,
+		...dependencies: FactoryDependencyKey<TRegistry>[]
 	): ContainerBuilder<AddToRegistry<TRegistry, K, T>>;
 	addTransientFactory(
 		key: string,

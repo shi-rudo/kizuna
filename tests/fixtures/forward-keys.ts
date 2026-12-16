@@ -1,6 +1,6 @@
 // Each `expect:` comment comes before a registration that must report a
 // type error with that text. The code before the first comment must compile.
-import { ContainerBuilder } from "../../src";
+import { ContainerBuilder } from "kizuna-under-test";
 
 class Database {
 	query(): string {
@@ -14,7 +14,9 @@ class Logger {
 	log(): void {}
 }
 class Loggers {
-	constructor(...loggers: Logger[]) {}
+	constructor(...loggers: Logger[]) {
+		void loggers;
+	}
 }
 const base = () => new ContainerBuilder().registerSingleton("logger", Logger);
 
@@ -44,6 +46,11 @@ const explicit: number = valid.get("explicit");
 
 const keys: string[] = ["database"];
 
+// A key typed `any` is not checked, as before.
+const anyKey: any = "database";
+base().registerSingletonFactory("anyKeyed", [anyKey], () => 1);
+base().registerSingletonFactory("anyLocated", () => 1, anyKey);
+
 export { explicit, injected, keys };
 
 // expect: Key "database" is not registered above this registration
@@ -54,9 +61,9 @@ base().registerSingletonFactory(
 );
 // expect: Key "cache" is not registered above this registration
 base().addScopedFactory("repository", ["logger", "database", "cache"], () => 1);
-// expect: Key "database" is not registered above this registration
+// expect: Argument of type '"database"' is not assignable to parameter of type '"logger"'
 base().registerScopedFactory("repository", (current) => current, "database");
-// expect: Key "database" is not registered above this registration
+// expect: Argument of type '"database"' is not assignable to parameter of type '"logger"'
 base().addTransientFactory(
 	"repository",
 	(current) => current,

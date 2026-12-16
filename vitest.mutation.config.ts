@@ -19,6 +19,7 @@ export default mergeConfig(
 				"tests/large-declared-graph-type-cost.test.ts",
 				"tests/observed-plan-cost.test.ts",
 				"tests/forward-key-messages.test.ts",
+				"tests/key-completions.test.ts",
 			],
 		},
 	}),
