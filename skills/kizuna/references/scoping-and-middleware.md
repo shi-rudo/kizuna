@@ -539,7 +539,14 @@ export function scopedStream<T>(
 // A Hono route that streams one JSON line per user
 import { scopedStream } from './lib/scoped-stream';
 
-app.get('/users/export', () => {
+const ndjson = { 'content-type': 'application/x-ndjson' };
+
+app.get('/users/export', (c) => {
+  // A HEAD request discards the body without reading or cancelling it,
+  // so answer it before the stream and its scope exist.
+  if (c.req.method === 'HEAD') {
+    return new Response(null, { headers: ndjson });
+  }
   const lines = scopedStream(async function* (scope) {
     const userRepo = scope.get('userRepository');
     for (const id of ['1', '2', '3']) {
@@ -547,10 +554,16 @@ app.get('/users/export', () => {
     }
   });
   return new Response(lines.pipeThrough(new TextEncoderStream()), {
-    headers: { 'content-type': 'application/x-ndjson' },
+    headers: ndjson,
   });
 });
 ```
+
+A stream starts to pull as soon as the response exists. If the body is then
+discarded without being read to the end or cancelled, the stream never
+disposes its scope, and the shutdown drain waits for it until the deadline.
+Create the stream only for a response that will be sent with its body. Answer
+a `HEAD` request, or any request that only needs the headers, without it.
 
 ## What lives where
 
