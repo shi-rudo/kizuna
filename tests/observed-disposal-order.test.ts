@@ -301,7 +301,7 @@ describe("disposal order from observed lookups", () => {
 		expect(events.sort()).toEqual(["first", "second"]);
 	});
 
-	it("keeps the edge of the first registration for a cycle that lookups in two scopes form", () => {
+	it("cleans each scope by its own lookups when two scopes look up in opposite directions", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -335,11 +335,57 @@ describe("disposal order from observed lookups", () => {
 		first.dispose();
 		second.dispose();
 
-		// The edge of the registration that comes first stays: a before b.
-		expect(events).toEqual(["a", "b", "a", "b"]);
+		// In the second scope, b looked up a, so b goes first there.
+		expect(events).toEqual(["a", "b", "b", "a"]);
 	});
 
-	it("keeps the edge of the first registration for a cycle that lookups in two scopes form, also above a declared cycle", () => {
+	it.each([
+		["dispose()", (scope: { dispose(): void }) => scope.dispose()],
+		[
+			"disposeAsync()",
+			(scope: { disposeAsync(): Promise<void> }) => scope.disposeAsync(),
+		],
+	] as const)("keeps the order of its own lookups in every later scope with %s", async (_, dispose) => {
+		const events: string[] = [];
+		let uowLooksUpAudit = true;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("uow", (current) => {
+				if (uowLooksUpAudit) {
+					current.get("auditLog");
+				}
+				return recorded("uow", events);
+			})
+			.registerScopedFactory("auditLog", (current) => {
+				if (!uowLooksUpAudit) {
+					current.get("uow");
+				}
+				return recorded("auditLog", events);
+			})
+			.build();
+		const first = root.startScope();
+		first.get("uow");
+		await dispose(first as never);
+		uowLooksUpAudit = false;
+		const later = [root.startScope(), root.startScope()];
+		for (const scope of later) {
+			scope.get("auditLog");
+		}
+
+		for (const scope of later) {
+			await dispose(scope as never);
+		}
+
+		expect(events).toEqual([
+			"uow",
+			"auditLog",
+			"auditLog",
+			"uow",
+			"auditLog",
+			"uow",
+		]);
+	});
+
+	it("cleans each scope by its own lookups when two scopes look up in opposite directions, also above a declared cycle", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -371,11 +417,11 @@ describe("disposal order from observed lookups", () => {
 		first.dispose();
 		second.dispose();
 
-		// The edge of the registration that comes first stays: a before b.
-		expect(events).toEqual(["a", "b", "a", "b"]);
+		// In the second scope, b looked up a, so b goes first there.
+		expect(events).toEqual(["a", "b", "b", "a"]);
 	});
 
-	it("keeps the edge of the first registration for a cycle of lookups that a declared cycle closes into one group", () => {
+	it("cleans each scope by its own lookups when the lookups of several scopes and a declared cycle close one group", () => {
 		const events: string[] = [];
 		let aLooksUpB = true;
 		const root = new ContainerBuilder()
@@ -418,7 +464,8 @@ describe("disposal order from observed lookups", () => {
 		third.dispose();
 
 		// a before b stays. The lookups of b and d would close a cycle with it.
-		expect(events).toEqual(["a", "b", "a", "b", "a", "d"]);
+		// Each scope follows its own lookups: b looked up a, and d looked up a.
+		expect(events).toEqual(["a", "b", "b", "a", "d", "a"]);
 	});
 
 	it("records the lookups of a value created after the plan was used", () => {

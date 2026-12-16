@@ -952,6 +952,13 @@ cycles: the plan drops an edge of the transient that would close a cycle with
 a declared edge, or with an observed edge of a singleton or scoped
 registration.
 
+The edges are shared by all scopes. When two scopes look up in opposite
+directions, for example `uow` looks up `auditLog` in one scope and
+`auditLog` looks up `uow` in another, the shared plan keeps the first edge.
+A scope that the shared plan does not fit builds its own plan at its
+disposal, with the lookups of its own values first. Each scope is therefore
+cleaned in the order of its own lookups.
+
 Kizuna cannot see two kinds of lookup:
 
 - A lookup after an `await` in an `async` factory.

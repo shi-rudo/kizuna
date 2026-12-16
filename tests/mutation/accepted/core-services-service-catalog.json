@@ -107,18 +107,6 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "this.hasRunningLookups()",
-			"replacement": "true",
-			"context": [
-				"let layers: readonly number[];",
-				"if (this.hasRunningLookups()) {",
-				"layers = createDisposalLayers(this.disposalPlan());"
-			],
-			"kind": "performance",
-			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
-		},
-		{
-			"mutator": "ConditionalExpression",
 			"original": "added.length > 0",
 			"replacement": "true",
 			"context": ["}", "return added.length > 0;", "}"],
@@ -144,18 +132,6 @@
 			],
 			"kind": "equivalent",
 			"reason": "The indices come from the owner itself: the root passes the keys of catalog.order and a scope the keys of its created map, so ownedAt() never returns undefined for them."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "this.hasRunningLookups()",
-			"replacement": "true",
-			"context": [
-				"disposalGroupOf(): readonly number[] {",
-				"if (this.hasRunningLookups()) {",
-				"return createGroupIndex(this.disposalPlan());"
-			],
-			"kind": "performance",
-			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
 		},
 		{
 			"mutator": "BlockStatement",
@@ -436,6 +412,38 @@
 			],
 			"kind": "performance",
 			"reason": "The transient then notes every lookup, also without a listener and also a checked key. The report checks the same set again and reports nothing more; without a listener it has no method to call."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!transparent",
+			"replacement": "true",
+			"context": ["}", "if (!transparent) {", "service.lookups = level.keys;"],
+			"kind": "equivalent",
+			"reason": "A transient wrapper then also keeps its keys. Only a scope reads the keys, and only of the values that it created, which are never transient."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.hasRunningLookups()",
+			"replacement": "true",
+			"context": [
+				"layers = createDisposalLayers(plan);",
+				"} else if (this.hasRunningLookups()) {",
+				"layers = createDisposalLayers(this.disposalPlan());"
+			],
+			"kind": "performance",
+			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.hasRunningLookups()",
+			"replacement": "true",
+			"context": [
+				"disposalGroupOf(): readonly number[] {",
+				"if (this.hasRunningLookups()) {",
+				"return createGroupIndex(this.disposalPlan());"
+			],
+			"kind": "performance",
+			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
 		}
 	]
 }

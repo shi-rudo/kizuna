@@ -93,6 +93,16 @@ singleton and scoped registrations first and those of transient registrations
 after them, each in registration order. A lookup of a transient therefore
 cannot displace an edge of a created value (revised on 2026-12-16).
 
+Two scopes can look up in opposite directions, for example one scope whose
+`uow` looked up `auditLog` and a later scope whose `auditLog` looked up
+`uow`. The shared plan keeps the first edge. A scope whose own lookups the
+shared plan dropped therefore builds a plan of its own at its disposal: the
+lookups of the values that it created come right after the declared edges,
+and the other observed edges follow. Each value keeps the keys that its
+creation resolved for this. A scope whose lookups the shared plan kept uses
+the shared plan, so only such conflicts cost an extra plan (revised on
+2026-12-16).
+
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come
 first. The plan drops an observed edge that would close a cycle, so a lookup

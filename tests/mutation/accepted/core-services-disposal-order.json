@@ -311,7 +311,8 @@
 				"observedEdges.push([consumerIndex, dependencyIndex]);"
 			],
 			"kind": "equivalent",
-			"reason": "A declared edge that is also observed then goes to the list of observed edges. It adds the same edge a second time, or the search drops it, because the declared edge is already there. A key that a registration declares twice adds its edge twice too, which changes no component and no group edge."
+			"reason": "A declared edge that is also observed then goes to the list of observed edges. It adds the same edge a second time, or the search drops it, because the declared edge is already there. A key that a registration declares twice adds its edge twice too, which changes no component and no group edge.",
+			"occurrence": 2
 		},
 		{
 			"mutator": "ArrayDeclaration",
@@ -384,6 +385,31 @@
 			],
 			"kind": "performance",
 			"reason": "No registration then has a component, so every observed edge goes to the search and the search is not limited to a component. That is the search without the shortcuts, which gives the same answer."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"for (const [consumerIndex, dependencyKey] of preferred) {",
+				"for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {",
+				"if (!edges[consumerIndex].includes(dependencyIndex)) {"
+			],
+			"kind": "equivalent",
+			"reason": "A preferred lookup is a key that a creation resolved, so it always has a registration and the fallback array is never used."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!edges[consumerIndex].includes(dependencyIndex)",
+			"replacement": "true",
+			"context": [
+				"for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {",
+				"if (!edges[consumerIndex].includes(dependencyIndex)) {",
+				"observedEdges.push([consumerIndex, dependencyIndex]);"
+			],
+			"occurrence": 1,
+			"kind": "equivalent",
+			"reason": "A preferred lookup of a declared key then adds the declared edge a second time. A key that a registration declares twice adds its edge twice too, which changes no component and no group edge."
 		}
 	]
 }

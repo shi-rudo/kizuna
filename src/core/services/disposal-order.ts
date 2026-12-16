@@ -25,6 +25,11 @@ export interface DisposalGroup {
 export interface DisposalPlan {
 	readonly groups: readonly DisposalGroup[];
 	readonly rootGroups: readonly number[];
+	/**
+	 * The observed edges that the plan dropped because they closed a cycle, as
+	 * `consumerIndex>dependencyKey`; none when it dropped none.
+	 */
+	readonly dropped?: ReadonlySet<string>;
 }
 
 /** A cleanup that threw or rejected, with the registration index of its service. */
@@ -102,9 +107,14 @@ export function createDisposalSequence(
 	);
 }
 
-/** Creates the disposal graph over registration indices. */
+/**
+ * Creates the disposal graph over registration indices. `preferred` lookups,
+ * as registration index and key, come before all other observed edges, so a
+ * scope can keep the order of its own lookups.
+ */
 export function createDisposalPlan(
 	registrationOrder: readonly DisposalNode[],
+	preferred: readonly (readonly [number, string])[] = [],
 ): DisposalPlan {
 	const indicesByKey = new Map<string, number[]>();
 	registrationOrder.forEach((node, index) => {
@@ -164,6 +174,13 @@ export function createDisposalPlan(
 	});
 	// A declared key is already an edge; only a new edge can close a cycle.
 	const observedEdges: number[][] = [];
+	for (const [consumerIndex, dependencyKey] of preferred) {
+		for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
+			if (!edges[consumerIndex].includes(dependencyIndex)) {
+				observedEdges.push([consumerIndex, dependencyIndex]);
+			}
+		}
+	}
 	const collectObservedEdges = (transient: boolean): void =>
 		registrationOrder.forEach((node, consumerIndex) => {
 			if ((node.getLifetime() === "transient") !== transient) {
@@ -196,12 +213,18 @@ export function createDisposalPlan(
 			}
 		},
 	);
+	let dropped: Set<string> | undefined;
 	for (const [consumerIndex, dependencyIndex] of observedEdges) {
 		if (
 			componentWithAll[consumerIndex] !== componentWithAll[dependencyIndex] ||
 			!reaches(dependencyIndex, consumerIndex)
 		) {
 			addEdge(consumerIndex, dependencyIndex);
+		} else {
+			dropped ??= new Set();
+			dropped.add(
+				`${consumerIndex}>${registrationOrder[dependencyIndex].getName()}`,
+			);
 		}
 	}
 
@@ -245,7 +268,7 @@ export function createDisposalPlan(
 		.filter((index) => groups[index].consumerGroupCount === 0)
 		.sort(byRegistration(groups));
 
-	return { groups, rootGroups };
+	return { groups, rootGroups, dropped };
 }
 
 /** Maps each registration index to the index of its group in the plan. */

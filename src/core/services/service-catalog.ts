@@ -133,18 +133,19 @@ export class ServiceCatalog {
 	}
 
 	/** The async disposal plan over all registrations. */
-	disposalPlan(): DisposalPlan {
+	disposalPlan(preferred?: readonly [number, string][]): DisposalPlan {
 		// A creation can start the disposal, for example from its factory. Its
 		// lookups so far order the cleanup of its late value. They count for
 		// this plan only: the creation can still fail, and a failed creation
-		// keeps no edge.
+		// keeps no edge. A plan with preferred lookups is built for one scope.
+		// After the release, only the kept plan remains.
 		const added = this.addRunningLookups();
-		if (added.length === 0) {
+		if (added.length === 0 && !(preferred && this.registrations.length)) {
 			this.plan ??= createDisposalPlan(this.registrations);
 			return this.plan;
 		}
 		try {
-			return createDisposalPlan(this.registrations);
+			return createDisposalPlan(this.registrations, preferred);
 		} finally {
 			for (const [observed, key] of added) {
 				observed.delete(key);
@@ -192,9 +193,12 @@ export class ServiceCatalog {
 	disposalSequence(
 		indices: Iterable<number>,
 		owner: DisposalOwner<ServiceWrapper>,
+		plan?: DisposalPlan,
 	): readonly number[] {
 		let layers: readonly number[];
-		if (this.hasRunningLookups()) {
+		if (plan) {
+			layers = createDisposalLayers(plan);
+		} else if (this.hasRunningLookups()) {
 			layers = createDisposalLayers(this.disposalPlan());
 		} else {
 			this.layers ??= createDisposalLayers(this.disposalPlan());
@@ -250,6 +254,9 @@ export class ServiceCatalog {
 				for (const value of level.values) {
 					this.resolved[top].add(value);
 				}
+			}
+			if (!transparent) {
+				service.lookups = level.keys;
 			}
 		} finally {
 			if (this.undeclared.length !== start) {

@@ -3,6 +3,7 @@ import type { DiagnosticsReporter } from "../diagnostics.js";
 import { ContainerDisposedError } from "../errors.js";
 import {
 	createDisposalSubplan,
+	createGroupIndex,
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
@@ -177,7 +178,33 @@ export class ScopeOwnership implements ServiceOwnership {
 
 	/** Orders only the created services, by the layers of the shared plan. */
 	disposalSequence(): readonly number[] {
-		return this.catalog.disposalSequence(this.created.keys(), this);
+		const own = this.ownLookups();
+		return this.catalog.disposalSequence(
+			this.created.keys(),
+			this,
+			own && this.catalog.disposalPlan(own),
+		);
+	}
+
+	/**
+	 * The lookups of the values that the scope created, when the shared plan
+	 * dropped one of them: another scope looked up in the opposite direction
+	 * first. The plan of this scope then puts its own lookups first.
+	 */
+	private ownLookups(): [number, string][] | undefined {
+		const dropped = this.catalog.disposalPlan().dropped;
+		if (!dropped) {
+			return undefined;
+		}
+		const lookups: [number, string][] = [];
+		let conflicts = false;
+		for (const [index, service] of this.created) {
+			for (const key of service.lookups ?? []) {
+				lookups.push([index, key]);
+				conflicts ||= dropped.has(`${index}>${key}`);
+			}
+		}
+		return conflicts ? lookups : undefined;
 	}
 
 	/**
@@ -189,9 +216,11 @@ export class ScopeOwnership implements ServiceOwnership {
 		if (this.created.size === 0) {
 			return emptyPlan;
 		}
+		const own = this.ownLookups();
+		const plan = this.catalog.disposalPlan(own);
 		return createDisposalSubplan(
-			this.catalog.disposalPlan(),
-			this.catalog.disposalGroupOf(),
+			plan,
+			own ? createGroupIndex(plan) : this.catalog.disposalGroupOf(),
 			this.created.keys(),
 		);
 	}
