@@ -224,7 +224,7 @@ const graphArbitrary = fc
 				),
 				cleanupTurns: fc.oneof(
 					{ weight: 1, arbitrary: fc.constant(0) },
-					{ weight: 1, arbitrary: fc.integer({ min: 1, max: 3 }) },
+					{ weight: 1, arbitrary: fc.integer({ min: 1, max: 10 }) },
 				),
 			}),
 			{ minLength: 1, maxLength: 9 },
@@ -832,6 +832,9 @@ class Connect implements fc.AsyncCommand<Model, Model> {
 			expect(errorCode(result.error)).toBe("CONTAINER_DISPOSED");
 		} else if (expected !== undefined) {
 			expect(errorCode(result.error)).toBe(expected);
+			if (expected === "SCOPE_REQUIRED") {
+				expect(result.error).toBeInstanceOf(ScopeRequiredError);
+			}
 		} else {
 			expect(result.error).toBeUndefined();
 			expect(before).toBe(0);

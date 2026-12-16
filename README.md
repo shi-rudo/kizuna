@@ -530,7 +530,9 @@ root throw a `ScopeRequiredError`:
   looks one up.
 - `root.getAll(key)` when the key has a scoped registration.
 
-The root then caches nothing. The `chain` property of the error is the
+The root then caches no scoped value. A singleton that the resolution created
+before it reached the scoped service stays cached. The `chain` property of the
+error is the
 resolution chain of the root. It ends with the scoped key, or with the
 multi-registration key. Singleton and transient services still resolve from
 the root.
