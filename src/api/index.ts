@@ -64,6 +64,7 @@ export {
 	InvalidServiceKeyError,
 	RegistrationConflictError,
 	RegistrationKindError,
+	ScopeRequiredError,
 	ServiceNotRegisteredError,
 	ServiceResolutionError,
 	SingletonBorrowError,

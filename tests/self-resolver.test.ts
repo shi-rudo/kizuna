@@ -18,7 +18,7 @@ describe("container self-resolution", () => {
 	it("keeps the string key available in child scopes", () => {
 		const container = new ContainerBuilder()
 			.registerScoped("ServiceProvider", Dummy)
-			.build();
+			.build({ rootScopedServices: "allow" });
 		const rootService = container.get("ServiceProvider");
 
 		const scope = container.startScope();

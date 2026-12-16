@@ -10,7 +10,10 @@ resolver of the root (ADR-015). Revised on 2026-12-08: a scope stops resolving
 once its root starts its disposal, also for the services that it created
 before. Revised on 2026-12-13: a cached value that is one of the values its
 creation resolved is an alias; the registration that it came from owns its
-cleanup, so a scope never closes a root singleton.
+cleanup, so a scope never closes a root singleton. Revised on 2026-12-16: the
+root container rejects a scoped service by default with a
+`ScopeRequiredError`; the build option `rootScopedServices: 'allow'` restores
+the earlier behavior, in which the root also acts as a scope for scoped values.
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.
@@ -105,8 +108,17 @@ firstScope.get('requestContext') === secondScope.get('requestContext'); // false
 firstScope.get('command') === firstScope.get('command'); // false
 ```
 
-The root container is also a scope for scoped values. A scoped value in the
-root differs from the value in each child scope.
+By default, the root container is not a scope for scoped values. It throws a
+`ScopeRequiredError` when it resolves a scoped service, also through a
+transient service or a multi-registration key, and it caches nothing. Before
+this rule, the root acted as an application-lifetime scope without notice. Two
+background jobs that called `root.get('transaction')` shared one transaction,
+and the root released it only at shutdown.
+
+With `build({ rootScopedServices: 'allow' })`, the root keeps the earlier
+behavior. It keeps one value of each scoped service until its disposal, and
+every caller of the root shares this value. A scoped value in the root then
+differs from the value in each child scope.
 
 A scope can create another scope. The new scope uses the same catalog as its
 source scope, and it keeps working after its source scope is disposed.

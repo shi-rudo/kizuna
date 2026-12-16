@@ -69,11 +69,16 @@ const workerContainer = new ContainerBuilder()
 
 self.onmessage = async (e) => {
     if (e.data.type === 'PROCESS_DATA') {
-        // Use worker's own container
-        const processor = workerContainer.get('DataProcessor');
-        const result = await processor.process(e.data.data);
-        
-        self.postMessage({ type: 'RESULT', result });
+        // Use a scope of the worker's own container for each message
+        const scope = workerContainer.startScope();
+        try {
+            const processor = scope.get('DataProcessor');
+            const result = await processor.process(e.data.data);
+
+            self.postMessage({ type: 'RESULT', result });
+        } finally {
+            await scope.disposeAsync();
+        }
     }
 };
 ```
@@ -140,12 +145,18 @@ function workerThreadHandler() {
                     .build();
                 break;
 
-            case 'PROCESS_TASK':
-                // Process task using worker's container
-                const processor = workerContainer.get('TaskProcessor');
-                const result = processor.processTask(data.task);
-                parentPort?.postMessage({ type: 'TASK_RESULT', result });
+            case 'PROCESS_TASK': {
+                // Process each task in a scope of the worker's container
+                const scope = workerContainer.startScope();
+                try {
+                    const processor = scope.get('TaskProcessor');
+                    const result = processor.processTask(data.task);
+                    parentPort?.postMessage({ type: 'TASK_RESULT', result });
+                } finally {
+                    scope.dispose();
+                }
                 break;
+            }
         }
     });
 }
@@ -162,6 +173,13 @@ function workerThreadHandler() {
 **Use Case:** Web servers (Express, Fastify, Koa) handling concurrent requests
 
 **Pattern:** Each request gets its own scope from a shared root container
+
+Resolve scoped services only from a scope. By default, the root container
+throws a `ScopeRequiredError` for a scoped service. With
+`build({ rootScopedServices: 'allow' })`, the root keeps one value instead.
+Two concurrent jobs that resolve a scoped transaction from the root then share
+one transaction, and the root releases it only at shutdown. Start one scope for
+each request, job, or message.
 
 ### Example: Express.js with Request Scopes
 

@@ -85,7 +85,7 @@ describe("strict single and multi resolution", () => {
 		const container = new ContainerBuilder()
 			.addScoped("handlers", HandlerA)
 			.registerScoped("bus", EventBus, "handlers")
-			.build();
+			.build({ rootScopedServices: "allow" });
 		const scope = container.startScope();
 
 		const bus = scope.get("bus");

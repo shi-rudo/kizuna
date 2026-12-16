@@ -671,6 +671,7 @@ describe("published feature evidence", () => {
 			"InvalidBuildOptionsError",
 			"InvalidRegistrationError",
 			"SingletonBorrowError",
+			"ScopeRequiredError",
 		];
 		const typeExports = [
 			"RootServiceContainer",

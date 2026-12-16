@@ -351,7 +351,7 @@ describe("Multi-Registration", () => {
 				.addSingleton("handlers", HandlerA)
 				.addScoped("validators", EmailValidator)
 				.addScoped("validators", PhoneValidator)
-				.build();
+				.build({ rootScopedServices: "allow" });
 
 			const scope = container.startScope();
 

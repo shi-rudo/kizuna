@@ -75,8 +75,14 @@ if (revalidationIssues.length > 0) {
 }
 const container = validBuilder.build();
 
-const userService = container.get("userService");
-userService.getUsers();
+// userService is scoped: resolve it from a scope, not from the root container.
+const scope = container.startScope();
+try {
+	const userService = scope.get("userService");
+	userService.getUsers();
+} finally {
+	scope.dispose();
+}
 
 console.log("\n✅ Validation helps catch configuration issues before runtime!");
 console.log("✅ Revalidation before building ensures consistency and safety!");

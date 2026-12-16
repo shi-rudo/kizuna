@@ -17,6 +17,7 @@ describe("public package API", () => {
 			"InvalidServiceKeyError",
 			"RegistrationConflictError",
 			"RegistrationKindError",
+			"ScopeRequiredError",
 			"ServiceContainerToken",
 			"ServiceNotRegisteredError",
 			"ServiceResolutionError",

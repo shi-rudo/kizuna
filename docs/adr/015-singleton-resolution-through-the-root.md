@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted.
+Accepted. Revised on 2026-12-16: the root container is no longer a scope of
+its own by default. It rejects a scoped service with a `ScopeRequiredError`
+(ADR-006); the build option `rootScopedServices: 'allow'` restores the
+earlier behavior.
 
 ## Context
 
@@ -74,9 +77,13 @@ resolution chain of a singleton, in this event and in the two chain errors,
 starts at the first singleton. It does not contain the scoped or transient
 service that asked for that singleton.
 
-A root container still is a scope of its own: `root.get()` resolves a scoped
-service and keeps the value until the disposal of the root. Only the singleton
-resolver rejects scoped services.
+By default, the root container also rejects scoped services. It throws a
+`ScopeRequiredError` with the code `SCOPE_REQUIRED` and the resolution chain of
+the root. Containers do not wrap it in a `ServiceResolutionError`, as with a
+`CaptiveDependencyError`. The singleton resolver keeps its own error: it
+throws a `CaptiveDependencyError` for a scoped service, also when the build
+option is `rootScopedServices: 'allow'`. With that option, `root.get()`
+resolves a scoped service and keeps the value until the disposal of the root.
 
 The check covers lookups through a Kizuna container. A value that a closure, a
 module variable, or a method parameter gives to a singleton stays outside it.

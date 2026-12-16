@@ -266,10 +266,13 @@ console.log("🎯 Demonstrating type-safe service resolution:\n");
 
 // All services are fully typed!
 const resolvedLogger = rootContainer.get("Logger"); // Type: Logger
-const userService = rootContainer.get("UserService"); // Type: UserService
 const resolvedDatabase = rootContainer.get(Database); // Type: IDatabase
-const resolvedCache = rootContainer.get(Cache); // Type: ICache
 const config = rootContainer.get("AppConfig"); // Type: inferred from factory!
+
+// Scoped services resolve from a scope. The root container rejects them.
+const requestScope = rootContainer.startScope();
+const userService = requestScope.get("UserService"); // Type: UserService
+const resolvedCache = requestScope.get(Cache); // Type: ICache
 
 // Advanced function-based services are also fully typed!
 const validators = rootContainer.get("ValidationRules"); // Type: validation functions object
@@ -322,6 +325,9 @@ console.log(
 	`- Same Logger instance (singleton): ${scope1.get("Logger") === scope2.get("Logger")}`,
 );
 
+scope1.dispose();
+scope2.dispose();
+
 // =================
 // USE THE SERVICES
 // =================
@@ -329,21 +335,26 @@ console.log(
 console.log("\n📊 Using the services:\n");
 
 // Use the user service (demonstrates all integrations working together)
-userService.getUser(123).then(() => {
-	console.log("\n📝 All logged messages:");
-	resolvedLogger.getMessages().forEach((msg, i) => {
-		console.log(`${i + 1}. ${msg}`);
-	});
+userService
+	.getUser(123)
+	.then(() => {
+		console.log("\n📝 All logged messages:");
+		resolvedLogger.getMessages().forEach((msg, i) => {
+			console.log(`${i + 1}. ${msg}`);
+		});
 
-	console.log("\n🎉 UNIFIED CONTAINER BENEFITS:");
-	console.log("✅ One API for all registration patterns");
-	console.log("✅ Registry type inference for fixed service keys");
-	console.log("✅ Constructor, interface, and factory registration");
-	console.log("✅ All service lifecycles supported");
-	console.log("✅ Type-safe factory functions with container access");
-	console.log("✅ Compile-time errors for invalid registrations");
-	console.log("✅ Zero runtime configuration needed");
-	console.log("✅ TypeScript checks for registered keys");
-});
+		console.log("\n🎉 UNIFIED CONTAINER BENEFITS:");
+		console.log("✅ One API for all registration patterns");
+		console.log("✅ Registry type inference for fixed service keys");
+		console.log("✅ Constructor, interface, and factory registration");
+		console.log("✅ All service lifecycles supported");
+		console.log("✅ Type-safe factory functions with container access");
+		console.log("✅ Compile-time errors for invalid registrations");
+		console.log("✅ Zero runtime configuration needed");
+		console.log("✅ TypeScript checks for registered keys");
+	})
+	.finally(() => {
+		requestScope.dispose();
+	});
 
 export { rootContainer as container };

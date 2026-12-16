@@ -112,7 +112,7 @@ registrations equal to the inferred registry.
 Verify that scoped services are isolated between scopes and shared within a scope.
 
 ```typescript
-import { ContainerBuilder } from '@shirudo/kizuna';
+import { ContainerBuilder, ScopeRequiredError } from '@shirudo/kizuna';
 import { describe, it, expect } from 'vitest';
 
 describe('Scoped lifecycle', () => {
@@ -141,8 +141,15 @@ describe('Scoped lifecycle', () => {
     scope1.dispose();
     scope2.dispose();
   });
+
+  it('rejects the scoped service in the root container', () => {
+    expect(() => container.get('counter')).toThrow(ScopeRequiredError);
+  });
 });
 ```
+
+Resolve scoped services in a test from a scope, as in the examples above. By
+default, the root container throws a `ScopeRequiredError` for them.
 
 ## Test disposal behavior
 

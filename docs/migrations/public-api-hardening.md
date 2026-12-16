@@ -11,6 +11,7 @@ The package root now exports these runtime values:
 - `interfaceToken`
 - `ServiceContainerToken`
 - `CircularDependencyError`
+- `ScopeRequiredError`
 - `ContainerValidationError`
 - `DisposalError`
 - `ServiceNotRegisteredError`

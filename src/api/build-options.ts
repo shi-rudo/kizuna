@@ -1,4 +1,9 @@
-import { type ValidationMode, validationModes } from "../core/contracts.js";
+import {
+	type RootScopedServices,
+	rootScopedModes,
+	type ValidationMode,
+	validationModes,
+} from "../core/contracts.js";
 import {
 	createDiagnosticsReporter,
 	type DiagnosticLevel,
@@ -55,6 +60,14 @@ export interface ContainerBuildOptions {
 	 * consumers.
 	 */
 	readonly maxAsyncDisposalConcurrency?: number;
+	/**
+	 * `reject` (the default) makes the root container throw a
+	 * `ScopeRequiredError` when it resolves a scoped service, also through a
+	 * transient or a multi-registration key. `allow` lets the root keep one
+	 * value of each scoped service until the root is disposed, shared by every
+	 * caller of the root.
+	 */
+	readonly rootScopedServices?: RootScopedServices;
 }
 
 /** The checked build options with their defaults applied. @internal */
@@ -62,6 +75,7 @@ export interface ResolvedBuildOptions {
 	readonly validation: ValidationMode;
 	readonly diagnostics: DiagnosticsReporter;
 	readonly maxAsyncDisposalConcurrency: number;
+	readonly rootScopedServices: RootScopedServices;
 }
 
 /**
@@ -94,8 +108,21 @@ export function resolveBuildOptions(
 		);
 	}
 
+	const rootScopedServices =
+		received.rootScopedServices === undefined
+			? "reject"
+			: received.rootScopedServices;
+	if (!isOneOf(rootScopedModes, rootScopedServices)) {
+		throw new InvalidBuildOptionsError(
+			"rootScopedServices",
+			received.rootScopedServices,
+			`Build option 'rootScopedServices' must be ${alternatives(rootScopedModes)}.`,
+		);
+	}
+
 	return {
 		validation,
+		rootScopedServices,
 		diagnostics: diagnosticsReporterFor(received.diagnostics),
 		maxAsyncDisposalConcurrency: asyncDisposalLimitFor(
 			received.maxAsyncDisposalConcurrency,

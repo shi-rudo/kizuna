@@ -36,11 +36,15 @@ describe("the multiple-container example", () => {
 
 		const userContainer = createUserDomainContainer(sharedContainer);
 		const orderContainer = createOrderDomainContainer(sharedContainer);
-		userContainer.get("UserService");
-		userContainer.get("UserNotificationService");
-		orderContainer.get("OrderService");
-		orderContainer.get("PaymentService");
+		const userScope = userContainer.startScope();
+		const orderScope = orderContainer.startScope();
+		userScope.get("UserService");
+		userScope.get("UserNotificationService");
+		orderScope.get("OrderService");
+		orderScope.get("PaymentService");
 
+		userScope.dispose();
+		orderScope.dispose();
 		userContainer.dispose();
 		orderContainer.dispose();
 		expect(disposeCalls).toEqual({ logger: 0, email: 0, metrics: 0 });
@@ -69,11 +73,15 @@ describe("the multiple-container example", () => {
 
 		const userContainer = createUserDomainContainer(sharedContainer);
 		const orderContainer = createOrderDomainContainer(sharedContainer);
-		userContainer.get("UserService");
-		userContainer.get("UserNotificationService");
-		orderContainer.get("OrderService");
-		orderContainer.get("PaymentService");
+		const userScope = userContainer.startScope();
+		const orderScope = orderContainer.startScope();
+		userScope.get("UserService");
+		userScope.get("UserNotificationService");
+		orderScope.get("OrderService");
+		orderScope.get("PaymentService");
 
+		await userScope.disposeAsync();
+		await orderScope.disposeAsync();
 		await userContainer.disposeAsync();
 		await orderContainer.disposeAsync();
 		expect(disposeCalls).toEqual({ logger: 0, email: 0, metrics: 0 });
@@ -86,27 +94,31 @@ describe("the multiple-container example", () => {
 		const sharedContainer = createSharedContainer();
 		const userContainer = createUserDomainContainer(sharedContainer);
 		const orderContainer = createOrderDomainContainer(sharedContainer);
+		const userScope = userContainer.startScope();
+		const orderScope = orderContainer.startScope();
 		const events: string[] = [];
 
-		Object.assign(userContainer.get("IUserRepository"), {
+		Object.assign(userScope.get("IUserRepository"), {
 			dispose: () => events.push("user-repository"),
 		});
-		Object.assign(userContainer.get("UserService"), {
+		Object.assign(userScope.get("UserService"), {
 			dispose: () => events.push("user-service"),
 		});
-		Object.assign(orderContainer.get("IOrderRepository"), {
+		Object.assign(orderScope.get("IOrderRepository"), {
 			dispose: () => events.push("order-repository"),
 		});
-		Object.assign(orderContainer.get("OrderService"), {
+		Object.assign(orderScope.get("OrderService"), {
 			dispose: () => events.push("order-service"),
 		});
-		Object.assign(orderContainer.get("IPaymentGateway"), {
+		Object.assign(orderScope.get("IPaymentGateway"), {
 			dispose: () => events.push("payment-gateway"),
 		});
-		Object.assign(orderContainer.get("PaymentService"), {
+		Object.assign(orderScope.get("PaymentService"), {
 			dispose: () => events.push("payment-service"),
 		});
 
+		userScope.dispose();
+		orderScope.dispose();
 		userContainer.dispose();
 		orderContainer.dispose();
 
@@ -121,39 +133,43 @@ describe("the multiple-container example", () => {
 		const sharedContainer = createSharedContainer();
 		const userContainer = createUserDomainContainer(sharedContainer);
 		const orderContainer = createOrderDomainContainer(sharedContainer);
+		const userScope = userContainer.startScope();
+		const orderScope = orderContainer.startScope();
 		const events: string[] = [];
 
-		Object.assign(userContainer.get("IUserRepository"), {
+		Object.assign(userScope.get("IUserRepository"), {
 			async [Symbol.asyncDispose](): Promise<void> {
 				events.push("user-repository");
 			},
 		});
-		Object.assign(userContainer.get("UserService"), {
+		Object.assign(userScope.get("UserService"), {
 			async [Symbol.asyncDispose](): Promise<void> {
 				events.push("user-service");
 			},
 		});
-		Object.assign(orderContainer.get("IOrderRepository"), {
+		Object.assign(orderScope.get("IOrderRepository"), {
 			async [Symbol.asyncDispose](): Promise<void> {
 				events.push("order-repository");
 			},
 		});
-		Object.assign(orderContainer.get("OrderService"), {
+		Object.assign(orderScope.get("OrderService"), {
 			async [Symbol.asyncDispose](): Promise<void> {
 				events.push("order-service");
 			},
 		});
-		Object.assign(orderContainer.get("IPaymentGateway"), {
+		Object.assign(orderScope.get("IPaymentGateway"), {
 			async [Symbol.asyncDispose](): Promise<void> {
 				events.push("payment-gateway");
 			},
 		});
-		Object.assign(orderContainer.get("PaymentService"), {
+		Object.assign(orderScope.get("PaymentService"), {
 			async [Symbol.asyncDispose](): Promise<void> {
 				events.push("payment-service");
 			},
 		});
 
+		await userScope.disposeAsync();
+		await orderScope.disposeAsync();
 		await userContainer.disposeAsync();
 		await orderContainer.disposeAsync();
 

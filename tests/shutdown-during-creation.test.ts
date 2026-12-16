@@ -180,7 +180,7 @@ describe.each([
 				shutdown = Promise.resolve(current[method]());
 				return {};
 			})
-			.build();
+			.build({ rootScopedServices: "allow" });
 		const owner = kind === "root" ? root : root.startScope();
 
 		expect(() => owner.getAll("batch")).toThrow(ContainerDisposedError);
@@ -632,7 +632,7 @@ describe("shutdown during inspection of a returned Promise", () => {
 					},
 				};
 			})
-			.build();
+			.build({ rootScopedServices: "allow" });
 		expect(() => root.get("writer")).toThrow(ContainerDisposedError);
 		await expect(shutdown).rejects.toMatchObject({ errors: [failure] });
 	});

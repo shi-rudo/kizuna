@@ -418,13 +418,13 @@ describe("borrowSingletonFrom()", () => {
 
 		const source = new ContainerBuilder()
 			.registerSingleton("shared", SharedService)
-			.build();
+			.build({ rootScopedServices: "allow" });
 		const borrowerBuilder = new ContainerBuilder()
 			.borrowSingletonFrom(source, "shared")
 			.registerScoped("repository", Repository)
 			.registerScoped("service", Service, "repository", "shared");
 		expect(borrowerBuilder.validate()).toEqual([]);
-		const borrower = borrowerBuilder.build();
+		const borrower = borrowerBuilder.build({ rootScopedServices: "allow" });
 
 		borrower.get("service");
 		borrower.dispose();
@@ -468,12 +468,12 @@ describe("borrowSingletonFrom()", () => {
 
 		const source = new ContainerBuilder()
 			.registerSingleton("shared", SharedService)
-			.build();
+			.build({ rootScopedServices: "allow" });
 		const borrower = new ContainerBuilder()
 			.borrowSingletonFrom(source, "shared")
 			.registerScoped("repository", Repository)
 			.registerScoped("service", Service, "repository", "shared")
-			.build();
+			.build({ rootScopedServices: "allow" });
 
 		borrower.get("service");
 		const disposal = borrower.disposeAsync();

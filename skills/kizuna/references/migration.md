@@ -20,7 +20,7 @@ new ContainerBuilder()
   .registerSingletonInterface(Logger, ConsoleLogger)
 ```
 
-Apply the same change to `registerScopedInterface` and `registerTransientInterface`. Use the token with `container.get(Logger)`.
+Apply the same change to `registerScopedInterface` and `registerTransientInterface`. Use the token with `container.get(Logger)`. Resolve the token of a scoped registration from a scope.
 
 The token is the service key at runtime. Registration behavior does not change.
 
@@ -63,7 +63,9 @@ const container = builder.build();
 2. Register each class with a string key. Choose singleton for shared state, scoped for per-request state, transient for stateless.
 3. Pass dependency keys in the same order as the constructor parameters.
 4. Call `validate()` to inspect the dependency graph before the build.
-5. Replace `new` chains with `container.get()` calls.
+5. Replace `new` chains with `get()` calls. Resolve singleton and transient
+   services from the root container. Resolve scoped services from a scope that
+   `container.startScope()` creates: the root container rejects them.
 
 ## From tsyringe
 
@@ -175,7 +177,7 @@ const container = new ContainerBuilder()
 | `Symbol.for()` tokens | Branded string tokens |
 | `@injectable()` + `@inject()` | No decorators |
 | `.bind().to().inScope()` | `.registerSingleton()` / `.registerScoped()` |
-| `inRequestScope()` | `registerScoped()` |
+| `inRequestScope()` | `registerScoped()`, resolved from `container.startScope()` |
 | `container.get(TYPES.X)` | `container.get(Token)` |
 | Supports property injection | Constructor injection only |
 

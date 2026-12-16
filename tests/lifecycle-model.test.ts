@@ -632,7 +632,11 @@ describe("the lifecycle model", () => {
 					);
 					const root = (
 						builder.build as unknown as (options: object) => DynamicContainer
-					)({ validation: hasCaptive ? "deferred" : "eager" });
+					)({
+						validation: hasCaptive ? "deferred" : "eager",
+						// The model keeps scoped values in the root.
+						rootScopedServices: "allow",
+					});
 					const model: Model = {
 						specs,
 						run,

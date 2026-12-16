@@ -245,7 +245,7 @@ describe("a cleanup with work waits for a slot", () => {
 			lifetime === "singleton"
 				? builder.registerSingletonFactory("pending", () => pending.promise)
 				: builder.registerScopedFactory("pending", () => pending.promise)
-		).build({ maxAsyncDisposalConcurrency: 1 });
+		).build({ maxAsyncDisposalConcurrency: 1, rootScopedServices: "allow" });
 		container.get("holder");
 		container.get("pending").catch(() => undefined);
 		const disposal = container.disposeAsync().then(

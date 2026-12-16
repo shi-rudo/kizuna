@@ -45,6 +45,29 @@ export class CaptiveDependencyError extends Error {
 	}
 }
 
+/**
+ * Thrown when the root container resolves a scoped service. A scoped value
+ * belongs to one unit of work, such as a request: resolve it from a scope
+ * that `startScope()` creates. The build option `rootScopedServices: "allow"`
+ * lets the root keep one scoped value for its whole lifetime instead.
+ *
+ * The chain ends with the scoped key. For a multi-registration key, it ends
+ * with that key, and the key can also hold services with other lifetimes.
+ */
+export class ScopeRequiredError extends Error {
+	public readonly code = "SCOPE_REQUIRED" as const;
+	/** The resolution chain of the root, ending with the scoped key. */
+	public readonly chain: readonly string[];
+
+	constructor(chain: readonly string[]) {
+		super(
+			`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(" -> ")}`,
+		);
+		this.name = "ScopeRequiredError";
+		this.chain = chain;
+	}
+}
+
 /** The cleanup operation that produced a disposal failure. */
 export type DisposalOperation = "dispose" | "disposeAsync";
 
