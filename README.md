@@ -1089,7 +1089,9 @@ abort: it starts later, so its dependencies wait for it. A consumer cleanup
 that never settles keeps them open, and a late cleanup that never settles
 keeps its slot, like any other cleanup. In a scope, late cleanups do not
 start once the root started its disposal, because the singletons below them
-may already be closed. A dependency whose consumers settled still starts its
+may already be closed. The root does not wait for a late cleanup that already
+runs, and a borrower's late cleanups count to its lifetime, so the source
+must outlive them too. A dependency whose consumers settled still starts its
 cleanup. A cleanup that Kizuna
 stopped waiting for can still run after `disposeAsync()` settled, and a later
 `dispose()` or `disposeAsync()` call does not wait for it. The extra task is a
@@ -1165,7 +1167,8 @@ sharedContainer.dispose();
 The source must be a root container. It must directly own the singleton.
 You cannot lend scoped, transient, multi-service, or borrowed registrations.
 A scope cannot lend a singleton. The source must outlive all borrowers and
-their scopes. A borrower never runs cleanup hooks on the borrowed value.
+their scopes, including the cleanups that an aborted disposal of a borrower
+starts later. A borrower never runs cleanup hooks on the borrowed value.
 
 The borrowed key remains in the domain dependency graph. Validation can see the
 dependency. The source container still controls cleanup of the value.
