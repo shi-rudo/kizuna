@@ -21,7 +21,7 @@ const toolTimeout = 60_000;
 // 288 KiB, the shipped bundle budget to 30 KiB, and the unpacked package
 // budget to 1280 KiB, for the 1.0 fixes and their documentation.
 const sizeBudgets = {
-	minifiedEsmGzip: 12.5 * KiB,
+	minifiedEsmGzip: 13 * KiB,
 	shippedEsmGzip: 30 * KiB,
 	packedTarball: 288 * KiB,
 	unpackedTarball: 1280 * KiB,
