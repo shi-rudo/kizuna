@@ -1,3 +1,4 @@
+import type { DiagnosticsReporter } from "../diagnostics.js";
 import {
 	createDisposalLayers,
 	createDisposalPlan,
@@ -55,6 +56,14 @@ export class ServiceCatalog {
 	private readonly resolved: Set<unknown>[] = [];
 	/** True for the level of a transient creation, which passes its keys on. */
 	private readonly carries: boolean[] = [];
+	/**
+	 * The keys that running creations resolved themselves and did not know
+	 * before. A creation reads its part when it succeeds and drops it in any
+	 * case. A creation inside drops its own part first, so the part of each
+	 * creation holds only its own keys.
+	 */
+	private readonly undeclared: string[] = [];
+	private readonly reportUndeclared: DiagnosticsReporter["undeclaredDependency"];
 	// The observed dependencies and the new lookups of a transient creation
 	// outside any cached creation. A cached creation records the lookups of a
 	// transient inside it as its own.
@@ -66,7 +75,9 @@ export class ServiceCatalog {
 		registrations: ReadonlyMap<string, ServiceWrapper>,
 		multiRegistrations: ReadonlyMap<string, readonly ServiceWrapper[]>,
 		registrationOrder: readonly ServiceWrapper[],
+		diagnostics: DiagnosticsReporter,
 	) {
+		this.reportUndeclared = diagnostics.undeclaredDependency;
 		this.singleMap = new Map(registrations);
 		this.groupMap = new Map(
 			[...multiRegistrations].map(([key, services]) => [key, [...services]]),
@@ -190,9 +201,21 @@ export class ServiceCatalog {
 	 * the creation around it. A direct edge keeps the order of that creation
 	 * when the plan drops an edge of the transient that closes a cycle.
 	 */
-	track(observed: Set<string>, create: CollectStep, transparent = false): void {
+	track(
+		service: ServiceWrapper,
+		create: CollectStep,
+		transparent = false,
+	): void {
+		const observed = service.observed;
+		const start = this.undeclared.length;
 		try {
 			const level = this.collect(create, observed, transparent);
+			for (let index = start; index < this.undeclared.length; index++) {
+				const key = this.undeclared[index];
+				if (this.record(observed, key)) {
+					this.reportUndeclared?.(service, key);
+				}
+			}
 			for (const key of level.keys) {
 				this.record(observed, key);
 			}
@@ -206,18 +229,24 @@ export class ServiceCatalog {
 				}
 			}
 		} finally {
+			this.undeclared.length = start;
 			if (this.releasePending && this.creating.length === 0) {
 				this.finishRelease();
 			}
 		}
 	}
 
-	/** Adds `key` to `observed`. A new key drops the computed plan. */
-	private record(observed: Set<string>, key: string): void {
-		if (!observed.has(key)) {
-			observed.add(key);
-			this.plan = this.layers = this.groupOf = undefined;
+	/**
+	 * Adds `key` to `observed` and returns true when it is new. A new key drops
+	 * the computed plan.
+	 */
+	private record(observed: Set<string>, key: string): boolean {
+		if (observed.has(key)) {
+			return false;
 		}
+		observed.add(key);
+		this.plan = this.layers = this.groupOf = undefined;
+		return true;
 	}
 
 	// Runs the creation of a transient value. When it succeeds, the keys that
@@ -225,9 +254,10 @@ export class ServiceCatalog {
 	// the value up later is disposed before them. Inside a cached creation, the
 	// keys also count for that creation. Once the root released its
 	// registrations, a creation records nothing.
-	trackTransient(observed: Set<string>, create: () => void): void {
+	trackTransient(service: ServiceWrapper, create: () => void): void {
+		const observed = service.observed;
 		if (this.creating.length > 0) {
-			this.track(observed, create, true);
+			this.track(service, create, true);
 			return;
 		}
 		const outerObserved = this.transientObserved;
@@ -240,7 +270,9 @@ export class ServiceCatalog {
 			const lookups = this.transientLookups as string[] | undefined;
 			if (lookups && !this.released) {
 				for (const key of lookups) {
-					this.record(observed, key);
+					if (this.record(observed, key)) {
+						this.reportUndeclared?.(service, key);
+					}
 				}
 			}
 		} finally {
@@ -275,6 +307,9 @@ export class ServiceCatalog {
 		const keys = this.creating[top];
 		for (const inner of level.keys) {
 			keys.add(inner);
+		}
+		if (this.reportUndeclared && this.owners[top]?.has(key) === false) {
+			this.undeclared.push(key);
 		}
 		for (const inner of level.values) {
 			this.resolved[top].add(inner);

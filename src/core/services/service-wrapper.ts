@@ -47,9 +47,9 @@ export const trackTransient: unique symbol = Symbol("kizuna.trackTransient");
 interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
-	[trackCreation](observed: Set<string>, create: CreateInstance): void;
+	[trackCreation](service: ServiceWrapper, create: CreateInstance): void;
 	[holdValue](value: unknown): void;
-	[trackTransient](observed: Set<string>, create: () => void): void;
+	[trackTransient](service: ServiceWrapper, create: () => void): void;
 }
 
 /** Counts finished creations of cached values, so a later value has a higher number. */
@@ -125,14 +125,14 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	}
 
 	creating(container: ServiceResolver, create: CreateInstance): void {
-		container[trackCreation](this.observed, create);
+		container[trackCreation](this, create);
 		this.created = ++creations;
 		// A retry after rejection creates a different Promise.
 		this.groupDelivery = undefined;
 	}
 
 	creatingTransient(container: ServiceResolver, create: () => void): void {
-		container[trackTransient](this.observed, create);
+		container[trackTransient](this, create);
 	}
 
 	/**

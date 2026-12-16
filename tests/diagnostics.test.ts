@@ -442,6 +442,208 @@ describe("diagnostic levels", () => {
 	});
 });
 
+describe("UNDECLARED_DEPENDENCY", () => {
+	const undeclared = (
+		serviceKey: string,
+		lifetime: string,
+		dependencyKey: string,
+	) => ({
+		code: "UNDECLARED_DEPENDENCY",
+		level: "warn",
+		message: expect.any(String),
+		serviceKey,
+		lifetime,
+		dependencyKey,
+	});
+
+	it("reports a key that a factory resolves through its container without declaring it", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerSingletonFactory(
+				"consumer",
+				(current) => new Consumer(current.get("logger")),
+			)
+			.build({ diagnostics: { listener } });
+
+		container.get("consumer");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("consumer", "singleton", "logger"),
+		]);
+	});
+
+	it("reports nothing for a declared key, in each form of registration", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerSingleton("constructed", Consumer, "logger")
+			.registerSingletonFactory(
+				"injected",
+				["logger"],
+				(logger) => new Consumer(logger),
+			)
+			.registerSingletonFactory(
+				"located",
+				(current) => new Consumer(current.get("logger")),
+				"logger",
+			)
+			.build({ diagnostics: { listener } });
+
+		container.get("constructed");
+		container.get("injected");
+		container.get("located");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([]);
+	});
+
+	it("reports each registration and key once, also across scopes", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerScopedFactory(
+				"consumer",
+				(current) => new Consumer(current.get("logger")),
+			)
+			.build({ diagnostics: { listener } });
+		container.startScope().get("consumer");
+
+		container.startScope().get("consumer");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("consumer", "scoped", "logger"),
+		]);
+	});
+
+	it("reports the lookup of a transient for the transient, not for the consumer that declares it", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerTransientFactory("handler", (current) => {
+				current.get("logger");
+				return new Handler();
+			})
+			.registerSingletonFactory("consumer", ["handler"], (handler) => handler)
+			.build({ diagnostics: { listener } });
+
+		container.get("consumer");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("handler", "transient", "logger"),
+		]);
+	});
+
+	it("reports a key once when a creation resolves it twice", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("logger");
+				return new Consumer(current.get("logger"));
+			})
+			.build({ diagnostics: { listener } });
+
+		container.get("consumer");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("consumer", "singleton", "logger"),
+		]);
+	});
+
+	it("does not report the declared keys of a constructed transient for the consumer that looks it up", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerTransient("handler", Consumer, "logger")
+			.registerSingletonFactory("owner", (current) => current.get("handler"))
+			.build({ diagnostics: { listener } });
+
+		container.get("owner");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("owner", "singleton", "handler"),
+		]);
+	});
+
+	it("reports a transient that a caller resolves directly", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerTransientFactory("handler", (current) => {
+				current.get("logger");
+				return new Handler();
+			})
+			.build({ diagnostics: { listener } });
+
+		container.get("handler");
+		container.get("handler");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("handler", "transient", "logger"),
+		]);
+	});
+
+	it("reports a key that a factory resolves with getAll()", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.addSingleton("handlers", Handler)
+			.addSingleton("handlers", Handler)
+			.registerSingletonFactory("consumer", (current) =>
+				current.getAll("handlers"),
+			)
+			.build({ diagnostics: { listener } });
+
+		container.get("consumer");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("consumer", "singleton", "handlers"),
+		]);
+	});
+
+	it("reports nothing for a creation that fails, and reports the next one that succeeds", () => {
+		const { events, listener } = recorder();
+		let fail = true;
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerSingletonFactory("consumer", (current) => {
+				const consumer = new Consumer(current.get("logger"));
+				if (fail) {
+					throw new Error("not ready");
+				}
+				return consumer;
+			})
+			.build({ diagnostics: { listener } });
+		captureError(() => container.get("consumer"));
+		const afterFailure = eventsWithCode(events, "UNDECLARED_DEPENDENCY");
+		fail = false;
+
+		container.get("consumer");
+
+		expect({
+			afterFailure,
+			events: eventsWithCode(events, "UNDECLARED_DEPENDENCY"),
+		}).toEqual({
+			afterFailure: [],
+			events: [undeclared("consumer", "singleton", "logger")],
+		});
+	});
+
+	it("reports nothing at the error level", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerSingletonFactory(
+				"consumer",
+				(current) => new Consumer(current.get("logger")),
+			)
+			.build({ diagnostics: { listener, level: "error" } });
+
+		container.get("consumer");
+
+		expect(events).toEqual([]);
+	});
+});
+
 describe("DISPOSABLE_TRANSIENT", () => {
 	it("reports a transient value with a cleanup hook and its resolution path", () => {
 		const { events, listener } = recorder();

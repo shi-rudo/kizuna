@@ -1399,6 +1399,7 @@ It also exports these public types:
 - `ContainerDisposedEvent`
 - `ServiceCreatedEvent`
 - `DisposableTransientEvent`
+- `UndeclaredDependencyEvent`
 - `ValidationIssue`
 - `ValidationIssueCode`
 - `ValidationPathSegment`
@@ -1693,6 +1694,7 @@ its code. The event object itself carries the structured fields.
 | `CONTAINER_DISPOSED` | `debug` | `container`, `mode`, `failureCount` |
 | `SERVICE_CREATED` | `debug` | `serviceKey`, `lifetime`, `container`, `path` |
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` |
+| `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` |
 
 - `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits
   for: the Promise value of a factory that disposed its own container with
@@ -1704,6 +1706,14 @@ its code. The event object itself carries the structured fields.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all
   events.
+- `UNDECLARED_DEPENDENCY` reports a creation that resolved a key through the
+  container that its factory received, while its registration does not declare
+  that key. `build()` and `validate()` see only declared keys, so they cannot
+  check a missing key, a cycle, or a captive dependency through this lookup.
+  Declare the key after the factory, or use the form with a key array. A root
+  container and its scopes report each registration and key once, after the
+  first creation that succeeds. A transient value that a creation resolves
+  reports its own lookups; the creation around it does not report them again.
 - `DISPOSABLE_TRANSIENT` reports a transient registration that created a value
   with a cleanup hook: `[Symbol.asyncDispose]`, `[Symbol.dispose]`, or
   `dispose()`. Kizuna does not track transient values, so it never invokes

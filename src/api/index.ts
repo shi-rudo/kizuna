@@ -50,6 +50,7 @@ export type {
 	ScopeStartedEvent,
 	ServiceCreatedEvent,
 	UnawaitedCleanupFailedEvent,
+	UndeclaredDependencyEvent,
 } from "../core/diagnostics.js";
 export type {
 	RegistrationKind,

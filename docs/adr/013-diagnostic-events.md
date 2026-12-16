@@ -44,6 +44,7 @@ Each event has a `code`, a `level`, and a `message`:
 | `CONTAINER_DISPOSED` | `debug` | `container`, `mode`, `failureCount` |
 | `SERVICE_CREATED` | `debug` | `serviceKey`, `lifetime`, `container`, `path` |
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` |
+| `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` |
 
 The rules:
 
@@ -60,6 +61,13 @@ The rules:
   own a transient value and clean it up with `using`. A root container and its
   scopes report each key once, so a transient that every request creates
   produces one event.
+- `UNDECLARED_DEPENDENCY` (revised on 2026-12-16) reports a creation that
+  resolved a key that its registration does not declare. Validation sees only
+  declared keys, so such a lookup is a dependency that it cannot check. The
+  catalog already records every key that a creation resolves for the cleanup
+  order; it reports a key once, when it records it for a registration and the
+  creation resolved it itself. A key that a transient inside passes on is the
+  transient's own event.
 - `DISPOSABLE_TRANSIENT` does not inspect a Promise value. Kizuna returns a
   transient value unchanged, so it cannot hand out an observer Promise as the
   singleton and scoped lifecycles do. A handler for both outcomes on the

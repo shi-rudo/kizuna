@@ -62,6 +62,12 @@ const listener = (event: DiagnosticEvent): void => {
 		const path: readonly string[] = event.path;
 		void [serviceKey, container, path];
 	}
+	if (event.code === "UNDECLARED_DEPENDENCY") {
+		const serviceKey: string = event.serviceKey;
+		const lifetime: "singleton" | "scoped" | "transient" = event.lifetime;
+		const dependencyKey: string = event.dependencyKey;
+		void [serviceKey, lifetime, dependencyKey];
+	}
 	if (event.code === "CONTAINER_DISPOSED") {
 		const container: "root" | "scope" = event.container;
 		const failureCount: number = event.failureCount;

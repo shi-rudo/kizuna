@@ -90,6 +90,20 @@ export interface DisposableTransientEvent
 }
 
 /**
+ * A creation resolved a key that its registration does not declare, through
+ * the container that its factory received. Validation sees only declared
+ * keys, so it cannot check this dependency. A root container and its scopes
+ * report each registration and key once.
+ */
+export interface UndeclaredDependencyEvent
+	extends DiagnosticEventBase<"UNDECLARED_DEPENDENCY", "warn"> {
+	readonly serviceKey: string;
+	readonly lifetime: ServiceLifetime;
+	/** The key that the creation resolved. */
+	readonly dependencyKey: string;
+}
+
+/**
  * An event that Kizuna reports to a diagnostics listener. The union is open:
  * later versions can add codes, so a listener ignores codes it does not know.
  */
@@ -99,7 +113,8 @@ export type DiagnosticEvent =
 	| ScopeStartedEvent
 	| ContainerDisposedEvent
 	| ServiceCreatedEvent
-	| DisposableTransientEvent;
+	| DisposableTransientEvent
+	| UndeclaredDependencyEvent;
 
 /** Receives diagnostic events. Kizuna never writes events to the console. */
 export type DiagnosticListener = (event: DiagnosticEvent) => void;
@@ -140,6 +155,14 @@ export interface DiagnosticsReporter {
 		resolutionStack: readonly string[],
 		value: unknown,
 	): void;
+	/**
+	 * A creation of `service` resolved a key that it does not declare. Absent
+	 * when nothing receives the event, so the catalog can skip the work.
+	 */
+	readonly undeclaredDependency?: (
+		service: DiagnosticSubject,
+		dependencyKey: string,
+	) => void;
 	/**
 	 * Returns the sink for cleanup failures of `service` that no caller waits
 	 * for. A silent reporter returns a shared sink that ignores them.
@@ -285,6 +308,19 @@ export function createDiagnosticsReporter(
 				);
 			}
 		},
+		undeclaredDependency: warnEnabled
+			? (service, dependencyKey) => {
+					const serviceKey = service.getName();
+					deliver({
+						code: "UNDECLARED_DEPENDENCY",
+						level: "warn",
+						message: `'${serviceKey}' resolved '${dependencyKey}' during its creation without declaring it`,
+						serviceKey,
+						lifetime: service.getLifetime(),
+						dependencyKey,
+					});
+				}
+			: undefined,
 		unawaitedFailureSink(service, operation) {
 			return (error) => {
 				const serviceKey = service.getName();

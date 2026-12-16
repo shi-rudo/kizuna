@@ -697,6 +697,7 @@ describe("published feature evidence", () => {
 			"ContainerDisposedEvent",
 			"ServiceCreatedEvent",
 			"DisposableTransientEvent",
+			"UndeclaredDependencyEvent",
 			"ValidationIssue",
 			"ValidationIssueCode",
 			"ValidationPathSegment",
