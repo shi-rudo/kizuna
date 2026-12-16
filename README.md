@@ -70,6 +70,10 @@ A scoped service has one value for each scope. The root container that
 `build()` returns rejects it with a `ScopeRequiredError`. Read
 [Working with Scopes](#-working-with-scopes) for details.
 
+In production, pass a diagnostics listener to `build()`. Without a listener,
+Kizuna drops a cleanup failure that no caller waits for: you get no event, no
+log, and no rejection. Read [Diagnostics](#diagnostics) for details.
+
 ## 🎨 The Unified API
 
 Kizuna provides one builder API for all registration patterns. Registry
@@ -215,7 +219,9 @@ const container = new ContainerBuilder()
 
 TypeScript gets each parameter type from its key. An unknown key or a wrong
 parameter type does not compile. A multi-registration key gives an array of
-its services. A Promise factory dependency gives its Promise.
+its services. A Promise factory dependency gives its Promise. A consumer that
+keeps this Promise does not see a later retry. Read
+[Promise Factory Values](#promise-factory-values).
 
 Keep the key array a tuple, for example an inline array or an `as const`
 array. If the array has no fixed length, such as `string[]`, each value can be
@@ -271,6 +277,40 @@ scope that the factory got after an `await`. Within one container, the first
 registration that returns such a value owns it, and the others are aliases.
 An alias does not count as held, so an object that a pool hands out again
 belongs to the registration that receives it next.
+
+This rule also applies to an object that exists outside the container, for
+example a module-level pool, a client that the application passes in, or the
+root container itself. A singleton or scoped factory that returns such an
+object owns its cleanup:
+
+```typescript
+const pool = createPool(); // created outside the container
+
+// Wrong: each scope owns the shared pool.
+.registerScopedFactory('db', () => pool)
+```
+
+Here the first scope that ends closes the shared pool. Later scopes receive
+the closed pool and close it again. In the same way, a scoped factory that
+returns the root container disposes the root when its scope ends.
+
+To avoid this, register the shared object once as a singleton, and let other
+registrations depend on its key. The root container then cleans it up once,
+at shutdown, and the scoped registration is an alias:
+
+```typescript
+.registerSingletonFactory('pool', () => pool)
+.registerScopedFactory('db', ['pool'], (pool) => pool)
+```
+
+If the container must not clean up the object at all, wrap it in an object
+without cleanup hooks, for example
+`registerSingletonFactory('poolHolder', () => ({ pool }))`. The holder helps
+only if no singleton or scoped factory returns the bare object. Consumers keep
+the holder, or keep the object inside their own value. A factory such as
+`registerScopedFactory('db', ['poolHolder'], (holder) => holder.pool)` returns
+the bare pool again, so that registration owns the pool and closes it. In that
+case, register the object once as a singleton and depend on its key, as above.
 
 A factory in the container form receives a container. A scoped or transient
 factory receives the container or scope that resolves the service. A singleton
@@ -475,6 +515,34 @@ lookups that a factory does not declare:
   through another container of the same root. The resolution throws a
   `CircularDependencyError` before the factory runs a second time.
 
+Kizuna throws a `CircularDependencyError` only while it creates a value. An
+`async` factory has already returned its Promise when it reaches its first
+`await`. A lookup after that `await` is outside the creation, so Kizuna does
+not detect a cycle through such lookups. Each factory then waits for the
+Promise of the other. Both Promises stay pending forever, and a
+`disposeAsync()` call without a signal also waits forever:
+
+```javascript
+// Not detected: each lookup runs after an await.
+.registerSingletonFactory('a', async (container) => {
+  await loadSettings();
+  return new A(await container.get('b'));
+})
+.registerSingletonFactory('b', async (container) => {
+  await loadSettings();
+  return new B(await container.get('a'));
+})
+```
+
+Declare each dependency key, preferably in the key-array form. Validation
+checks declared keys at `build()` and reports a cycle among them as
+`CIRCULAR_DEPENDENCY`. In TypeScript, a declared key must already be
+registered, so declared keys cannot form a cycle. At shutdown, pass a signal to
+`disposeAsync()`, as
+[When `disposeAsync()` never settles](#when-disposeasync-never-settles) shows.
+The disposal then ends, and the `DisposalError` names the services that never
+settled.
+
 ### 🎯 **Constructor Dependency Checks**
 
 TypeScript checks the dependency count, type, and position for concrete constructor registrations:
@@ -513,7 +581,8 @@ scope. A background job or a message handler also needs its own scope.
 
 Dispose a scope only when nothing can still use its services. Never dispose a
 scope from a response event while the handler can still run. Dispose it in
-`finally`, after the work of the handler has finished.
+`finally`, after the work of the handler has finished. A handler that still
+awaits an `async` scoped value can otherwise receive it after its cleanup.
 
 A streaming response outlives its handler. The handler returns when the
 response object exists, but the stream still runs and uses the services of
@@ -637,7 +706,9 @@ scope whose cleanup hooks are all synchronous. With an asynchronous hook,
 #### Shut down a server
 
 At shutdown, stop accepting requests. Then wait for the running requests and
-their scope disposals. Then dispose the root container. `server.close()`
+their scope disposals. Then dispose the root container. Otherwise a running
+request that awaits an `async` singleton can receive it after its cleanup.
+`server.close()`
 waits for open connections, not for handlers: an aborted request closes its
 connection while its handler can still run. The `drain` helper waits for the
 `inFlight` Promises of `withScope`.
@@ -896,7 +967,9 @@ fixed lookup that affects lifetimes.
 
 Singleton and scoped factories can return Promises. The async API waits for a
 stored Promise and cleans its resolved value. The container does not track
-transient values or transient Promises.
+transient values or transient Promises. A caller that still awaits a stored
+singleton or scoped Promise can receive its value after the cleanup of that
+value. Read [Promise Factory Values](#promise-factory-values).
 
 #### Errors and final state
 
@@ -999,7 +1072,8 @@ disposal goes on with the other services and starts their cleanup, and
 `maxAsyncDisposalConcurrency` still holds: a cleanup keeps its slot until it
 settles. A cleanup that still waits for a slot when the wait for it ends never
 starts, and it is a failure too. A cleanup that fails after the abort goes to
-the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`.
+the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. Without a listener,
+Kizuna drops that failure.
 
 After an abort, Kizuna starts no cleanup of a service whose running consumer
 cleanup it stopped waiting for, also not of the services below it. The
@@ -1203,6 +1277,38 @@ const container = new ContainerBuilder()
   .build();
 ```
 
+### 🔀 **Variants of One Base Configuration**
+
+Each registration method changes the builder and returns the same builder. It
+does not return a copy. Two variants that you register on one base builder
+are therefore one builder:
+
+- Each variant contains the registrations of both.
+- A key that both variants register throws a `RegistrationConflictError`.
+- After a successful `build()`, a registration or a second `build()` throws
+  a `BuilderAlreadyBuiltError`.
+
+```typescript
+// Wrong: `app`, `test`, and `base` are the same builder.
+const base = new ContainerBuilder().registerSingleton('logger', Logger);
+const app = base.registerSingleton('smtpMailer', SmtpMailer);
+const test = base.registerSingleton('fakeMailer', FakeMailer);
+app.build();  // This container also contains 'fakeMailer'.
+test.build(); // Throws BuilderAlreadyBuiltError.
+```
+
+Write a function that creates the base builder, and call it once for each
+variant:
+
+```typescript
+function createBaseBuilder() {
+  return new ContainerBuilder().registerSingleton('logger', Logger);
+}
+
+const app = createBaseBuilder().registerSingleton('mailer', SmtpMailer).build();
+const test = createBaseBuilder().registerSingleton('mailer', FakeMailer).build();
+```
+
 ## 📚 Examples
 
 Read the examples in the [`examples/`](./examples) directory:
@@ -1298,6 +1404,10 @@ Pass the token to an interface registration method, `container.get()`,
 ### ContainerBuilder
 
 The main class for configuring your dependency injection container.
+
+Each registration method returns the same builder, with the registry type
+extended. Do not create two variants from one builder. Read
+[Variants of One Base Configuration](#-variants-of-one-base-configuration).
 
 #### Constructor Registration Methods
 
@@ -1433,7 +1543,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — | `dispose()` runs while `disposeAsync()` of the same container still cleans up |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` | `build()` finds an invalid graph |
 | `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `key`, `existingKind`, `requestedKind` | a registration reuses a key |
-| `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — | code registers a service after `build()` |
+| `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — | code registers a service or calls `build()` again after `build()` |
 | `InvalidServiceKeyError` | `INVALID_SERVICE_KEY` | `key` | a registration, dependency, or resolution key is not a valid string; extends `TypeError` |
 | `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives options or a `diagnostics` option that is not a plain object, a `null` value, an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`, or a `diagnostics.listener` that is not a function. `option` is the path, or `options` for the object itself; extends `TypeError` |
 | `InvalidRegistrationError` | `INVALID_REGISTRATION` | `key` | a factory registration has no factory function, a constructor registration has no class, or a key array is followed by more than its factory; extends `TypeError` |
@@ -1512,7 +1622,8 @@ cleanup depends on when shutdown started.
   for `disposeAsync()`. In this case disposal does not wait for the Promise.
   Cleanup starts when the Promise fulfills. If the cleanup hook fails, a
   [diagnostics listener](#diagnostics) receives `UNAWAITED_CLEANUP_FAILED`.
-  A rejected factory Promise produces no value to clean up.
+  Without a listener, Kizuna drops the failure. A rejected factory Promise
+  produces no value to clean up.
 
 `dispose()` cleans up all services before the factory can return, so after
 `dispose()` the value is cleaned up after its dependencies. A transient factory
@@ -1528,7 +1639,9 @@ neither Promise settles.
 ### Diagnostics
 
 Kizuna never writes to the console. Pass a listener to `build()` to receive
-diagnostic events, for example in your application logger:
+diagnostic events, for example in your application logger. Use a listener in
+production, at least for `error` events: Kizuna reports some cleanup failures
+only through the listener.
 
 ```typescript
 const logger = pino(); // exists before the container
@@ -1542,6 +1655,12 @@ const container = builder
     },
   });
 ```
+
+The `logger` registration owns `logger`, because its factory returns an
+object that exists outside the container. If `logger` has a cleanup hook, the
+root container calls it at shutdown.
+[Factory dependencies](#factory-dependencies) explains this rule and how to
+avoid it.
 
 Each event has a `code`, a `level`, and a `message`. The level names match
 common logger methods, so the listener above logs every event without knowing
@@ -1558,8 +1677,10 @@ its code. The event object itself carries the structured fields.
 
 - `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits
   for: the Promise value of a factory that disposed its own container with
-  `disposeAsync()`, or an asynchronous cleanup that `dispose()` started but
-  cannot wait for. No other channel reports these failures.
+  `disposeAsync()`, an asynchronous cleanup that `dispose()` started but
+  cannot wait for, or a cleanup that fails after the signal of
+  `disposeAsync()` aborts. No other channel reports these failures. Without a
+  listener, Kizuna drops them: no event, no log, and no rejection.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all
   events.
@@ -1642,10 +1763,58 @@ The next `get()` call invokes the factory again. The lifecycle does not retry
 automatically. The stored `Promise` rethrows the original rejection. Consumers
 must handle it. An ignored rejection remains visible to the runtime.
 
+A retry creates only the service that rejected. A consumer that received the
+Promise as a dependency keeps it, in the key-array form and in the constructor
+form. A singleton consumer holds the rejected Promise until the application
+restarts, also when a later `get()` of the dependency succeeds. A scoped
+consumer holds it until its scope ends.
+
+Make the consumer of an `async` dependency an `async` factory that awaits the
+dependency. A failed creation then rejects the consumer too, and the next
+`get()` of the consumer retries the whole creation:
+
+```typescript
+// Wrong: the repository keeps the first Promise of 'db', also a rejected one.
+class Repository {
+  constructor(private readonly db: Promise<Database>) {}
+}
+
+.registerSingletonFactory('db', async () => connect())
+.registerSingleton('repository', Repository, 'db')
+```
+
+```typescript
+// Correct: a failed connection rejects the repository too.
+// The next get('repository') calls connect() again.
+class Repository {
+  constructor(private readonly db: Database) {}
+}
+
+.registerSingletonFactory('db', async () => connect())
+.registerSingletonFactory('repository', ['db'], async (db) => new Repository(await db))
+```
+
 If disposal starts while a `Promise` is pending, the lifecycle keeps ownership.
 `disposeAsync()` reports a later rejection in its `DisposalError`, also when
 the rejection arrives while the cleanup still waits for a consumer or for a
 free slot.
+
+A caller that awaits such a Promise can receive a value that is already
+cleaned up. This is a known limitation. The disposal waits for the same
+Promise as the caller, and then it runs the cleanup hook of the value. Kizuna
+does not order the continuation of the caller against that cleanup. The
+caller can receive the value before the cleanup starts, while the cleanup
+runs, or after it has finished. This applies to a scope and its scoped
+values, and to the root container and its singletons. A `get()` call after the
+disposal started throws a `ContainerDisposedError`, but a Promise from an
+earlier `get()` still fulfills.
+
+Two rules prevent this:
+
+- Dispose a scope only after its handler has finished, in `finally`. Then no
+  caller of the scope still waits for a value.
+- At shutdown, wait for the running requests and their scope disposals before
+  you dispose the root container. Read [Shut down a server](#shut-down-a-server).
 
 `dispose()` starts the cleanup chain but cannot wait for it. Its `DisposalError`
 contains a `TypeError` that tells the caller to use `disposeAsync()`.

@@ -220,7 +220,7 @@ loggers.forEach(l => l.log('Hello'));
 | Scoped | `addScoped` | `addScopedFactory` |
 | Transient | `addTransient` | `addTransientFactory` |
 
-All methods return a new `ContainerBuilder` with an updated type registry, enabling chained registration with cumulative type inference.
+All methods return the same `ContainerBuilder`, not a copy, with an updated type registry. This enables chained registration with cumulative type inference. Do not create two variants from one base builder: they share all registrations, and after a successful `build()` the second `build()` throws a `BuilderAlreadyBuiltError`. Write a function that creates the base builder for each variant. See [common-mistakes.md](common-mistakes.md#high-creating-two-variants-from-one-builder).
 
 ## Inspect registrations
 

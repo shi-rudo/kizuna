@@ -135,6 +135,16 @@ Kizuna cleans only values that it owns and tracks.
 A child scope does not clean shared singletons. A borrower does not clean
 borrowed values.
 
+A singleton or scoped factory that returns an object created outside the
+container owns that object's cleanup, for example a module-level pool, a
+client that the application passes in, or the root container.
+`registerScopedFactory('db', () => pool)` closes the shared pool when the
+first scope ends. Register the object once as a singleton and depend on its
+key. Or wrap it in an object without cleanup hooks. The holder helps only if
+no singleton or scoped factory returns the bare object: a factory such as
+`(holder) => holder.pool` owns the pool again and closes it. See
+[common-mistakes.md](common-mistakes.md#high-returning-a-shared-object-from-a-singleton-or-scoped-factory).
+
 A failed resolution does not clean up the transient values that it already
 created, for example the earlier entries of a failed `getAll()` call or the
 transient constructor dependencies of a service that fails. A transient
@@ -241,9 +251,38 @@ If an active lifecycle stores a rejected Promise, it removes that Promise from
 the cache. The next resolution invokes the factory again. Consumers must handle
 the original rejection.
 
+The retry creates only the service that rejected. A consumer in the key-array
+form or the constructor form keeps the Promise that it received. A singleton
+consumer holds a rejected Promise until the application restarts, also when
+the dependency succeeds on a later `get()`. Make the consumer an `async`
+factory that awaits the dependency, so a failed creation is retried as a
+whole:
+
+```typescript
+.registerSingletonFactory('db', async () => connect())
+.registerSingletonFactory('repository', ['db'], async (db) => new Repository(await db))
+```
+
+Kizuna detects a cycle only while it creates a value. A cycle through lookups
+after an `await` stays undetected: both Promises stay pending forever, and
+`disposeAsync()` without a signal waits forever. Declare the keys, preferably
+in the key-array form, so `build()` checks them, and give `disposeAsync()` a
+signal at shutdown.
+
 If the disposal of its container starts before the Promise settles, the
 lifecycle keeps ownership. The async API reports a later rejection in its
 `DisposalError`, also while the cleanup still waits for a consumer or a slot.
+
+A caller that awaits such a Promise can receive a value that is already
+cleaned up. This is a known limitation. The disposal waits for the same
+Promise and then runs the cleanup hook. The caller can get the value before
+the cleanup starts, while it runs, or after it has finished. This applies to a
+scope and its scoped values, and to the root container and its singletons. A
+`get()` call after the disposal started throws a `ContainerDisposedError`, but
+a Promise from an earlier `get()` still fulfills. Dispose a scope only after
+its handler has finished, and at shutdown wait for the running requests and
+their scope disposals before you dispose the root
+([shared shutdown helpers](scoping-and-middleware.md#shared-shutdown-helpers)).
 
 ### Errors and final state
 

@@ -132,6 +132,26 @@ each value, including a borrowed singleton.
 - Share a singleton between containers with `borrowSingletonFrom()`. Do not
   register it again through a factory, because the second container then runs
   its cleanup too. Kizuna does not enforce domain boundaries.
+- A singleton or scoped factory that returns an object created outside the
+  container, such as a module-level pool or the root container, owns its
+  cleanup. `registerScopedFactory('db', () => pool)` closes the shared pool
+  when the first scope ends. Register the object once as a singleton and
+  depend on its key. Or wrap it in an object without cleanup hooks, but then
+  no singleton or scoped factory may return the bare object: a factory such as
+  `(holder) => holder.pool` owns it again.
+- Registration methods return the same builder, not a copy. Do not create two
+  variants from one base builder: they share all registrations, and after a
+  successful `build()` the second `build()` throws a
+  `BuilderAlreadyBuiltError`. Write a function that creates the base builder
+  for each variant.
+- A consumer that receives the Promise of an `async` dependency keeps that
+  Promise, also a rejected one, while the dependency recovers on retry. Make
+  the consumer an `async` factory that awaits the dependency, so a failed
+  creation is retried as a whole.
+- In an `async` factory, Kizuna does not detect a cycle through lookups after
+  an `await`: both Promises stay pending forever. Declare the dependency keys,
+  preferably in the key-array form, so `build()` checks them. Give
+  `disposeAsync()` a signal at shutdown.
 - Use `disposeAsync()` for shutdown. Use `dispose()` only when every owned
   value has synchronous cleanup.
 - Dispose a request scope only when nothing can still use it: in `finally`,
@@ -147,8 +167,11 @@ each value, including a borrowed singleton.
   process alive, so a stuck cleanup can end the process before the deadline
   without an error.
 - Branch on an error class or its `code`, never on the message text.
-- Kizuna never writes to the console. To log its events, pass
-  `build({ diagnostics: { listener } })`.
+- Kizuna never writes to the console. Pass
+  `build({ diagnostics: { listener } })` in production. Without a listener,
+  Kizuna drops a cleanup failure that no caller waits for, for example an
+  async cleanup that sync `dispose()` started: no event, no log, and no
+  rejection.
 - Do not import internal types such as `Factory`. Let TypeScript infer them
   from the registration method.
 - `registerInterface()`, `registerFactory()`, `registerInstance()`, and

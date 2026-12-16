@@ -142,6 +142,12 @@ type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
  *
  * @template TRegistry - The service registry type tracking registered services
  *
+ * @remarks Each registration method changes this builder and returns it. It
+ * does not return a copy. Do not branch a builder: two variants that register
+ * on one base builder share all registrations, and after a successful
+ * `build()` the second `build()` throws a `BuilderAlreadyBuiltError`. Use a
+ * function that creates a new base builder for each variant.
+ *
  * @example
  * ```typescript
  * const Database = interfaceToken<IDatabase>()('IDatabase');
@@ -268,7 +274,7 @@ export class ContainerBuilder<
 	 * @param key - One fixed string key that identifies the service
 	 * @param serviceType - The service constructor
 	 * @param dependencies - Keys that match the constructor parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	registerSingleton<K extends string, TCtor extends ServiceConstructor>(
@@ -295,7 +301,7 @@ export class ContainerBuilder<
 	 * @param key - One fixed string key that identifies the service
 	 * @param serviceType - The service constructor
 	 * @param dependencies - Keys that match the constructor parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	registerScoped<K extends string, TCtor extends ServiceConstructor>(
@@ -322,7 +328,7 @@ export class ContainerBuilder<
 	 * @param key - One fixed string key that identifies the service
 	 * @param serviceType - The service constructor
 	 * @param dependencies - Keys that match the constructor parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	registerTransient<K extends string, TCtor extends ServiceConstructor>(
@@ -353,7 +359,7 @@ export class ContainerBuilder<
 	 * @param token - The token that defines the interface type and service key
 	 * @param implementationType - The concrete implementation constructor
 	 * @param dependencies - Keys that match the implementation parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerSingletonInterface<
 		TToken extends InterfaceToken<unknown, string>,
@@ -394,7 +400,7 @@ export class ContainerBuilder<
 	 * @param token - The token that defines the interface type and service key
 	 * @param implementationType - The concrete implementation constructor
 	 * @param dependencies - Keys that match the implementation parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerScopedInterface<
 		TToken extends InterfaceToken<unknown, string>,
@@ -435,7 +441,7 @@ export class ContainerBuilder<
 	 * @param token - The token that defines the interface type and service key
 	 * @param implementationType - The concrete implementation constructor
 	 * @param dependencies - Keys that match the implementation parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerTransientInterface<
 		TToken extends InterfaceToken<unknown, string>,
@@ -485,7 +491,7 @@ export class ContainerBuilder<
 	 * @param key - The string key used to identify the service
 	 * @param dependencies - Existing keys whose values the factory receives
 	 * @param factory - Factory function that receives the values in key order
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerSingletonFactory<
 		K extends string,
@@ -504,7 +510,7 @@ export class ContainerBuilder<
 	 * @param key - The string key used to identify the service
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerSingletonFactory<K extends string, T>(
 		key: LiteralServiceKey<K>,
@@ -535,7 +541,7 @@ export class ContainerBuilder<
 	 * @param key - The string key used to identify the service
 	 * @param dependencies - Existing keys whose values the factory receives
 	 * @param factory - Factory function that receives the values in key order
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerScopedFactory<
 		K extends string,
@@ -554,7 +560,7 @@ export class ContainerBuilder<
 	 * @param key - The string key used to identify the service
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerScopedFactory<K extends string, T>(
 		key: LiteralServiceKey<K>,
@@ -585,7 +591,7 @@ export class ContainerBuilder<
 	 * @param key - The string key used to identify the service
 	 * @param dependencies - Existing keys whose values the factory receives
 	 * @param factory - Factory function that receives the values in key order
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerTransientFactory<
 		K extends string,
@@ -604,7 +610,7 @@ export class ContainerBuilder<
 	 * @param key - The string key used to identify the service
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerTransientFactory<K extends string, T>(
 		key: LiteralServiceKey<K>,
@@ -636,7 +642,7 @@ export class ContainerBuilder<
 	 * @param key - One fixed string key for this group of services
 	 * @param serviceType - The service constructor
 	 * @param dependencies - Keys that match the constructor parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	addSingleton<K extends string, TCtor extends ServiceConstructor>(
@@ -665,7 +671,7 @@ export class ContainerBuilder<
 	 * @param key - One fixed string key for this group of services
 	 * @param serviceType - The service constructor
 	 * @param dependencies - Keys that match the constructor parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	addScoped<K extends string, TCtor extends ServiceConstructor>(
@@ -694,7 +700,7 @@ export class ContainerBuilder<
 	 * @param key - One fixed string key for this group of services
 	 * @param serviceType - The service constructor
 	 * @param dependencies - Keys that match the constructor parameters by type and position
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	addTransient<K extends string, TCtor extends ServiceConstructor>(
@@ -726,7 +732,7 @@ export class ContainerBuilder<
 	 * @param key - The shared key for this group of services
 	 * @param dependencies - Existing keys whose values the factory receives
 	 * @param factory - Factory function that receives the values in key order
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	addSingletonFactory<
 		K extends string,
@@ -747,7 +753,7 @@ export class ContainerBuilder<
 	 * @param key - The shared key for this group of services
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	addSingletonFactory<K extends string, T>(
 		key: LiteralServiceKey<K>,
@@ -780,7 +786,7 @@ export class ContainerBuilder<
 	 * @param key - The shared key for this group of services
 	 * @param dependencies - Existing keys whose values the factory receives
 	 * @param factory - Factory function that receives the values in key order
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	addScopedFactory<
 		K extends string,
@@ -801,7 +807,7 @@ export class ContainerBuilder<
 	 * @param key - The shared key for this group of services
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	addScopedFactory<K extends string, T>(
 		key: LiteralServiceKey<K>,
@@ -834,7 +840,7 @@ export class ContainerBuilder<
 	 * @param key - The shared key for this group of services
 	 * @param dependencies - Existing keys whose values the factory receives
 	 * @param factory - Factory function that receives the values in key order
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	addTransientFactory<
 		K extends string,
@@ -855,7 +861,7 @@ export class ContainerBuilder<
 	 * @param key - The shared key for this group of services
 	 * @param factory - Factory function that creates the service with type-safe container access
 	 * @param dependencies - Existing keys that the factory resolves through its container
-	 * @returns A new ContainerBuilder with the updated registry type
+	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	addTransientFactory<K extends string, T>(
 		key: LiteralServiceKey<K>,
@@ -887,7 +893,7 @@ export class ContainerBuilder<
 	 * @returns The configured root container with complete type inference
 	 * @throws {InvalidBuildOptionsError} If an option has an unsupported value
 	 * @throws {ContainerValidationError} If eager validation finds an invalid graph
-	 * @throws {Error} If the builder has already been built
+	 * @throws {BuilderAlreadyBuiltError} If the builder has already been built
 	 *
 	 * @example
 	 * ```typescript

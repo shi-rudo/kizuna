@@ -20,6 +20,10 @@ replaces it. The entries are sorted by impact: CRITICAL first, then HIGH.
 - [HIGH Using get() instead of getAll() for multi-registration keys](#high-using-get-instead-of-getall-for-multi-registration-keys)
 - [HIGH Waiting for disposeAsync() of the same container](#high-waiting-for-disposeasync-of-the-same-container)
 - [HIGH Disposing a request scope from a response event](#high-disposing-a-request-scope-from-a-response-event)
+- [HIGH Returning a shared object from a singleton or scoped factory](#high-returning-a-shared-object-from-a-singleton-or-scoped-factory)
+- [HIGH Creating two variants from one builder](#high-creating-two-variants-from-one-builder)
+- [HIGH Keeping the Promise of an async dependency](#high-keeping-the-promise-of-an-async-dependency)
+- [HIGH Creating a cycle through lookups after an await](#high-creating-a-cycle-through-lookups-after-an-await)
 
 ## CRITICAL Omitting the mandatory string key
 
@@ -65,8 +69,11 @@ const container = new ContainerBuilder()
 `build()` validates the graph by default. It throws `ContainerValidationError`
 for missing, circular, and captive dependencies.
 
-An undeclared factory cycle stays dynamic. Its first resolution throws
-`CircularDependencyError` with the full path.
+An undeclared factory cycle stays dynamic. If its lookups run while Kizuna
+creates the value, before the first `await` of an `async` factory, the first
+resolution throws `CircularDependencyError` with the full path. Kizuna does not
+detect a cycle through lookups after an `await`. See
+[Creating a cycle through lookups after an await](#high-creating-a-cycle-through-lookups-after-an-await).
 
 Source: container-builder.ts, container.ts
 
@@ -482,6 +489,116 @@ function withScope(handler: ScopedHandler) {
 }
 ```
 
-A `finish` event or a response hook does not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out. A `close` event fires on an abort while the handler can still run. The connection goes back to the pool while the handler still uses it, and the handler can write into and commit the transaction of another request. A sync `dispose()` in an event handler throws a `DisposalError` for an async cleanup hook and can end the process. Dispose in `finally` after the handler with `await scope.disposeAsync()`, and log its rejection. Where the middleware can `await next()`, dispose in `finally` after `await next()`. Call `startScope()` inside `try`: at shutdown it throws a `ContainerDisposedError`. Outside `try`, that error skips `next()`, so the request gets no response, and an unhandled rejection ends the process. A streaming response outlives its handler, so these wrappers do not fit it. Dispose its scope in a `finally` block of the stream itself, which runs when the stream ends or is cancelled, or read all data before the handler returns. `track()` from [scoping-and-middleware.md](scoping-and-middleware.md#shared-shutdown-helpers) lets the shutdown wait for the request.
+A `finish` event or a response hook does not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out. A `close` event fires on an abort while the handler can still run. The connection goes back to the pool while the handler still uses it, and the handler can write into and commit the transaction of another request. A handler that still awaits an `async` scoped value can also receive it after the scope has cleaned it up. A sync `dispose()` in an event handler throws a `DisposalError` for an async cleanup hook and can end the process. Dispose in `finally` after the handler with `await scope.disposeAsync()`, and log its rejection. Where the middleware can `await next()`, dispose in `finally` after `await next()`. Call `startScope()` inside `try`: at shutdown it throws a `ContainerDisposedError`. Outside `try`, that error skips `next()`, so the request gets no response, and an unhandled rejection ends the process. A streaming response outlives its handler, so these wrappers do not fit it. Dispose its scope in a `finally` block of the stream itself, which runs when the stream ends or is cancelled, or read all data before the handler returns. `track()` from [scoping-and-middleware.md](scoping-and-middleware.md#shared-shutdown-helpers) lets the shutdown wait for the request.
 
 Source: README.md (Working with Scopes, HTTP Request Processing), [scoping-and-middleware.md](scoping-and-middleware.md)
+
+## HIGH Returning a shared object from a singleton or scoped factory
+
+Wrong:
+
+```typescript
+const pool = createPool(); // created outside the container
+
+new ContainerBuilder()
+  .registerScopedFactory('db', () => pool)
+```
+
+Correct:
+
+```typescript
+const pool = createPool();
+
+new ContainerBuilder()
+  .registerSingletonFactory('pool', () => pool)
+  .registerScopedFactory('db', ['pool'], (pool) => pool)
+```
+
+A singleton or scoped factory that returns an object created outside the container owns its cleanup. This applies to a module-level pool, a client that the application passes in, and the root container itself. In the wrong code, each scope owns the shared pool: the first scope that ends closes it, and later scopes receive the closed pool. A scoped factory that returns the root container disposes the root when the scope ends. Register the shared object once as a singleton and let other registrations depend on its key. The scoped registration is then an alias, and the root container cleans up the pool once, at shutdown. If the container must not clean up the object at all, wrap it in an object without cleanup hooks, for example `registerSingletonFactory('poolHolder', () => ({ pool }))`. The holder helps only if no singleton or scoped factory returns the bare object. Consumers keep the holder, or keep the object inside their own value. A factory such as `registerScopedFactory('db', ['poolHolder'], (holder) => holder.pool)` returns the bare pool again, so that registration owns the pool and closes it. In that case, use the singleton key from the correct code.
+
+Source: README.md (Factory dependencies)
+
+## HIGH Creating two variants from one builder
+
+Wrong:
+
+```typescript
+const base = new ContainerBuilder().registerSingleton('logger', Logger);
+const app = base.registerSingleton('smtpMailer', SmtpMailer);
+const test = base.registerSingleton('fakeMailer', FakeMailer);
+app.build();
+test.build(); // Throws BuilderAlreadyBuiltError.
+```
+
+Correct:
+
+```typescript
+function createBaseBuilder() {
+  return new ContainerBuilder().registerSingleton('logger', Logger);
+}
+
+const app = createBaseBuilder().registerSingleton('mailer', SmtpMailer).build();
+const test = createBaseBuilder().registerSingleton('mailer', FakeMailer).build();
+```
+
+Each registration method changes the builder and returns the same builder, not a copy. In the wrong code, `base`, `app`, and `test` are one builder. Both variants contain all registrations, a key that both variants register throws a `RegistrationConflictError`, and after a successful `build()` each registration and the second `build()` throw a `BuilderAlreadyBuiltError`. A `build()` that fails validation does not seal the builder. A function that creates the base builder gives each variant its own builder.
+
+Source: README.md (Variants of One Base Configuration)
+
+## HIGH Keeping the Promise of an async dependency
+
+Wrong:
+
+```typescript
+class Repository {
+  constructor(private readonly db: Promise<Database>) {}
+}
+
+new ContainerBuilder()
+  .registerSingletonFactory('db', async () => connect())
+  .registerSingleton('repository', Repository, 'db')
+```
+
+Correct:
+
+```typescript
+class Repository {
+  constructor(private readonly db: Database) {}
+}
+
+new ContainerBuilder()
+  .registerSingletonFactory('db', async () => connect())
+  .registerSingletonFactory('repository', ['db'], async (db) => new Repository(await db))
+```
+
+A consumer in the key-array form or the constructor form receives the Promise of an `async` dependency and keeps it. If `connect()` rejects at startup, Kizuna removes the rejected Promise of `db` from the cache, and a later `get('db')` calls `connect()` again. The cached repository still holds the rejected Promise until the application restarts. A scoped consumer holds it until its scope ends. An `async` consumer factory that awaits the dependency rejects too, so the next `get('repository')` retries the whole creation.
+
+Source: README.md (Promise Factory Values)
+
+## HIGH Creating a cycle through lookups after an await
+
+Wrong:
+
+```javascript
+new ContainerBuilder()
+  .registerSingletonFactory('a', async (container) => {
+    await loadSettings();
+    return new A(await container.get('b'));
+  })
+  .registerSingletonFactory('b', async (container) => {
+    await loadSettings();
+    return new B(await container.get('a'));
+  })
+```
+
+Correct:
+
+```typescript
+new ContainerBuilder()
+  .registerSingletonFactory('b', async () => new B(await loadSettings()))
+  .registerSingletonFactory('a', ['b'], async (b) => new A(await b))
+```
+
+Kizuna throws a `CircularDependencyError` only while it creates a value. A lookup after an `await` runs after the factory has returned its Promise, so Kizuna does not see the cycle. Each factory waits for the Promise of the other, both Promises stay pending forever, and `disposeAsync()` without a signal waits forever too. Declare the dependency keys, preferably in the key-array form. `build()` validates declared keys and reports a cycle as `CIRCULAR_DEPENDENCY`, and TypeScript accepts only keys that are already registered. A declared cycle therefore fails early, and you break it, as the correct code does. At shutdown, give `disposeAsync()` a signal with a `setTimeout()` deadline, so the disposal ends and its `DisposalError` names the services that never settled.
+
+Source: README.md (Runtime Graph Validation, When `disposeAsync()` never settles)
