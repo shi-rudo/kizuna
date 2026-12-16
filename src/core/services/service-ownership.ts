@@ -209,7 +209,7 @@ export class ScopeOwnership implements ServiceOwnership {
 				continue;
 			}
 			for (const key of service.lookups ??
-				this.catalog.runningLookups(service.observed)) {
+				this.catalog.runningLookups(service)) {
 				lookups.push([index, key]);
 				conflicts ||= dropped.has(`${index}>${key}`);
 			}

@@ -310,7 +310,7 @@
 			"original": "false",
 			"replacement": "true",
 			"context": [
-				"observed?: Set<string>,",
+				"owner?: ServiceWrapper,",
 				"carries = false,",
 				"): { keys: Set<string>; values: Set<unknown> } {"
 			],
@@ -358,7 +358,7 @@
 			"original": "this.undeclared.length !== start",
 			"replacement": "true",
 			"context": [
-				"const level = this.collect(create, observed, transparent);",
+				"const level = this.collect(create, service, transparent);",
 				"if (this.undeclared.length !== start) {",
 				"lookups = this.undeclared.slice(start);"
 			],
@@ -456,7 +456,7 @@
 			"context": [
 				"let plan = this.scopePlans.get(key);",
 				"if (!plan) {",
-				"plan = createDisposalPlan(this.registrations, preferred);"
+				"// A few lookup sets cover the usual scopes; more start over."
 			],
 			"kind": "performance",
 			"reason": "The scope then builds its plan again instead of taking the one in the map. The plan has the same lookups and the same edges, so it is equal."
@@ -478,7 +478,7 @@
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
 			"context": [
-				"runningLookups(observed: Set<string>): string[] {",
+				"runningLookups(service: ServiceWrapper): string[] {",
 				"let above: string[] = [];",
 				"for (let level = this.creating.length - 1; level >= 0; level--) {"
 			],
@@ -491,15 +491,7 @@
 			"replacement": "true",
 			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
 			"kind": "equivalent",
-			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "owner && !this.carries[level]",
-			"replacement": "false",
-			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
-			"kind": "equivalent",
-			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+			"reason": "Then the running creation also drops the keys of the step that runs above it, which names a value whose creation has not returned yet. The scope has no such value to order, so the order of its created values does not change."
 		},
 		{
 			"mutator": "LogicalOperator",
@@ -507,23 +499,7 @@
 			"replacement": "owner || !this.carries[level]",
 			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
 			"kind": "equivalent",
-			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
-		},
-		{
-			"mutator": "BooleanLiteral",
-			"original": "!this.carries[level]",
-			"replacement": "this.carries[level]",
-			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
-			"kind": "equivalent",
-			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ above = []; }",
-			"replacement": "{}",
-			"context": ["}", "if (owner && !this.carries[level]) {", "above = [];"],
-			"kind": "equivalent",
-			"reason": "The keys of a creation above the running one then also count for it. The running creation looked up the key of that creation in the step below, which reaches the same keys through the registration of that key, so the order of its value does not change."
+			"reason": "Then the running creation also drops the keys of the step that runs above it, which names a value whose creation has not returned yet. The scope has no such value to order, so the order of its created values does not change."
 		},
 		{
 			"mutator": "ArrayDeclaration",
@@ -552,6 +528,78 @@
 			],
 			"kind": "performance",
 			"reason": "Singleton and transient values then also keep their keys. Only a scope reads the keys, and it skips every value that is not scoped, so this only keeps memory."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.scopePlans.size >= 16",
+			"replacement": "true",
+			"context": [
+				"// A few lookup sets cover the usual scopes; more start over.",
+				"if (this.scopePlans.size >= 16) {",
+				"this.scopePlans.clear();"
+			],
+			"kind": "performance",
+			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.scopePlans.size >= 16",
+			"replacement": "false",
+			"context": [
+				"// A few lookup sets cover the usual scopes; more start over.",
+				"if (this.scopePlans.size >= 16) {",
+				"this.scopePlans.clear();"
+			],
+			"kind": "performance",
+			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "this.scopePlans.size >= 16",
+			"replacement": "this.scopePlans.size > 16",
+			"context": [
+				"// A few lookup sets cover the usual scopes; more start over.",
+				"if (this.scopePlans.size >= 16) {",
+				"this.scopePlans.clear();"
+			],
+			"kind": "performance",
+			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "this.scopePlans.size >= 16",
+			"replacement": "this.scopePlans.size < 16",
+			"context": [
+				"// A few lookup sets cover the usual scopes; more start over.",
+				"if (this.scopePlans.size >= 16) {",
+				"this.scopePlans.clear();"
+			],
+			"kind": "performance",
+			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ this.scopePlans.clear(); }",
+			"replacement": "{}",
+			"context": [
+				"// A few lookup sets cover the usual scopes; more start over.",
+				"if (this.scopePlans.size >= 16) {",
+				"this.scopePlans.clear();"
+			],
+			"kind": "performance",
+			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.scopePlans.clear();",
+			"replacement": ";",
+			"context": [
+				"if (this.scopePlans.size >= 16) {",
+				"this.scopePlans.clear();",
+				"}"
+			],
+			"kind": "performance",
+			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
 		}
 	]
 }

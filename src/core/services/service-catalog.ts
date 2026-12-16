@@ -53,7 +53,7 @@ export class ServiceCatalog {
 	 */
 	readonly creating: Set<string>[] = [];
 	/** The observed dependencies of each creation on `creating`; none for a step. */
-	private readonly owners: (Set<string> | undefined)[] = [];
+	private readonly owners: (ServiceWrapper | undefined)[] = [];
 	/** The values that each level of `creating` resolved so far. */
 	private readonly resolved: Set<unknown>[] = [];
 	/** True for the level of a transient creation, which passes its keys on. */
@@ -152,6 +152,10 @@ export class ServiceCatalog {
 			this.scopePlans ??= new Map();
 			let plan = this.scopePlans.get(key);
 			if (!plan) {
+				// A few lookup sets cover the usual scopes; more start over.
+				if (this.scopePlans.size >= 16) {
+					this.scopePlans.clear();
+				}
 				plan = createDisposalPlan(this.registrations, preferred);
 				this.scopePlans.set(key, plan);
 			}
@@ -177,7 +181,7 @@ export class ServiceCatalog {
 		let above: string[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
 			above.push(...this.creating[level]);
-			const observed = this.owners[level];
+			const observed = this.owners[level]?.observed;
 			if (observed) {
 				for (const key of above) {
 					if (!observed.has(key)) {
@@ -194,16 +198,16 @@ export class ServiceCatalog {
 	}
 
 	/**
-	 * The keys that the running creation with `observed` resolved so far, also
+	 * The keys that the running creation of `service` resolved so far, also
 	 * through the steps and transient values above it; none when no creation
 	 * with it runs.
 	 */
-	runningLookups(observed: Set<string>): string[] {
+	runningLookups(service: ServiceWrapper): string[] {
 		let above: string[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
 			above.push(...this.creating[level]);
 			const owner = this.owners[level];
-			if (owner === observed) {
+			if (owner === service) {
 				return above;
 			}
 			if (owner && !this.carries[level]) {
@@ -272,7 +276,7 @@ export class ServiceCatalog {
 		const start = this.undeclared.length;
 		let lookups: string[] | undefined;
 		try {
-			const level = this.collect(create, observed, transparent);
+			const level = this.collect(create, service, transparent);
 			if (this.undeclared.length !== start) {
 				lookups = this.undeclared.slice(start);
 			}
@@ -407,7 +411,11 @@ export class ServiceCatalog {
 		}
 		// A declared key of the creation is injected here too; the report skips it.
 		const owner = this.owners[top];
-		if (this.reportUndeclared && owner && !this.checkedFor(owner).has(key)) {
+		if (
+			this.reportUndeclared &&
+			owner &&
+			!this.checkedFor(owner.observed).has(key)
+		) {
 			this.undeclared.push(key);
 		}
 		for (const inner of level.values) {
@@ -426,18 +434,18 @@ export class ServiceCatalog {
 
 	/**
 	 * Runs `run` on its own level of the stack and returns the keys and the
-	 * values that it resolved. `observed` names the creation that the level
+	 * values that it resolved. `owner` is the service whose creation the level
 	 * belongs to.
 	 */
 	private collect(
 		run: CollectStep,
-		observed?: Set<string>,
+		owner?: ServiceWrapper,
 		carries = false,
 	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();
 		const values = new Set<unknown>();
 		this.creating.push(keys);
-		this.owners.push(observed);
+		this.owners.push(owner);
 		this.resolved.push(values);
 		this.carries.push(carries);
 		try {
