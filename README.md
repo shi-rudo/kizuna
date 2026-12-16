@@ -1076,11 +1076,15 @@ starts, and it is a failure too. A cleanup that fails after the abort goes to
 the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. Without a listener,
 Kizuna drops that failure.
 
-After an abort, Kizuna starts no cleanup of a service whose running consumer
-cleanup it stopped waiting for, also not of the services below it. The
-consumer may still use them, for example to flush data into a pool, so they stay open for
-good: a later `disposeAsync()` call does not clean them up either. Each of
-them with cleanup work is a failure with `signal.reason`. A consumer cleanup
+After an abort, Kizuna does not start the cleanup of a service whose running
+consumer cleanup it stopped waiting for, nor of the services below it, while
+that consumer cleanup still runs. The consumer may still use them, for example
+to flush data into a pool. Each of them with cleanup work is a failure with
+`signal.reason`. Once the consumer cleanup settles, Kizuna cleans them up in
+the background, in dependency order and within
+`maxAsyncDisposalConcurrency`. `disposeAsync()` does not wait for this, and a
+failure goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. A
+consumer cleanup that never settles keeps them open. A consumer cleanup
 that never started, because the wait for its slot ended, runs no code that
 could use its dependencies, so Kizuna does not hold them back: each one still
 starts when a slot frees in time, otherwise it is a failure with

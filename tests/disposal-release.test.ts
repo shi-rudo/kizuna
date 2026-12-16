@@ -27,21 +27,21 @@ const nextTask = (): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, 0));
 
 /**
- * An abort leaves the dependencies of a consumer whose cleanup still runs
- * without cleanup. A container that is kept after its disposal must not keep
- * these values alive.
+ * An abort leaves the dependencies of a consumer whose cleanup still runs for
+ * later: they are cleaned up once that consumer finishes. A container that is
+ * kept after its disposal must not keep them alive beyond that.
  */
 describe("a container after a disposeAsync() that an abort stopped", () => {
-	it("keeps no reference to the values whose cleanup never started", async () => {
-		const abandoned: WeakRef<object>[] = [];
-		const tracked = (): object => {
-			const value = {};
-			abandoned.push(new WeakRef(value));
-			return value;
-		};
+	it("keeps no reference to a value below a consumer once its late cleanup ran", async () => {
+		let pool: WeakRef<object> | undefined;
+		const tracked = (): object => ({});
 		let finishConsumer: () => void = () => undefined;
 		const root = new ContainerBuilder()
-			.registerSingletonFactory("pool", tracked)
+			.registerSingletonFactory("pool", () => {
+				const value = {};
+				pool = new WeakRef(value);
+				return value;
+			})
 			.registerSingletonFactory("outbox", (current) => {
 				current.get("pool");
 				return {
@@ -75,24 +75,25 @@ describe("a container after a disposeAsync() that an abort stopped", () => {
 		await nextTask();
 		controller.abort(new Error("shutdown limit reached"));
 		await Promise.all(disposals);
+		await nextTask();
+		collectGarbage();
+
+		// The outbox cleanup can still finish, so the pool waits for it. The
+		// values below the request cleanup, which never finishes, wait as long
+		// as that cleanup exists; whether a runtime collects such a pending
+		// cleanup is up to the runtime.
+		expect(pool?.deref()).toBeDefined();
+
+		finishConsumer();
 		// Bun scans the stack conservatively, so a value can survive one run.
-		for (
-			let round = 0;
-			round < 5 && abandoned.some((value) => value.deref() !== undefined);
-			round++
-		) {
+		for (let round = 0; round < 5 && pool?.deref() !== undefined; round++) {
 			await nextTask();
 			collectGarbage();
 		}
 
-		expect(abandoned.map((value) => value.deref() === undefined)).toEqual([
-			true,
-			true,
-			true,
-		]);
+		expect(pool?.deref()).toBeUndefined();
 		// The test keeps both containers until here.
 		expect(() => scope.get("connection")).toThrow(ContainerDisposedError);
 		expect(() => root.get("pool")).toThrow(ContainerDisposedError);
-		finishConsumer();
 	});
 });

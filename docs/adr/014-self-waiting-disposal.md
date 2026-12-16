@@ -54,8 +54,11 @@ settles, so the limit still holds; a cleanup that still waits for a slot never
 starts. After an abort, the disposal starts no cleanup of a service whose
 consumer cleanup it stopped waiting for, also not of the services below it: a
 slow consumer may still write into them, and a closed pool would cut those
-writes off. These services stay open for good, because the container is
-disposed and releases them, and they are failures. A dependency whose
+writes off. These services are failures. Revised on 2026-12-16: once that
+consumer cleanup settles, the disposal cleans them up in the background, in
+dependency order and within the concurrency limit, and reports a failure as
+`UNAWAITED_CLEANUP_FAILED`. Before, they stayed open for good, which leaked a
+pooled connection for each request deadline on a scope disposal. A dependency whose
 consumers settled still starts its cleanup. A cleanup that the disposal
 stopped waiting for can run after the disposal settled. The caller chose to
 stop waiting, so the disposal reports these services instead of waiting for

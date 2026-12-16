@@ -180,8 +180,16 @@ class Transient {
 
 const diagnostics = {
 	level: "debug",
-	listener() {
+	listener(event) {
 		stats.listenerEvents++;
+		// A dependency below a consumer that an abort gave up on is cleaned up
+		// later; its failure arrives here instead of in the DisposalError.
+		if (
+			event.code === "UNAWAITED_CLEANUP_FAILED" &&
+			event.error instanceof HookFailure
+		) {
+			stats.hookFailuresReported++;
+		}
 		if (stats.listenerEvents % 10_000 === 0) {
 			throw new Error("listener failed");
 		}
@@ -472,7 +480,8 @@ if (stats.orderViolations > 0) {
 if (leaked !== 0) {
 	failures.push(`${leaked} resources were never cleaned up`);
 }
-// An abort leaves services open for good; each is a failure with the reason.
+// An abort leaves services open until the consumer that it gave up on
+// finishes; each is a failure with the reason.
 if (leftOpen < 0 || leftOpen > stats.abortFailures) {
 	failures.push(
 		`${leftOpen} resources of aborted disposals stayed open, but the aborts report only ${stats.abortFailures}`,

@@ -553,3 +553,124 @@ describe("disposeAsync() with an abort signal", () => {
 		await first;
 	});
 });
+
+describe("dependencies of a consumer that an aborted disposal stopped waiting for", () => {
+	const recorded = (name: string, events: string[]) => ({
+		async [Symbol.asyncDispose](): Promise<void> {
+			events.push(name);
+		},
+	});
+
+	it("are cleaned up in the background once that consumer finished, in order", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerSingletonFactory("repo", ["pool"], () =>
+				recorded("repo", events),
+			)
+			.registerSingletonFactory("consumer", ["repo"], () => hanging.value)
+			.build();
+		container.get("consumer");
+		const controller = new AbortController();
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("shutdown limit reached"));
+		await disposal;
+		expect(events).toEqual(["consumer:start"]);
+
+		hanging.settle().finish();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(events).toEqual(["consumer:start", "consumer:end", "repo", "pool"]);
+	});
+
+	it("stay open while that consumer never finishes", async () => {
+		const events: string[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerSingletonFactory("consumer", ["pool"], () => hanging.value)
+			.build();
+		container.get("consumer");
+		const controller = new AbortController();
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("shutdown limit reached"));
+		await disposal;
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		expect(events).toEqual(["consumer:start"]);
+	});
+
+	it("report a later cleanup failure as UNAWAITED_CLEANUP_FAILED", async () => {
+		const events: string[] = [];
+		const reported: DiagnosticEvent[] = [];
+		const hanging = gatedCleanup("consumer", events);
+		const failure = new Error("pool close failed");
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					throw failure;
+				},
+			}))
+			.registerSingletonFactory("consumer", ["pool"], () => hanging.value)
+			.build({ diagnostics: { listener: (event) => reported.push(event) } });
+		container.get("consumer");
+		const controller = new AbortController();
+		const disposal = rejection(
+			container.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("shutdown limit reached"));
+		await disposal;
+
+		hanging.settle().finish();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(reported).toContainEqual(
+			expect.objectContaining({
+				code: "UNAWAITED_CLEANUP_FAILED",
+				serviceKey: "pool",
+				error: failure,
+			}),
+		);
+	});
+
+	it("are cleaned up once a pending async consumer without a cleanup hook settles", async () => {
+		let releases = 0;
+		let finishCreation: () => void = () => undefined;
+		const container = new ContainerBuilder()
+			.registerScopedFactory("uow", () => ({
+				async [Symbol.asyncDispose](): Promise<void> {
+					releases++;
+				},
+			}))
+			.registerScopedFactory("repo", ["uow"], async (uow) => {
+				await new Promise<void>((resolve) => {
+					finishCreation = resolve;
+				});
+				return { uow };
+			})
+			.build();
+		const scope = container.startScope();
+		scope.get("repo").catch(() => undefined);
+		const controller = new AbortController();
+		const disposal = rejection(
+			scope.disposeAsync({ signal: controller.signal }),
+		);
+		await flushMicrotasks();
+		controller.abort(new Error("request deadline"));
+		await disposal;
+		expect(releases).toBe(0);
+
+		finishCreation();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(releases).toBe(1);
+	});
+});
