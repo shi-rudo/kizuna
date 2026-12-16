@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, interfaceToken } from "../src";
 
 /** A function that is also a thenable and rejects with `error`. */
 const rejectingCallableThenable = (error: Error) =>
@@ -155,5 +155,110 @@ describe("a dependency that is a Promise whose own then is not callable", () => 
 		// The dependency is a plain value for Kizuna, so the consumer got the
 		// pool in another way and owns it.
 		expect(cleanups).toBe(1);
+	});
+});
+
+/** A lazy query: awaiting it runs the query. */
+class Query {
+	static runs = 0;
+	disposed = false;
+	where(): this {
+		return this;
+	}
+	// biome-ignore lint/suspicious/noThenProperty: the test needs a thenable class
+	then<T>(resolve: (rows: string[]) => T): Promise<T> {
+		Query.runs++;
+		return Promise.resolve(["row"]).then(resolve);
+	}
+	dispose(): void {
+		this.disposed = true;
+	}
+}
+
+describe("an instance of a registered class that has a then method", () => {
+	const QueryToken = interfaceToken<Query>()("QueryToken");
+
+	it.each([
+		[
+			"a singleton",
+			(c: { get(key: "query"): Query }) => c.get("query"),
+			"singleton",
+		],
+		[
+			"a scoped service",
+			(c: { get(key: "query"): Query }) => c.get("query"),
+			"scoped",
+		],
+		[
+			"a transient",
+			(c: { get(key: "query"): Query }) => c.get("query"),
+			"transient",
+		],
+	] as const)("is returned as the instance for %s, without running it", async (_, get, lifetime) => {
+		Query.runs = 0;
+		const builder = new ContainerBuilder();
+		const container = (
+			lifetime === "singleton"
+				? builder.registerSingleton("query", Query)
+				: lifetime === "scoped"
+					? builder.registerScoped("query", Query)
+					: builder.registerTransient("query", Query)
+		).build();
+		const owner = lifetime === "scoped" ? container.startScope() : container;
+
+		const query = get(owner as never);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(query).toBeInstanceOf(Query);
+		expect(Query.runs).toBe(0);
+	});
+
+	it("is returned as the instance for an interface registration", async () => {
+		Query.runs = 0;
+		const container = new ContainerBuilder()
+			.registerSingletonInterface(QueryToken, Query)
+			.build();
+
+		const query = container.get(QueryToken);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(query).toBeInstanceOf(Query);
+		expect(Query.runs).toBe(0);
+	});
+
+	it("is not run when an async consumer resolves it", async () => {
+		Query.runs = 0;
+		const container = new ContainerBuilder()
+			.registerSingleton("query", Query)
+			.registerSingletonFactory("report", async (current) => {
+				const query = current.get("query");
+				await null;
+				return { query };
+			})
+			.build();
+
+		const report = await container.get("report");
+
+		expect(report.query).toBeInstanceOf(Query);
+		expect(Query.runs).toBe(0);
+	});
+
+	it("is cleaned up through its own hook, once", async () => {
+		const container = new ContainerBuilder()
+			.registerSingleton("query", Query)
+			.build();
+		const query = container.get("query");
+
+		await container.disposeAsync();
+
+		expect(query.disposed).toBe(true);
+	});
+
+	it("can still be awaited by the caller", async () => {
+		const container = new ContainerBuilder()
+			.registerSingleton("query", Query)
+			.build();
+
+		expect(await container.get("query")).toEqual(["row"]);
 	});
 });

@@ -157,13 +157,33 @@ export function hasCleanupHook(value: unknown): boolean {
 }
 
 /**
+ * The instances that a registered class constructed. `new` never returns a
+ * Promise, so such an instance is a plain value, also when its class has a
+ * `then` method, for example a lazy query.
+ */
+const constructed = new WeakSet<object>();
+
+/** Marks an instance that a registered class constructed. @internal */
+export function markConstructed<T>(instance: T): T {
+	// `new` always returns an object.
+	constructed.add(instance as object);
+	return instance;
+}
+
+/** True for an instance that a registered class constructed. @internal */
+export function isConstructed(value: object): boolean {
+	return constructed.has(value);
+}
+
+/**
  * Returns true for a value with a callable `then`. A `then` getter that throws
- * makes the value a plain value, as in `observePromiseRejection()`.
+ * makes the value a plain value, as in `observePromiseRejection()`. So does
+ * an instance that a registered class constructed.
  *
  * @internal
  */
 export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-	if (!isObjectLike(value)) {
+	if (!isObjectLike(value) || isConstructed(value)) {
 		return false;
 	}
 	let then: unknown;

@@ -1,5 +1,5 @@
 import type { ObservedFactoryValue } from "../../api/contracts/types.js";
-import { ignoreUnawaitedFailure } from "./async-dispose.js";
+import { ignoreUnawaitedFailure, isConstructed } from "./async-dispose.js";
 
 /**
  * A failed resolution leaves no caller to handle this Promise. Observe it
@@ -58,7 +58,8 @@ export function observePromiseRejection<T>(
 ): ObservedFactoryValue<T> {
 	if (
 		value === null ||
-		(typeof value !== "object" && typeof value !== "function")
+		(typeof value !== "object" && typeof value !== "function") ||
+		isConstructed(value)
 	) {
 		return value as ObservedFactoryValue<T>;
 	}
