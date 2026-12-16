@@ -28,7 +28,8 @@
  *   })
  *   .build();
  *
- * const userService = container.get('UserService'); // Type: UserService ✅
+ * const scope = container.startScope();
+ * const userService = scope.get('UserService');    // Type: UserService ✅
  * const database = container.get(Database);        // Type: IDatabase ✅
  * const config = container.get('Config');          // Type: { env: string; debug: boolean } ✅
  * ```

@@ -20,7 +20,7 @@ the public builder and container types.
 
 ## Context
 
-A scoped service needs one value for each root container or child scope.
+A scoped service needs one value for each scope.
 Singleton values must stay shared. Transient values must remain untracked.
 
 The container can implement scopes with parent lookup chains or with replicated

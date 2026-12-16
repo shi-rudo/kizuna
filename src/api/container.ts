@@ -792,12 +792,6 @@ export class Container<TRegistry extends ServiceRegistry>
 		return values;
 	}
 
-	/**
-	 * Returns the error to throw for a failed resolution of a key. A cycle error
-	 * and a captive dependency error keep their chain unwrapped. A disposal error stays unwrapped only when this
-	 * container itself is disposed; otherwise the caller needs the key of the
-	 * service that met another disposed container.
-	 */
 	/** The error for a scoped service that this container must not resolve. */
 	private scopedRejection(chain: string[]): Error {
 		return this.owner
@@ -805,6 +799,13 @@ export class Container<TRegistry extends ServiceRegistry>
 			: new ScopeRequiredError(chain);
 	}
 
+	/**
+	 * Returns the error to throw for a failed resolution of a key. A cycle
+	 * error, a captive dependency error, and a scope required error keep their
+	 * chain unwrapped. A disposal error stays unwrapped only when this
+	 * container itself is disposed; otherwise the caller needs the key of the
+	 * service that met another disposed container.
+	 */
 	private resolutionFailure(
 		key: string,
 		error: unknown,

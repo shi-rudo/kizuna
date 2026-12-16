@@ -168,9 +168,12 @@ type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
  *
  * // Fully type-safe resolution
  * const logger = container.get('Logger');        // Type: ConsoleLogger
- * const userService = container.get('UserService'); // Type: UserService
  * const database = container.get(Database);      // Type: IDatabase
  * const config = container.get('Config');        // Type: { env: string; debug: boolean }
+ *
+ * // Scoped services resolve from a scope
+ * const scope = container.startScope();
+ * const userService = scope.get('UserService');  // Type: UserService
  * ```
  *
  */
