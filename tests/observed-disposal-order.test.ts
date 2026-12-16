@@ -1350,4 +1350,39 @@ describe("a transient service that a consumer looks up after its creation", () =
 
 		expect(events).toEqual(["outbox", "pool"]);
 	});
+
+	it("orders a late value after what a running transient looked up when the transient edge closes a cycle", async () => {
+		const events: string[] = [];
+		let poolOpen = true;
+		let disposal: Promise<void> | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory(
+				"pool",
+				() => ({
+					async [Symbol.asyncDispose](): Promise<void> {
+						events.push("pool");
+						poolOpen = false;
+					},
+				}),
+				"client",
+			)
+			.registerTransientFactory("client", (current) => {
+				const pool = current.get("pool");
+				disposal = current.disposeAsync();
+				return { pool };
+			})
+			.registerSingletonFactory("outbox", (current) => ({
+				client: current.get("client"),
+				async [Symbol.asyncDispose](): Promise<void> {
+					await new Promise((resolve) => setTimeout(resolve, 0));
+					events.push(poolOpen ? "outbox" : "outbox:pool-closed");
+				},
+			}))
+			.build();
+
+		expect(() => container.get("outbox")).toThrow(ContainerDisposedError);
+		await disposal;
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
 });

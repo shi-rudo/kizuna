@@ -53,6 +53,8 @@ export class ServiceCatalog {
 	private readonly owners: (Set<string> | undefined)[] = [];
 	/** The values that each level of `creating` resolved so far. */
 	private readonly resolved: Set<unknown>[] = [];
+	/** True for the level of a transient creation, which passes its keys on. */
+	private readonly carries: boolean[] = [];
 	// The observed dependencies and the new lookups of a transient creation
 	// outside any cached creation. A cached creation records the lookups of a
 	// transient inside it as its own.
@@ -117,7 +119,8 @@ export class ServiceCatalog {
 	/**
 	 * Adds the new lookups of running creations and returns what it added. A
 	 * running step has no owner: its key and its lookups so far count for the
-	 * next creation below it.
+	 * next creation below it. A running transient creation keeps its keys and
+	 * passes them on as well, as it does when it succeeds.
 	 */
 	private addRunningLookups(): [Set<string>, string][] {
 		const added: [Set<string>, string][] = [];
@@ -132,7 +135,9 @@ export class ServiceCatalog {
 						added.push([observed, key]);
 					}
 				}
-				above = [];
+				if (!this.carries[level]) {
+					above = [];
+				}
 			}
 		}
 		return added;
@@ -187,7 +192,7 @@ export class ServiceCatalog {
 	 */
 	track(observed: Set<string>, create: CollectStep, transparent = false): void {
 		try {
-			const level = this.collect(create, observed);
+			const level = this.collect(create, observed, transparent);
 			for (const key of level.keys) {
 				this.record(observed, key);
 			}
@@ -293,18 +298,21 @@ export class ServiceCatalog {
 	private collect(
 		run: CollectStep,
 		observed?: Set<string>,
+		carries = false,
 	): { keys: Set<string>; values: Set<unknown> } {
 		const keys = new Set<string>();
 		const values = new Set<unknown>();
 		this.creating.push(keys);
 		this.owners.push(observed);
 		this.resolved.push(values);
+		this.carries.push(carries);
 		try {
 			run(values);
 		} finally {
 			this.creating.pop();
 			this.owners.pop();
 			this.resolved.pop();
+			this.carries.pop();
 		}
 		return { keys, values };
 	}

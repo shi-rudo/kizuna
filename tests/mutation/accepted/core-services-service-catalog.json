@@ -362,12 +362,48 @@
 			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
 		},
 		{
+			"mutator": "ConditionalExpression",
+			"original": "!this.carries[level]",
+			"replacement": "false",
+			"context": ["}", "if (!this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "Without the reset, a creation below a running cached creation also gets that creation's lookups so far, for this plan only. The creation below already reaches them through the key of the running creation, which its step puts on its level, so the order of the late values stays the same."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ above = []; }",
+			"replacement": "{}",
+			"context": ["}", "if (!this.carries[level]) {", "above = [];"],
+			"kind": "equivalent",
+			"reason": "Without the reset, a creation below a running cached creation also gets that creation's lookups so far, for this plan only. The creation below already reaches them through the key of the running creation, which its step puts on its level, so the order of the late values stays the same."
+		},
+		{
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
-			"context": ["}", "above = [];", "}"],
+			"context": ["if (!this.carries[level]) {", "above = [];", "}"],
 			"kind": "equivalent",
 			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"observed?: Set<string>,",
+				"carries = false,",
+				"): { keys: Set<string>; values: Set<unknown> } {"
+			],
+			"kind": "equivalent",
+			"reason": "Every level then passes its keys on during a plan. Without the reset, a creation below a running cached creation also gets that creation's lookups so far, for this plan only. The creation below already reaches them through the key of the running creation, which its step puts on its level, so the order of the late values stays the same."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "this.carries.pop();",
+			"replacement": ";",
+			"context": ["this.resolved.pop();", "this.carries.pop();", "}"],
+			"kind": "equivalent",
+			"reason": "A stale flag only lets a level pass its keys on during a plan. Without the reset, a creation below a running cached creation also gets that creation's lookups so far, for this plan only. The creation below already reaches them through the key of the running creation, which its step puts on its level, so the order of the late values stays the same."
 		}
 	]
 }
