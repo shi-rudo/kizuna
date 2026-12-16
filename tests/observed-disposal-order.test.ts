@@ -1248,4 +1248,58 @@ describe("a transient service that a consumer looks up after its creation", () =
 
 		expect(startedWhileConsumerRuns).toEqual(["consumer:start"]);
 	});
+
+	it.each([
+		"before",
+		"after",
+	] as const)("keeps an observed edge of a created value when a transient registered %s it closes a cycle", (position) => {
+		const events: string[] = [];
+		let outboxOpen = true;
+		let builder = new ContainerBuilder();
+		const client = (current: { get(key: "registry"): unknown }) => ({
+			registry: current.get("registry"),
+		});
+		if (position === "before") {
+			builder = builder.registerTransientFactory(
+				"client",
+				client as never,
+			) as never;
+		}
+		builder = builder.registerSingletonFactory(
+			"registry",
+			(current: { get(key: string): unknown }) => {
+				current.get("outbox");
+				return {
+					dispose(): void {
+						events.push(outboxOpen ? "registry" : "registry:outbox-closed");
+					},
+				};
+			},
+		) as never;
+		if (position === "after") {
+			builder = builder.registerTransientFactory(
+				"client",
+				client as never,
+			) as never;
+		}
+		const container = (builder as any)
+			.registerSingletonFactory(
+				"outbox",
+				(current: { get(key: string): unknown }) => ({
+					connect: () => current.get("client"),
+					dispose(): void {
+						outboxOpen = false;
+						events.push("outbox");
+					},
+				}),
+				"client",
+			)
+			.build();
+		container.get("registry");
+		container.get("outbox").connect();
+
+		container.dispose();
+
+		expect(events).toEqual(["registry", "outbox"]);
+	});
 });

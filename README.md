@@ -262,11 +262,15 @@ one. Kizuna compares the returned object with the values that the singleton,
 scoped, and borrowed services of the resolving container hold. A scope also
 compares it with the values that its root holds. For an `async` factory, the
 returned Promise and its settled value count. A transient value has no other
-owner, so the registration that returns it cleans it up. A value that the
-container does not hold yet, for example a module-level object, an element of
-another value, or a value from another container or another scope, belongs to
-the registration that returns it. Within one container, the first
+owner, so the registration that returns it cleans it up. A singleton or
+scoped value that the creation resolved through any container of the same
+root, also through another scope, is an alias too. Any other value belongs to
+the registration that returns it, for example a module-level object, an
+element of another value, a value from another root, or a value of another
+scope that the factory got after an `await`. Within one container, the first
 registration that returns such a value owns it, and the others are aliases.
+An alias does not count as held, so an object that a pool hands out again
+belongs to the registration that receives it next.
 
 A factory in the container form receives a container. A scoped or transient
 factory receives the container or scope that resolves the service. A singleton
