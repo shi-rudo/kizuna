@@ -52,8 +52,11 @@ its registration. This includes the keys that a transient service resolves
 while it is created inside that creation. A transient factory that receives
 the container also records its keys for its own registration, inside or
 outside a cached creation, so a consumer that declares the transient key and
-looks the value up later is cleaned before them. A transient that receives its
-declared dependencies records nothing: its keys are edges already. The edge is
+looks the value up later is cleaned before them. A transient that such a
+transient resolves records its own keys, and the outer one records the key of
+the inner one; a transient that receives its declared dependencies records
+nothing, so its lookups during its creation count for the transient or the
+creation around it. The edge is
 the same for every value of the registration, so a lookup in one scope also
 orders the services of other scopes.
 
