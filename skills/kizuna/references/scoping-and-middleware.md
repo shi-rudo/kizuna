@@ -8,22 +8,29 @@ Request scoping creates a fresh set of scoped service instances per request whil
 
 1. Call `container.startScope()` at request start.
 2. Use `scope.get()` / `scope.getAll()` to resolve services within the request.
-3. Call `scope.dispose()` (sync) or `await scope.disposeAsync()` (async) when the request completes.
+3. Call `await scope.disposeAsync()` in `finally`, after the work of the handler has finished.
 
 Scoped services share one instance within the scope. Different scopes get different instances. Singletons are shared across all scopes.
 
 Resolve scoped services only from a scope. By default, the root container throws a `ScopeRequiredError` (`code: 'SCOPE_REQUIRED'`) when it resolves a scoped service, also through a transient service or `getAll()`. Code outside a request, such as a background job, a queue consumer, or a script, starts its own scope too. `build({ rootScopedServices: 'allow' })` lets the root keep one value of each scoped service until the root is disposed. Every caller of the root shares that value.
 
-**Sync vs async disposal:** use `disposeAsync()` whenever any registered service has Promise-returning `dispose()` or implements `[Symbol.asyncDispose]` (DB connection pools, file handles, transaction rollback, queue producers). The sync variant starts async cleanup but cannot wait for it, and its `DisposalError` then contains a `TypeError`. Some framework hooks (Express `res.on('finish')`, Fastify `done`-callback hooks) cannot `await` directly; those are noted inline.
+**Dispose only when nothing can still use the scope.** Never dispose a request scope from a response event, a response hook, or a stream callback:
+
+- Express `res.on('finish')` and the Fastify `onResponse` hook do not fire when the client aborts the request. The scope and its pooled database connection are never released, and the pool runs out of connections.
+- `res.on('close')` fires on an abort while the handler can still run. The connection goes back to the pool, but the handler still uses it. With a pool that reuses connection objects, the handler can then write into and commit the transaction of another request.
+
+Where the middleware can `await next()` (Hono, the NestJS interceptor below), dispose in `finally` after `await next()`. Where `next()` does not wait for the handler (Express), or where only hooks exist (Fastify), wrap each route handler in a `withScope()` helper that disposes in `finally`.
+
+**Sync vs async disposal:** use `disposeAsync()` for request scopes, and log its rejection when no caller receives it. `dispose()` is suitable only for a scope whose cleanup hooks are all synchronous. With a Promise-returning `dispose()` or `[Symbol.asyncDispose]` (DB connection pools, file handles, transaction rollback, queue producers), the sync variant starts async cleanup but cannot wait for it, and it throws a `DisposalError` that contains a `TypeError`. In an event handler, that error can end the process.
 
 ## Which framework pattern
 
 | Framework | Scope creation | Scope access | Disposal trigger |
 | --- | --- | --- | --- |
-| Express | `app.use()` middleware | `req.scope` | `res.on('finish')` |
-| Hono | `app.use('*')` middleware | `c.get('scope')` via typed context | After `await next()` |
-| Fastify | `onRequest` hook | `request.scope` via decorator | `onResponse` hook |
-| NestJS | Interceptor or guard | `request.scope` | Interceptor `finalize()` |
+| Express | `withScope()` route wrapper | `req.scope` | `finally` after the handler |
+| Hono | `app.use('*')` middleware | `c.get('scope')` via typed context | `finally` after `await next()` |
+| Fastify | `withScope()` route wrapper | `request.scope` via decorator | `finally` after the handler |
+| NestJS | Interceptor | `request.kizunaScope` | `finally` after the handler's result |
 
 ## Shared container setup
 
@@ -67,28 +74,93 @@ const builder = new ContainerBuilder()
 export const container = builder.build();
 ```
 
+## Shared shutdown helpers
+
+A graceful shutdown stops accepting requests, waits for the running requests and their scope disposals, and then disposes the root container. Closing the server is not enough: it waits for open connections, not for handlers. An aborted request closes its connection while its handler can still run. The examples below track the work of each request with `track()` and wait for it with `drain()`.
+
+```typescript
+// lib/in-flight.ts
+const inFlight = new Set<Promise<unknown>>();
+
+// Tracks the work of one request: the handler and its scope disposal.
+export function track<T>(work: Promise<T>): Promise<T> {
+  inFlight.add(work);
+  const forget = () => {
+    inFlight.delete(work);
+  };
+  work.then(forget, forget);
+  return work;
+}
+
+// Waits until all tracked work has settled. Rejects when the signal aborts.
+export function drain(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    void (async () => {
+      while (inFlight.size > 0) {
+        await Promise.allSettled(inFlight);
+      }
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    })();
+  });
+}
+
+// Runs the shutdown steps with one deadline.
+export async function withDeadline(
+  ms: number,
+  steps: (signal: AbortSignal) => Promise<void>,
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), ms);
+  try {
+    await steps(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+```
+
+`withDeadline()` uses `setTimeout()` because an `AbortSignal.timeout()` timer does not keep the process alive, so a stuck cleanup can end the process before the deadline without an error. If the deadline passes while requests still run, `drain()` rejects and the root container stays undisposed: the running handlers can still use its singletons. Exit with a failure code in that case.
+
 ## Express
 
 ```typescript
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { container } from './lib/container';
+import { drain, track, withDeadline } from './lib/in-flight';
 
 const app = express();
 
-// Scope middleware — creates and disposes scope per request.
-// res.on('finish') is a sync callback that cannot await; if services have
-// async cleanup, fire-and-forget disposeAsync(). Handle the rejection here.
-app.use((req, res, next) => {
-  req.scope = container.startScope();
-  res.on('finish', () => {
-    void req.scope.disposeAsync().catch((err) => {
-      console.error('Async scope disposal failed:', err);
-    });
-  });
-  next();
-});
+// Express does not wait for a route handler after a middleware calls next(),
+// so a middleware cannot dispose the scope at the right time. Wrap each route
+// handler instead. The scope lives until the handler has finished.
+function withScope(handler: (req: Request, res: Response) => Promise<void>) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    void track((async () => {
+      const scope = container.startScope();
+      req.scope = scope;
+      try {
+        await handler(req, res);
+      } catch (err) {
+        next(err);
+      } finally {
+        // Nothing uses the scope anymore. Log the rejection: the response
+        // can already be sent, so no other code reports it.
+        await scope.disposeAsync().catch((err: unknown) => {
+          console.error('Async scope disposal failed:', err);
+        });
+      }
+    })());
+  };
+}
 
-app.get('/users/:id', (req, res) => {
+app.get('/users/:id', withScope(async (req, res) => {
   const userRepo = req.scope.get('userRepository');
   const audit = req.scope.get('auditTrail');
   const requestId = req.scope.get('requestId');
@@ -97,7 +169,7 @@ app.get('/users/:id', (req, res) => {
   audit.record(`user.read:${req.params.id} [${requestId}]`);
 
   res.json(user);
-});
+}));
 
 // Multi-registration: run all middleware handlers
 app.use((req, res, next) => {
@@ -106,15 +178,22 @@ app.use((req, res, next) => {
   next();
 });
 
-// Graceful shutdown: stop accepting requests, let the running requests
-// finish and dispose their scopes, then dispose the root. Once the root starts
-// its disposal, a scope cannot resolve services anymore.
+// Graceful shutdown: stop accepting requests, wait for the running requests
+// and their scope disposals, then dispose the root. Once the root starts its
+// disposal, a scope cannot resolve services anymore.
 const server = app.listen(3000);
-process.on('SIGTERM', () => {
-  server.close(async () => {
-    await container.disposeAsync(); // Awaits async singleton cleanup (DB pools).
+process.once('SIGTERM', async () => {
+  try {
+    await withDeadline(5000, async (signal) => {
+      server.close(); // Stop accepting new connections.
+      await drain(signal); // Wait for running handlers and their scope disposals.
+      await container.disposeAsync({ signal }); // Awaits async singleton cleanup (DB pools).
+    });
     process.exit(0);
-  });
+  } catch (err) {
+    console.error('Shutdown failed:', err); // The timeout or a DisposalError
+    process.exit(1);
+  }
 });
 
 // TypeScript: extend the Request type
@@ -182,50 +261,70 @@ app.use('*', async (c, next) => {
 export default app;
 ```
 
-**Hono-Besonderheit:** `try/finally` um `await next()` ist sicherer als `scope.dispose()` nach `next()` — garantiert Disposal auch bei Fehlern.
+**Hono note:** Put `await next()` in `try`/`finally`. Do not call `scope.dispose()` on the line after `next()`. `finally` also disposes the scope when a handler throws. On Node, Bun, and Deno, wrap the middleware body in `track()` if your shutdown drains requests.
 
 ## Fastify
 
 ```typescript
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { container } from './lib/container';
+import { drain, track, withDeadline } from './lib/in-flight';
 
 const fastify = Fastify();
 
 // Decorator for type safety
 fastify.decorateRequest('scope', null);
 
-// Scope hooks
-fastify.addHook('onRequest', (request, reply, done) => {
-  request.scope = container.startScope();
-  done();
-});
+// Wrap each route handler. Fastify sends the return value after the handler
+// has finished, and the scope is disposed before that. Do not dispose in an
+// onResponse hook: Fastify does not run it for a request that the client aborts.
+function withScope<T>(
+  handler: (request: FastifyRequest, reply: FastifyReply) => Promise<T>,
+) {
+  return (request: FastifyRequest, reply: FastifyReply): Promise<T> =>
+    track((async () => {
+      const scope = container.startScope();
+      request.scope = scope;
+      try {
+        return await handler(request, reply);
+      } finally {
+        await scope.disposeAsync().catch((err: unknown) => {
+          request.log.error({ err }, 'scope dispose failed');
+        });
+      }
+    })());
+}
 
-// onResponse uses a `done` callback rather than returning a Promise, so we
-// chain disposeAsync via .then/.catch. Use scope.dispose() (sync) if all
-// services are synchronous.
-fastify.addHook('onResponse', (request, reply, done) => {
-  request.scope.disposeAsync()
-    .catch((err) => request.log.error({ err }, 'scope dispose failed'))
-    .finally(() => done());
-});
-
-fastify.get('/users/:id', (request, reply) => {
+fastify.get('/users/:id', withScope(async (request) => {
+  const { id } = request.params as { id: string };
   const userRepo = request.scope.get('userRepository');
   const audit = request.scope.get('auditTrail');
   const requestId = request.scope.get('requestId');
 
-  const user = userRepo.findById((request.params as any).id);
-  audit.record(`user.read:${(request.params as any).id} [${requestId}]`);
+  const user = userRepo.findById(id);
+  audit.record(`user.read:${id} [${requestId}]`);
 
-  reply.send(user);
+  return user;
+}));
+
+// Graceful shutdown: fastify.close() stops accepting requests and closes the
+// server. Then onClose waits for the running handlers and their scope
+// disposals, and disposes the root.
+fastify.addHook('onClose', async (instance) => {
+  try {
+    await withDeadline(5000, async (signal) => {
+      await drain(signal);
+      await container.disposeAsync({ signal });
+    });
+  } catch (err) {
+    instance.log.error({ err }, 'shutdown failed'); // The timeout or a DisposalError
+    process.exitCode = 1;
+  }
 });
 
-// Graceful shutdown — awaits async singleton cleanup before Fastify exits.
-fastify.addHook('onClose', (instance, done) => {
-  container.disposeAsync()
-    .catch((err) => instance.log.error({ err }, 'container dispose failed'))
-    .finally(() => done());
+process.once('SIGTERM', async () => {
+  await fastify.close();
+  process.exit();
 });
 
 // TypeScript: extend request
@@ -236,11 +335,11 @@ declare module 'fastify' {
 }
 ```
 
-**Fastify-Besonderheit:** `onResponse` wird auch bei Fehlern aufgerufen — Disposal ist zuverlässig. `onClose` Hook eignet sich für Container-Dispose beim Shutdown.
+**Fastify note:** Fastify does not run `onResponse` for a request that the client aborts, so do not dispose a request scope there. Create the scope in the handler, or use a per-route wrapper such as `withScope()`. Use the `onClose` hook to wait for running requests and to dispose the root container at shutdown.
 
-## NestJS (Hybrid — Kizuna neben NestJS DI)
+## NestJS (hybrid: Kizuna next to the NestJS container)
 
-Kizuna ersetzt nicht den NestJS-eigenen DI-Container. Dieses Pattern nutzt Kizuna für spezifische Module neben NestJS.
+Kizuna does not replace the NestJS dependency injection container. This pattern uses Kizuna for specific modules next to NestJS.
 
 ```typescript
 // lib/kizuna-container.ts
@@ -263,20 +362,33 @@ import {
   ExecutionContext,
   CallHandler,
 } from '@nestjs/common';
-import { Observable, tap } from 'rxjs';
+import { from, lastValueFrom, Observable } from 'rxjs';
 import { kizunaContainer } from './lib/kizuna-container';
+import { track } from './lib/in-flight';
 
 @Injectable()
 export class KizunaScopeInterceptor implements NestInterceptor {
-  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest();
-    request.kizunaScope = kizunaContainer.startScope();
+    return from(track(this.handle(request, next)));
+  }
 
-    return next.handle().pipe(
-      tap({
-        finalize: () => request.kizunaScope.dispose(),
-      }),
-    );
+  private async handle(
+    request: { kizunaScope?: ReturnType<typeof kizunaContainer.startScope> },
+    next: CallHandler,
+  ): Promise<unknown> {
+    const scope = kizunaContainer.startScope();
+    request.kizunaScope = scope;
+    try {
+      // Wait for the result of the handler. Do not dispose in a stream
+      // callback such as finalize(): it cannot await the disposal, so its
+      // errors get lost and the shutdown cannot wait for it.
+      return await lastValueFrom(next.handle(), { defaultValue: undefined });
+    } finally {
+      await scope.disposeAsync().catch((err: unknown) => {
+        console.error('Async scope disposal failed:', err);
+      });
+    }
   }
 }
 ```
@@ -313,7 +425,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // On SIGTERM, Nest closes the HTTP server and then calls
-  // onApplicationShutdown(). Running requests can finish first.
+  // onApplicationShutdown().
   app.enableShutdownHooks();
 
   await app.listen(3000);
@@ -324,22 +436,28 @@ async function bootstrap() {
 // kizuna-shutdown.service.ts — register it as a provider in AppModule
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { kizunaContainer } from './lib/kizuna-container';
+import { drain, withDeadline } from './lib/in-flight';
 
 @Injectable()
 export class KizunaShutdown implements OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
-    // A scope cannot resolve services once the root starts its disposal.
-    await kizunaContainer.disposeAsync();
+    await withDeadline(5000, async (signal) => {
+      // The closed server does not wait for the handler of an aborted
+      // request, so wait for the tracked requests first.
+      await drain(signal);
+      // A scope cannot resolve services once the root starts its disposal.
+      await kizunaContainer.disposeAsync({ signal });
+    });
   }
 }
 ```
 
-**Wann NestJS + Kizuna Sinn ergibt:**
-- Migration: Schrittweise Teile von NestJS DI zu Kizuna verlagern
-- Multi-Registration: NestJS hat kein `getAll()` — Kizuna schon
-- Framework-agnostische Module: Services die auch außerhalb von NestJS laufen sollen
+**When NestJS + Kizuna makes sense:**
+- Migration: move parts of the NestJS dependency injection to Kizuna step by step
+- Multi-registration: NestJS has no `getAll()`, Kizuna has
+- Framework-independent modules: services that must also run outside NestJS
 
-**Wann NICHT:** Wenn die gesamte App NestJS ist und du keinen Vorteil aus Kizunas Features ziehst. Zwei DI-Container sind Overhead.
+**When not:** The whole app is NestJS, and you get no benefit from the Kizuna features. Two dependency injection containers add overhead.
 
 ## What lives where
 

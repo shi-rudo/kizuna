@@ -21,14 +21,14 @@ TanStack Start has server middleware, loaders, and actions — each with differe
 
 **Key decision:** Use middleware when parallel loaders need to share scoped services (e.g., same DB transaction). Use per-function scopes when isolation is preferred.
 
-**Sync vs async disposal:** the examples below use `scope.dispose()` for brevity. If your services have async cleanup (DB pool teardown, transaction rollback, file handle close, anything where `dispose()` returns a Promise or `[Symbol.asyncDispose]` is implemented), use `await scope.disposeAsync()` instead — the sync variant invokes async handlers but does not await them. For shared DB transactions in particular, awaiting disposal ensures rollback/commit completes before the request resolves.
+**Sync vs async disposal:** the examples below use `await scope.disposeAsync()` in `finally`, after `await next()` or after the work of the handler. It waits for async cleanup (DB pool teardown, transaction rollback, file handle close, anything where `dispose()` returns a Promise or `[Symbol.asyncDispose]` is implemented). For shared DB transactions in particular, awaiting disposal ensures rollback/commit completes before the request resolves. Use `scope.dispose()` only for a scope whose cleanup hooks are all synchronous; with an async hook it cannot wait and throws a `DisposalError`.
 
 ```
 Middleware scope (shared):
   Request → Middleware creates scope
               ├── Loader A → scope.get('tx') ─┐
               ├── Loader B → scope.get('tx') ─┤ same transaction
-              └── finally → scope.dispose()
+              └── finally → await scope.disposeAsync()
 
 Per-function scope (isolated):
   Request → Loader A → own scope → dispose
@@ -51,9 +51,9 @@ export const withScope = createMiddleware().server(async ({ next }) => {
     const result = await next({ context: { scope } });
     return result;
   } finally {
-    // Default to async: awaits cleanup (e.g. transaction rollback/commit)
-    // before the request resolves. If your container only registers services
-    // with synchronous dispose() (or none), use `scope.dispose()` instead.
+    // Runs after next() has finished. Awaits cleanup (e.g. transaction
+    // rollback/commit) before the request resolves. Use `scope.dispose()`
+    // only if every cleanup hook of the scope is synchronous.
     await scope.disposeAsync();
   }
 });
@@ -113,7 +113,7 @@ const getUser = createServerFn({ method: 'GET' })
       const userService = scope.get('userService');
       return userService.findById(data.id);
     } finally {
-      scope.dispose();
+      await scope.disposeAsync();
     }
   });
 ```
@@ -134,7 +134,7 @@ const getUser = createServerFn({ method: 'GET' })
 
 | Concern | Express | TanStack Start |
 | --- | --- | --- |
-| Scope creation | Middleware `app.use()` | `createMiddleware().server()` |
+| Scope creation | `withScope()` route wrapper | `createMiddleware().server()` |
 | Scope sharing | Via `req.scope` | Via middleware `context` |
-| Disposal trigger | `res.on('finish')` | `finally` block in middleware |
+| Disposal trigger | `finally` in a route handler wrapper | `finally` block in middleware |
 | Parallel loaders | N/A | Share scope via middleware context |
