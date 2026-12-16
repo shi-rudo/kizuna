@@ -8,6 +8,7 @@ import type {
 	ServiceBuilder,
 } from "../contracts.js";
 import { InvalidRegistrationError, InvalidServiceKeyError } from "../errors.js";
+import { markConstructed } from "../services/async-dispose.js";
 import { ServiceWrapper } from "../services/service-wrapper.js";
 
 /**
@@ -36,9 +37,8 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 				`Service '${this.serviceName}' needs a class`,
 			);
 		}
-		this.useFactory(
-			dependencies,
-			(...args: any[]) => new constructorType(...args),
+		this.useFactory(dependencies, (...args: any[]) =>
+			markConstructed(new constructorType(...args), constructorType),
 		);
 	}
 

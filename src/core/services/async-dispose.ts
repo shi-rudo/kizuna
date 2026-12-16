@@ -157,13 +157,48 @@ export function hasCleanupHook(value: unknown): boolean {
 }
 
 /**
+ * The instances that a registered class constructed. Such an instance is a
+ * plain value, also when its class has a `then` method, for example a lazy
+ * query. All copies of the package share the set, as they share borrowing.
+ */
+const sharedKey = Symbol.for("@shirudo/kizuna.constructed.v1");
+const constructed = ((): WeakSet<object> => {
+	const shared = globalThis as { [sharedKey]?: WeakSet<object> };
+	try {
+		shared[sharedKey] ??= new WeakSet<object>();
+		return shared[sharedKey];
+	} catch {
+		// A frozen globalThis: this copy keeps its own set.
+		return new WeakSet<object>();
+	}
+})();
+
+/**
+ * Marks an instance of `type`. A constructor can return another object, for
+ * example a Promise; that value keeps its own handling.
+ * @internal
+ */
+export function markConstructed<T>(instance: T, type: Function): T {
+	if (instance instanceof type && !(instance instanceof Promise)) {
+		constructed.add(instance as object);
+	}
+	return instance;
+}
+
+/** True for an instance that a registered class constructed. @internal */
+export function isConstructed(value: object): boolean {
+	return constructed.has(value);
+}
+
+/**
  * Returns true for a value with a callable `then`. A `then` getter that throws
- * makes the value a plain value, as in `observePromiseRejection()`.
+ * makes the value a plain value, as in `observePromiseRejection()`. So does
+ * an instance that a registered class constructed.
  *
  * @internal
  */
 export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-	if (!isObjectLike(value)) {
+	if (!isObjectLike(value) || isConstructed(value)) {
 		return false;
 	}
 	let then: unknown;

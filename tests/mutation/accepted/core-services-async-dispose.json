@@ -1,0 +1,17 @@
+{
+	"file": "src/core/services/async-dispose.ts",
+	"survivors": [
+		{
+			"mutator": "StringLiteral",
+			"original": "\"@shirudo/kizuna.constructed.v1\"",
+			"replacement": "\"\"",
+			"context": [
+				"*/",
+				"const sharedKey = Symbol.for(\"@shirudo/kizuna.constructed.v1\");",
+				"const constructed = ((): WeakSet<object> => {"
+			],
+			"kind": "equivalent",
+			"reason": "Every copy of the package uses the same key, so the copies still share one set; only the name of the global registry key changes."
+		}
+	]
+}

@@ -8,7 +8,7 @@
 			"context": [
 				"if (",
 				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\")"
+				"(typeof value !== \"object\" && typeof value !== \"function\") ||"
 			],
 			"kind": "performance",
 			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
@@ -20,7 +20,7 @@
 			"context": [
 				"if (",
 				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\")"
+				"(typeof value !== \"object\" && typeof value !== \"function\") ||"
 			],
 			"kind": "performance",
 			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
@@ -32,7 +32,7 @@
 			"context": [
 				"if (",
 				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\")"
+				"(typeof value !== \"object\" && typeof value !== \"function\") ||"
 			],
 			"kind": "performance",
 			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
@@ -43,20 +43,8 @@
 			"replacement": "false",
 			"context": [
 				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\")",
-				") {"
-			],
-			"kind": "performance",
-			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ return value as ObservedFactoryValue<T>; }",
-			"replacement": "{}",
-			"context": [
-				"(typeof value !== \"object\" && typeof value !== \"function\")",
-				") {",
-				"return value as ObservedFactoryValue<T>;"
+				"(typeof value !== \"object\" && typeof value !== \"function\") ||",
+				"isConstructed(value)"
 			],
 			"kind": "performance",
 			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
