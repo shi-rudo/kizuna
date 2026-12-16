@@ -156,7 +156,7 @@ The values were measured on 2026-12-13, after the shutdown fixes for aliases and
 - Root entry, minified ESM, gzip: 11.66 KiB, budget 13.5 KiB
 - Shipped `dist/index.mjs`, gzip: 26.6 KiB, budget 30 KiB
 - Packed tarball: 250.9 KiB, budget 320 KiB
-- Unpacked package: 1122.2 KiB, budget 1280 KiB
+- Unpacked package: 1122.2 KiB, budget 1408 KiB
 
 Only the minified root entry has a strict budget. This value is the code that
 a consumer bundle receives, and it matters most in edge runtimes. A raise of
@@ -189,8 +189,10 @@ the last fixes before 1.0: the `UNDECLARED_DEPENDENCY` diagnostic event, and
 a scope whose lookups run opposite to those of another scope.
 
 On 2026-12-16, a maintainer also raised the packed tarball budget from
-288 KiB to 320 KiB, for the code, the declarations, and the documentation of
-the last fixes before 1.0.
+288 KiB to 320 KiB, and the unpacked package budget from 1280 KiB to
+1408 KiB, for the code, the declarations, and the documentation of the last
+fixes before 1.0. The source maps contain the source twice, so each line of
+source counts more than once.
 
 The other three budgets are 25 % above the values of 2026-11-16. Most of these
 values are source maps, comments, the README, and the agent skill. These
