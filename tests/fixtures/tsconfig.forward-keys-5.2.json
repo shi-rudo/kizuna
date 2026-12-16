@@ -6,7 +6,7 @@
 		"module": "esnext",
 		"moduleResolution": "bundler",
 		"lib": ["esnext", "dom"],
-		"skipLibCheck": true,
+		"skipLibCheck": false,
 		"types": [],
 		"paths": { "kizuna-under-test": ["../../dist/index.d.ts"] }
 	},
