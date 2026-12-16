@@ -14,6 +14,10 @@ cleanup, so a scope never closes a root singleton. Revised on 2026-12-16: the
 root container rejects a scoped service by default with a
 `ScopeRequiredError`; the build option `rootScopedServices: 'allow'` restores
 the earlier behavior, in which the root also acts as a scope for scoped values.
+Also revised on 2026-12-16: the alias rule compares a value with the values
+that the services of the resolving container hold (for a scope, also the
+values that its root holds), so a value that a factory returns after an
+`await` is also an alias.
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.

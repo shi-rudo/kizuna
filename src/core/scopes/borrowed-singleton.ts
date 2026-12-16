@@ -1,7 +1,10 @@
 import type {
 	BorrowedSingletonReference,
+	InstanceSource,
 	ServiceLifecycle,
 } from "../contracts.js";
+import { isPromiseLike } from "../services/async-dispose.js";
+import { whenFulfilled } from "../services/promise-value.js";
 
 /**
  * Resolves a singleton from another container without owning its value.
@@ -11,6 +14,8 @@ export class BorrowedSingletonLifecycle implements ServiceLifecycle {
 	readonly lifetime = "singleton" as const;
 	readonly valueOwnership = "borrowed" as const;
 	private reference: BorrowedSingletonReference | null;
+	/** The last value that the borrower holds. A retry in the source gives a new one. */
+	private held: unknown;
 
 	constructor(reference: BorrowedSingletonReference) {
 		this.reference = reference;
@@ -21,8 +26,21 @@ export class BorrowedSingletonLifecycle implements ServiceLifecycle {
 	 * disposal, and each scope of it, rejects the resolution before it reaches
 	 * this lifecycle, so the reference is always set here.
 	 */
-	getInstance<T>(): T {
-		return (this.reference as BorrowedSingletonReference).resolve() as T;
+	getInstance<T, TResolver>(
+		source: InstanceSource<TResolver>,
+		resolver: TResolver,
+	): T {
+		const value = (this.reference as BorrowedSingletonReference).resolve();
+		if (value !== this.held) {
+			this.held = value;
+			if (isPromiseLike(value)) {
+				// What a borrowed Promise settles to is the source's value too.
+				void whenFulfilled(value, (settled) => source.hold(resolver, settled));
+			} else {
+				source.hold(resolver, value);
+			}
+		}
+		return value as T;
 	}
 
 	createScope(): ServiceLifecycle {

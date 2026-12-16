@@ -6,7 +6,7 @@
 			"original": "false",
 			"replacement": "true",
 			"context": [
-				"/** True when the value is one that the creation resolved: its owner cleans it up. */",
+				"/** True when the creation resolved the value or its container holds it. */",
 				"private _alias = false;",
 				"/**"
 			],

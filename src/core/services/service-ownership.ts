@@ -6,6 +6,7 @@ import {
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
+import { HeldValues } from "./held-values.js";
 import type { ServiceCatalog } from "./service-catalog.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
 
@@ -45,11 +46,15 @@ export interface ServiceOwnership extends DisposalOwner<ServiceWrapper> {
 	release(): void;
 	/** The state of the root. A scope stops resolving once the root closes. */
 	readonly root: RootState;
+	/** The values that the services of the container hold. */
+	readonly held: HeldValues;
 }
 
 /** Whether the root still lets its scopes create and resolve services. */
 interface RootState {
 	readonly isClosed: boolean;
+	/** The values that the root holds. Its scopes see them too. */
+	readonly held: HeldValues;
 }
 
 /**
@@ -64,6 +69,7 @@ export class RootOwnership implements ServiceOwnership, RootState {
 	/** True once the root starts its disposal. Its scopes then stop resolving. */
 	isClosed = false;
 	readonly root: RootState = this;
+	readonly held = new HeldValues();
 
 	constructor(private readonly catalog: ServiceCatalog) {
 		this.services = catalog.singles;
@@ -120,11 +126,14 @@ export class ScopeOwnership implements ServiceOwnership {
 	readonly services: ReadonlyMap<string, ServiceWrapper> = this.ownServices;
 	readonly groups: ReadonlyMap<string, readonly ServiceWrapper[]> =
 		this.ownGroups;
+	readonly held: HeldValues;
 
 	constructor(
 		private readonly catalog: ServiceCatalog,
 		readonly root: RootState,
-	) {}
+	) {
+		this.held = new HeldValues(root.held);
+	}
 
 	obtainSingle(key: string): ServiceWrapper | undefined {
 		this.ensureRootOpen();

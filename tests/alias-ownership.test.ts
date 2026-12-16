@@ -40,6 +40,26 @@ describe.each([
 		expect(shared.cleanups).toBe(1);
 	});
 
+	it("cleans up a group member once when a singleton returns it after closing the root", async () => {
+		let shutdown: Promise<void> | undefined;
+		let member: ReturnType<typeof countingPool> | undefined;
+		let root: { dispose(): void; disposeAsync(): Promise<void> } | undefined;
+		const container = new ContainerBuilder()
+			.addSingletonFactory("pools", countingPool)
+			.registerSingletonFactory("alias", (current) => {
+				[member] = current.getAll("pools");
+				shutdown = Promise.resolve(root?.[method]());
+				return member;
+			})
+			.build();
+		root = container;
+
+		expect(() => container.get("alias")).toThrow(ContainerDisposedError);
+		await shutdown;
+
+		expect(member?.cleanups).toBe(1);
+	});
+
 	it("keeps an injected async singleton when a late Promise returns its value", async () => {
 		let close: () => void;
 		let shutdown: Promise<void> | undefined;
@@ -179,6 +199,20 @@ describe("a factory that returns the value of another registration", () => {
 
 		expect(alias.cleanups).toBe(0);
 	});
+	it("leaves a scoped group member of another scope to that scope", () => {
+		const container = new ContainerBuilder()
+			.addScopedFactory("conns", countingPool)
+			.registerScopedFactory("borrowedConn", () => other.getAll("conns")[0])
+			.build();
+		const other = container.startScope();
+		const scope = container.startScope();
+		const conn = scope.get("borrowedConn");
+
+		scope.dispose();
+		other.dispose();
+
+		expect(conn.cleanups).toBe(1);
+	});
 });
 
 describe("ownership that the alias rule must not take away", () => {
@@ -263,26 +297,6 @@ describe("values that the alias rule leaves to the registration that returns the
 		scope.dispose();
 
 		expect(first.cleanups).toBe(1);
-	});
-
-	it("cleans up a plain value that a scoped factory returns when a dependency Promise settled to it", async () => {
-		const pool = countingPool();
-		const container = new ContainerBuilder()
-			.registerSingletonFactory("ready", async () => pool)
-			.registerScopedFactory("conn", ["ready"], () => pool)
-			.build();
-		await container.get("ready");
-		const scope = container.startScope();
-		scope.get("conn");
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		scope.dispose();
-		expect(pool.cleanups).toBe(1);
-
-		// The factory got the value in another way, so it belongs to the
-		// scoped service as well: both owners clean it up.
-		await container.disposeAsync();
-		expect(pool.cleanups).toBe(2);
 	});
 });
 
@@ -472,5 +486,404 @@ describe("the rejection of a Promise that an alias returns", () => {
 		gate.resolve();
 
 		expect(await disposal).toEqual(["connection"]);
+	});
+});
+
+describe("a factory that returns the value of another registration after an await", () => {
+	const settings = async () => ({ region: "eu" });
+
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("leaves a root singleton open when a scope closes with %s()", async (method) => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("settings", settings)
+			.registerSingletonFactory("pool", countingPool)
+			.registerScopedFactory("tenantPool", async (current) => {
+				await current.get("settings");
+				return current.get("pool");
+			})
+			.build();
+		const scope = container.startScope();
+		const pool = await scope.get("tenantPool");
+
+		await scope[method]();
+
+		expect(pool.cleanups).toBe(0);
+		await container.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it("cleans up a value once when a singleton returns another singleton", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("settings", settings)
+			.registerSingletonFactory("pool", countingPool)
+			.registerSingletonFactory("alias", async (current) => {
+				await current.get("settings");
+				return current.get("pool");
+			})
+			.build();
+		const alias = await container.get("alias");
+
+		await container.disposeAsync();
+
+		expect(alias.cleanups).toBe(1);
+	});
+
+	it("cleans up a scoped value once when another scoped service of its scope returns it", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("settings", settings)
+			.registerScopedFactory("tx", countingPool)
+			.registerScopedFactory("unitOfWork", async (current) => {
+				await current.get("settings");
+				return current.get("tx");
+			})
+			.build();
+		const scope = container.startScope();
+		const unitOfWork = await scope.get("unitOfWork");
+
+		await scope.disposeAsync();
+
+		expect(unitOfWork.cleanups).toBe(1);
+	});
+
+	it("cleans up the settled value of an async singleton once", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("settings", settings)
+			.registerSingletonFactory("pool", async () => countingPool())
+			.registerScopedFactory("tenantPool", async (current) => {
+				await current.get("settings");
+				return await current.get("pool");
+			})
+			.build();
+		const scope = container.startScope();
+		const pool = await scope.get("tenantPool");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it.each([
+		"a scope",
+		"a scope after the root resolved it",
+	])("leaves the settled value of a borrowed async singleton to its source in %s", async (when) => {
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => countingPool())
+			.build();
+		const container = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerSingletonFactory("settings", settings)
+			.registerScopedFactory("tenantPool", async (current) => {
+				await current.get("settings");
+				return await current.get("pool");
+			})
+			.build();
+		if (when !== "a scope") {
+			await container.get("pool");
+		}
+		const scope = container.startScope();
+		const pool = await scope.get("tenantPool");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+		expect(pool.cleanups).toBe(0);
+		await source.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it("leaves the settled value of a borrowed async singleton to its source when a singleton returns it", async () => {
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => countingPool())
+			.build();
+		const container = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerSingletonFactory("settings", settings)
+			.registerSingletonFactory("alias", async (current) => {
+				await current.get("settings");
+				return await current.get("pool");
+			})
+			.build();
+		const pool = await container.get("alias");
+
+		await container.disposeAsync();
+		expect(pool.cleanups).toBe(0);
+		await source.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it("leaves a borrowed singleton to its source when a scope returns it in the turn it was borrowed", async () => {
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", countingPool)
+			.build();
+		let captured: ReturnType<typeof countingPool> | undefined;
+		const container = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerScopedFactory("captured", () => captured)
+			.build();
+		captured = container.get("pool");
+		const scope = container.startScope();
+		scope.get("captured");
+
+		await scope.disposeAsync();
+		expect(captured.cleanups).toBe(0);
+		await source.disposeAsync();
+		expect(captured.cleanups).toBe(1);
+	});
+
+	it("leaves a borrowed singleton whose then getter throws to its source", async () => {
+		const pool = countingPool();
+		// biome-ignore lint/suspicious/noThenProperty: a throwing then getter makes the value a plain value
+		Object.defineProperty(pool, "then", {
+			get() {
+				throw new Error("then failed");
+			},
+		});
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pool)
+			.build();
+		const container = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerScopedFactory("captured", () => pool)
+			.build();
+		container.get("pool");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const scope = container.startScope();
+		scope.get("captured");
+
+		await scope.disposeAsync();
+		expect(pool.cleanups).toBe(0);
+		await source.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+	it("leaves a borrowed singleton to its source after the source retried a rejected creation", async () => {
+		let attempts = 0;
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", async () => {
+				if (++attempts === 1) {
+					throw new Error("connection refused");
+				}
+				return countingPool();
+			})
+			.build();
+		const container = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerSingletonFactory("settings", settings)
+			.registerScopedFactory("tenantPool", async (current) => {
+				await current.get("settings");
+				return await current.get("pool");
+			})
+			.build();
+		await expect(container.get("pool")).rejects.toThrow("connection refused");
+		const scope = container.startScope();
+		const pool = await scope.get("tenantPool");
+
+		await scope.disposeAsync();
+		expect(pool.cleanups).toBe(0);
+		await source.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it("leaves a borrowed singleton to its source", async () => {
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", countingPool)
+			.build();
+		const container = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerSingletonFactory("settings", settings)
+			.registerScopedFactory("tenantPool", async (current) => {
+				await current.get("settings");
+				return current.get("pool");
+			})
+			.build();
+		const scope = container.startScope();
+		const pool = await scope.get("tenantPool");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+		expect(pool.cleanups).toBe(0);
+		await source.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it.each([
+		["a key-array alias", (pool: ReturnType<typeof countingPool>) => pool],
+		[
+			"an async key-array alias",
+			async (pool: ReturnType<typeof countingPool>) => pool,
+		],
+	] as const)("leaves a root singleton to the root after %s in an earlier scope released it", async (_, alias) => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("settings", settings)
+			.registerSingletonFactory("pool", countingPool)
+			.registerScopedFactory("db", ["pool"], alias)
+			.registerScopedFactory("tenantPool", async (current) => {
+				await current.get("settings");
+				return current.get("pool");
+			})
+			.build();
+		const first = container.startScope();
+		await first.get("db");
+		await first.disposeAsync();
+		const second = container.startScope();
+		const pool = await second.get("tenantPool");
+
+		await second.disposeAsync();
+
+		expect(pool.cleanups).toBe(0);
+	});
+});
+
+describe("a value that no registration resolved", () => {
+	it("is cleaned up once when two singletons of one container return it", async () => {
+		const shared = countingPool();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => shared)
+			.registerSingletonFactory("replica", () => shared)
+			.build();
+		container.get("pool");
+		container.get("replica");
+
+		await container.disposeAsync();
+
+		expect(shared.cleanups).toBe(1);
+	});
+
+	it("is cleaned up once when two singletons of one container return the same function", async () => {
+		let cleanups = 0;
+		const handler = Object.assign(() => undefined, {
+			dispose(): void {
+				cleanups++;
+			},
+		});
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("handler", () => handler)
+			.registerSingletonFactory("fallback", () => handler)
+			.build();
+		container.get("handler");
+		container.get("fallback");
+
+		await container.disposeAsync();
+
+		expect(cleanups).toBe(1);
+	});
+
+	it("is cleaned up by each container that returns it", async () => {
+		const shared = countingPool();
+		const build = () =>
+			new ContainerBuilder()
+				.registerSingletonFactory("pool", () => shared)
+				.build();
+		const first = build();
+		const second = build();
+		first.get("pool");
+		second.get("pool");
+
+		await first.disposeAsync();
+		await second.disposeAsync();
+
+		expect(shared.cleanups).toBe(2);
+	});
+
+	it("is cleaned up by a singleton after a scope that was never disposed returned it", async () => {
+		const shared = countingPool();
+		const container = new ContainerBuilder()
+			.registerScopedFactory("conn", () => shared)
+			.registerSingletonFactory("pool", () => shared)
+			.build();
+		container.startScope().get("conn");
+		container.get("pool");
+
+		await container.disposeAsync();
+
+		expect(shared.cleanups).toBe(1);
+	});
+
+	it("lets each scope release a connection that a closing scope handed to it through the pool", async () => {
+		let releases = 0;
+		const waiting: ((connection: object) => void)[] = [];
+		const connection = {
+			dispose(): void {
+				releases++;
+				waiting.shift()?.(connection);
+			},
+		};
+		let handedOut = false;
+		const acquire = (): Promise<object> => {
+			if (!handedOut) {
+				handedOut = true;
+				return Promise.resolve(connection);
+			}
+			return new Promise((resolve) => waiting.push(resolve));
+		};
+		const container = new ContainerBuilder()
+			.registerScopedFactory("conn", acquire)
+			.build();
+		const first = container.startScope();
+		await first.get("conn");
+		const second = container.startScope();
+		const pending = second.get("conn");
+
+		await first.disposeAsync();
+		await pending;
+		await second.disposeAsync();
+
+		expect(releases).toBe(2);
+	});
+
+	it("leaves a value that a dependency Promise settled to with that dependency", async () => {
+		const pool = countingPool();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("ready", async () => pool)
+			.registerScopedFactory("conn", ["ready"], () => pool)
+			.build();
+		await container.get("ready");
+		const scope = container.startScope();
+		scope.get("conn");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		scope.dispose();
+		expect(pool.cleanups).toBe(0);
+
+		await container.disposeAsync();
+		expect(pool.cleanups).toBe(1);
+	});
+
+	it("is cleaned up again by a container that returns it after the first owner released it", async () => {
+		const shared = countingPool();
+		const build = () =>
+			new ContainerBuilder()
+				.registerSingletonFactory("pool", () => shared)
+				.build();
+		const first = build();
+		first.get("pool");
+		await first.disposeAsync();
+		const second = build();
+		second.get("pool");
+
+		await second.disposeAsync();
+
+		expect(shared.cleanups).toBe(2);
+	});
+
+	it("is owned by a later container when the first one closed before its Promise settled", async () => {
+		const shared = countingPool();
+		const pending = Promise.withResolvers<typeof shared>();
+		const first = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pending.promise)
+			.build();
+		first.get("pool");
+		expect(() => first.dispose()).toThrow(DisposalError);
+		pending.resolve(shared);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const second = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => shared)
+			.build();
+		second.get("pool");
+
+		await second.disposeAsync();
+
+		expect(shared.cleanups).toBe(2);
 	});
 });
