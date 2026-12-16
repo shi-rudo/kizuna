@@ -132,6 +132,18 @@
 			],
 			"kind": "message",
 			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`Build option 'rootScopedServices' must be ${alternatives(rootScopedModes)}.`",
+			"replacement": "``",
+			"context": [
+				"received.rootScopedServices,",
+				"`Build option 'rootScopedServices' must be ${alternatives(rootScopedModes)}.`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message of InvalidBuildOptionsError changes; the class, its code and its option stay the same."
 		}
 	]
 }

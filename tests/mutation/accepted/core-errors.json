@@ -120,6 +120,42 @@
 			],
 			"kind": "message",
 			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`",
+			"replacement": "``",
+			"context": [
+				"super(",
+				"`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+		},
+		{
+			"mutator": "ArithmeticOperator",
+			"original": "chain.length - 1",
+			"replacement": "chain.length + 1",
+			"context": [
+				"super(",
+				"`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\" -> \"",
+			"replacement": "\"\"",
+			"context": [
+				"super(",
+				"`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`,",
+				");"
+			],
+			"kind": "message",
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
 		}
 	]
 }
