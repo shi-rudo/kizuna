@@ -144,9 +144,9 @@ type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
  *
  * @remarks Each registration method changes this builder and returns it. It
  * does not return a copy. Do not branch a builder: two variants that register
- * on one base builder share all registrations, and the second `build()` throws
- * a `BuilderAlreadyBuiltError`. Use a function that creates a new base builder
- * for each variant.
+ * on one base builder share all registrations, and after a successful
+ * `build()` the second `build()` throws a `BuilderAlreadyBuiltError`. Use a
+ * function that creates a new base builder for each variant.
  *
  * @example
  * ```typescript

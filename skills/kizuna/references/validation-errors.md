@@ -93,7 +93,10 @@ Move the shared logic to a third service. Then make both services depend on the
 new service.
 
 Do not hide the cycle with an undeclared factory lookup. The runtime resolver
-still rejects a dynamic cycle.
+rejects a dynamic cycle only when its lookups run while Kizuna creates the
+value, before the first `await` of an `async` factory. A cycle through lookups
+after an `await` stays undetected, and both Promises stay pending forever. See
+[common-mistakes.md](common-mistakes.md#high-creating-a-cycle-through-lookups-after-an-await).
 
 ## Captive dependency
 
@@ -151,7 +154,9 @@ The final key adds an edge for validation and cleanup order. Kizuna does not
 inspect the factory body.
 
 An undeclared container lookup stays invisible to static graph validation. The
-runtime resolver still reports lookup failures and dynamic cycles.
+runtime resolver still reports lookup failures. It reports a dynamic cycle only
+when the lookups run while Kizuna creates the value, not after an `await`. See
+[common-mistakes.md](common-mistakes.md#high-creating-a-cycle-through-lookups-after-an-await).
 
 ## Deferred validation
 

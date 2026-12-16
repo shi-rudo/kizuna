@@ -136,11 +136,14 @@ each value, including a borrowed singleton.
   container, such as a module-level pool or the root container, owns its
   cleanup. `registerScopedFactory('db', () => pool)` closes the shared pool
   when the first scope ends. Register the object once as a singleton and
-  depend on its key, or wrap it in an object without cleanup hooks.
+  depend on its key. Or wrap it in an object without cleanup hooks, but then
+  no singleton or scoped factory may return the bare object: a factory such as
+  `(holder) => holder.pool` owns it again.
 - Registration methods return the same builder, not a copy. Do not create two
-  variants from one base builder: they share all registrations, and the
-  second `build()` throws a `BuilderAlreadyBuiltError`. Write a function that
-  creates the base builder for each variant.
+  variants from one base builder: they share all registrations, and after a
+  successful `build()` the second `build()` throws a
+  `BuilderAlreadyBuiltError`. Write a function that creates the base builder
+  for each variant.
 - A consumer that receives the Promise of an `async` dependency keeps that
   Promise, also a rejected one, while the dependency recovers on retry. Make
   the consumer an `async` factory that awaits the dependency, so a failed

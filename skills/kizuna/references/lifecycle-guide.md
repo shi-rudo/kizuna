@@ -140,7 +140,9 @@ container owns that object's cleanup, for example a module-level pool, a
 client that the application passes in, or the root container.
 `registerScopedFactory('db', () => pool)` closes the shared pool when the
 first scope ends. Register the object once as a singleton and depend on its
-key, or wrap it in an object without cleanup hooks. See
+key. Or wrap it in an object without cleanup hooks. The holder helps only if
+no singleton or scoped factory returns the bare object: a factory such as
+`(holder) => holder.pool` owns the pool again and closes it. See
 [common-mistakes.md](common-mistakes.md#high-returning-a-shared-object-from-a-singleton-or-scoped-factory).
 
 A failed resolution does not clean up the transient values that it already

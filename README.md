@@ -305,7 +305,12 @@ at shutdown, and the scoped registration is an alias:
 
 If the container must not clean up the object at all, wrap it in an object
 without cleanup hooks, for example
-`registerSingletonFactory('poolHolder', () => ({ pool }))`.
+`registerSingletonFactory('poolHolder', () => ({ pool }))`. The holder helps
+only if no singleton or scoped factory returns the bare object. Consumers keep
+the holder, or keep the object inside their own value. A factory such as
+`registerScopedFactory('db', ['poolHolder'], (holder) => holder.pool)` returns
+the bare pool again, so that registration owns the pool and closes it. In that
+case, register the object once as a singleton and depend on its key, as above.
 
 A factory in the container form receives a container. A scoped or transient
 factory receives the container or scope that resolves the service. A singleton
@@ -962,9 +967,9 @@ fixed lookup that affects lifetimes.
 
 Singleton and scoped factories can return Promises. The async API waits for a
 stored Promise and cleans its resolved value. The container does not track
-transient values or transient Promises. A caller that still awaits such a
-Promise can receive the value after its cleanup. Read
-[Promise Factory Values](#promise-factory-values).
+transient values or transient Promises. A caller that still awaits a stored
+singleton or scoped Promise can receive its value after the cleanup of that
+value. Read [Promise Factory Values](#promise-factory-values).
 
 #### Errors and final state
 
@@ -1280,8 +1285,8 @@ are therefore one builder:
 
 - Each variant contains the registrations of both.
 - A key that both variants register throws a `RegistrationConflictError`.
-- After the first `build()`, a registration or a second `build()` throws a
-  `BuilderAlreadyBuiltError`.
+- After a successful `build()`, a registration or a second `build()` throws
+  a `BuilderAlreadyBuiltError`.
 
 ```typescript
 // Wrong: `app`, `test`, and `base` are the same builder.

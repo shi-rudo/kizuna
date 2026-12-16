@@ -69,8 +69,11 @@ const container = new ContainerBuilder()
 `build()` validates the graph by default. It throws `ContainerValidationError`
 for missing, circular, and captive dependencies.
 
-An undeclared factory cycle stays dynamic. Its first resolution throws
-`CircularDependencyError` with the full path.
+An undeclared factory cycle stays dynamic. If its lookups run while Kizuna
+creates the value, before the first `await` of an `async` factory, the first
+resolution throws `CircularDependencyError` with the full path. Kizuna does not
+detect a cycle through lookups after an `await`. See
+[Creating a cycle through lookups after an await](#high-creating-a-cycle-through-lookups-after-an-await).
 
 Source: container-builder.ts, container.ts
 
@@ -511,7 +514,7 @@ new ContainerBuilder()
   .registerScopedFactory('db', ['pool'], (pool) => pool)
 ```
 
-A singleton or scoped factory that returns an object created outside the container owns its cleanup. This applies to a module-level pool, a client that the application passes in, and the root container itself. In the wrong code, each scope owns the shared pool: the first scope that ends closes it, and later scopes receive the closed pool. A scoped factory that returns the root container disposes the root when the scope ends. Register the shared object once as a singleton and let other registrations depend on its key. The scoped registration is then an alias, and the root container cleans up the pool once, at shutdown. If the container must not clean up the object at all, wrap it in an object without cleanup hooks, for example `registerSingletonFactory('poolHolder', () => ({ pool }))`.
+A singleton or scoped factory that returns an object created outside the container owns its cleanup. This applies to a module-level pool, a client that the application passes in, and the root container itself. In the wrong code, each scope owns the shared pool: the first scope that ends closes it, and later scopes receive the closed pool. A scoped factory that returns the root container disposes the root when the scope ends. Register the shared object once as a singleton and let other registrations depend on its key. The scoped registration is then an alias, and the root container cleans up the pool once, at shutdown. If the container must not clean up the object at all, wrap it in an object without cleanup hooks, for example `registerSingletonFactory('poolHolder', () => ({ pool }))`. The holder helps only if no singleton or scoped factory returns the bare object. Consumers keep the holder, or keep the object inside their own value. A factory such as `registerScopedFactory('db', ['poolHolder'], (holder) => holder.pool)` returns the bare pool again, so that registration owns the pool and closes it. In that case, use the singleton key from the correct code.
 
 Source: README.md (Factory dependencies)
 
@@ -538,7 +541,7 @@ const app = createBaseBuilder().registerSingleton('mailer', SmtpMailer).build();
 const test = createBaseBuilder().registerSingleton('mailer', FakeMailer).build();
 ```
 
-Each registration method changes the builder and returns the same builder, not a copy. In the wrong code, `base`, `app`, and `test` are one builder. Both variants contain all registrations, a key that both variants register throws a `RegistrationConflictError`, and after the first `build()` each registration and the second `build()` throw a `BuilderAlreadyBuiltError`. A function that creates the base builder gives each variant its own builder.
+Each registration method changes the builder and returns the same builder, not a copy. In the wrong code, `base`, `app`, and `test` are one builder. Both variants contain all registrations, a key that both variants register throws a `RegistrationConflictError`, and after a successful `build()` each registration and the second `build()` throw a `BuilderAlreadyBuiltError`. A `build()` that fails validation does not seal the builder. A function that creates the base builder gives each variant its own builder.
 
 Source: README.md (Variants of One Base Configuration)
 
