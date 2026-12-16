@@ -18,6 +18,7 @@ export default mergeConfig(
 				"tests/lifecycle-soak.test.ts",
 				"tests/large-declared-graph-type-cost.test.ts",
 				"tests/observed-plan-cost.test.ts",
+				"tests/forward-key-messages.test.ts",
 			],
 		},
 	}),
