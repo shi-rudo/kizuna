@@ -155,25 +155,48 @@ export function createDisposalPlan(
 			}
 		}
 	});
-	const addObservedEdges = (transient: boolean): void =>
+	// A declared key is already an edge; only a new edge can close a cycle.
+	const observedEdges: number[][] = [];
+	const collectObservedEdges = (transient: boolean): void =>
 		registrationOrder.forEach((node, consumerIndex) => {
 			if ((node.getLifetime() === "transient") !== transient) {
 				return;
 			}
 			for (const dependencyKey of node.observed) {
 				for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
-					// A declared key is already an edge; only a new edge needs the search.
-					if (
-						!edges[consumerIndex].includes(dependencyIndex) &&
-						!reaches(dependencyIndex, consumerIndex)
-					) {
-						addEdge(consumerIndex, dependencyIndex);
+					if (!edges[consumerIndex].includes(dependencyIndex)) {
+						observedEdges.push([consumerIndex, dependencyIndex]);
 					}
 				}
 			}
 		});
-	addObservedEdges(false);
-	addObservedEdges(true);
+	collectObservedEdges(false);
+	collectObservedEdges(true);
+	// An edge between two components of the graph with every edge lies on no
+	// cycle, so it closes none in a part of that graph either. Only an edge
+	// inside a component needs the search.
+	const allEdges = edges.map((dependencies) => [...dependencies]);
+	const allReverseEdges = reverseEdges.map((consumers) => [...consumers]);
+	for (const [consumerIndex, dependencyIndex] of observedEdges) {
+		allEdges[consumerIndex].push(dependencyIndex);
+		allReverseEdges[dependencyIndex].push(consumerIndex);
+	}
+	const componentWithAll = new Array<number>(registrationOrder.length);
+	findStronglyConnectedComponents(allEdges, allReverseEdges).forEach(
+		(component, componentIndex) => {
+			for (const node of component) {
+				componentWithAll[node] = componentIndex;
+			}
+		},
+	);
+	for (const [consumerIndex, dependencyIndex] of observedEdges) {
+		if (
+			componentWithAll[consumerIndex] !== componentWithAll[dependencyIndex] ||
+			!reaches(dependencyIndex, consumerIndex)
+		) {
+			addEdge(consumerIndex, dependencyIndex);
+		}
+	}
 
 	const components = findStronglyConnectedComponents(edges, reverseEdges);
 	const componentByNode = new Array<number>(registrationOrder.length);
