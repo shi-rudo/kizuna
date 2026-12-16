@@ -272,7 +272,15 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	[resolveDependency](key: string): unknown {
 		this.ensureNotDisposed();
+		this.catalog.injecting++;
+		try {
+			return this.resolveDeclared(key);
+		} finally {
+			this.catalog.injecting--;
+		}
+	}
 
+	private resolveDeclared(key: string): unknown {
 		const service = this.services.get(key);
 		if (service) {
 			return this.resolveSingle(key, service);

@@ -90,10 +90,10 @@ export interface DisposableTransientEvent
 }
 
 /**
- * A creation resolved a key that its registration does not declare, through
- * the container that its factory received. Validation sees only declared
- * keys, so it cannot check this dependency. A root container and its scopes
- * report each registration and key once.
+ * A creation resolved a key with a lookup of its own, while its registration
+ * does not declare that key. Validation sees only declared keys, so it cannot
+ * check this dependency. A root container and its scopes report each
+ * registration and key once, after a creation returned its value.
  */
 export interface UndeclaredDependencyEvent
 	extends DiagnosticEventBase<"UNDECLARED_DEPENDENCY", "warn"> {

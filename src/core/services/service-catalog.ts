@@ -57,12 +57,19 @@ export class ServiceCatalog {
 	/** True for the level of a transient creation, which passes its keys on. */
 	private readonly carries: boolean[] = [];
 	/**
-	 * The keys that running creations resolved themselves and did not know
-	 * before. A creation reads its part when it succeeds and drops it in any
-	 * case. A creation inside drops its own part first, so the part of each
-	 * creation holds only its own keys.
+	 * The keys that running creations resolved themselves, with a lookup of
+	 * their own and not to inject a declared key. A creation reads its part
+	 * when it succeeds and drops it in any case. A creation inside drops its
+	 * own part first, so the part of each creation holds only its own keys.
 	 */
 	private readonly undeclared: string[] = [];
+	/**
+	 * Above 0 while a declared key is injected. A transient outside a cached
+	 * creation reports only the lookups that it makes at 0.
+	 */
+	injecting = 0;
+	/** The reported keys of each registration, by its observed dependencies. */
+	private reported: WeakMap<Set<string>, Set<string>> | undefined;
 	private readonly reportUndeclared: DiagnosticsReporter["undeclaredDependency"];
 	// The observed dependencies and the new lookups of a transient creation
 	// outside any cached creation. A cached creation records the lookups of a
@@ -208,13 +215,11 @@ export class ServiceCatalog {
 	): void {
 		const observed = service.observed;
 		const start = this.undeclared.length;
+		let lookups: string[] | undefined;
 		try {
 			const level = this.collect(create, observed, transparent);
-			for (let index = start; index < this.undeclared.length; index++) {
-				const key = this.undeclared[index];
-				if (this.record(observed, key)) {
-					this.reportUndeclared?.(service, key);
-				}
+			if (this.undeclared.length !== start) {
+				lookups = this.undeclared.slice(start);
 			}
 			for (const key of level.keys) {
 				this.record(observed, key);
@@ -229,24 +234,45 @@ export class ServiceCatalog {
 				}
 			}
 		} finally {
-			this.undeclared.length = start;
+			if (this.undeclared.length !== start) {
+				this.undeclared.length = start;
+			}
 			if (this.releasePending && this.creating.length === 0) {
 				this.finishRelease();
 			}
 		}
+		// Only now: a listener can dispose the root, which needs every key.
+		this.reportLookups(service, lookups);
 	}
 
-	/**
-	 * Adds `key` to `observed` and returns true when it is new. A new key drops
-	 * the computed plan.
-	 */
-	private record(observed: Set<string>, key: string): boolean {
-		if (observed.has(key)) {
-			return false;
+	/** Reports each undeclared key once per registration. */
+	private reportLookups(
+		service: ServiceWrapper,
+		lookups: readonly string[] | undefined,
+	): void {
+		if (!lookups) {
+			return;
 		}
-		observed.add(key);
-		this.plan = this.layers = this.groupOf = undefined;
-		return true;
+		this.reported ??= new WeakMap();
+		let reported = this.reported.get(service.observed);
+		if (!reported) {
+			reported = new Set();
+			this.reported.set(service.observed, reported);
+		}
+		for (const key of lookups) {
+			if (!reported.has(key) && !service.getDependencies().includes(key)) {
+				reported.add(key);
+				this.reportUndeclared?.(service, key);
+			}
+		}
+	}
+
+	/** Adds `key` to `observed`. A new key drops the computed plan. */
+	private record(observed: Set<string>, key: string): void {
+		if (!observed.has(key)) {
+			observed.add(key);
+			this.plan = this.layers = this.groupOf = undefined;
+		}
 	}
 
 	// Runs the creation of a transient value. When it succeeds, the keys that
@@ -262,29 +288,42 @@ export class ServiceCatalog {
 		}
 		const outerObserved = this.transientObserved;
 		const outerLookups = this.transientLookups;
+		const start = this.undeclared.length;
+		const injecting = this.injecting;
 		this.transientObserved = observed;
 		this.transientLookups = undefined;
+		this.injecting = 0;
+		let reported: string[] | undefined;
 		try {
 			create();
 			// The creation changed the field through the lookups that it made.
 			const lookups = this.transientLookups as string[] | undefined;
 			if (lookups && !this.released) {
 				for (const key of lookups) {
-					if (this.record(observed, key)) {
-						this.reportUndeclared?.(service, key);
-					}
+					this.record(observed, key);
 				}
+			}
+			if (this.undeclared.length !== start) {
+				reported = this.undeclared.slice(start);
 			}
 		} finally {
 			this.transientObserved = outerObserved;
 			this.transientLookups = outerLookups;
+			this.injecting = injecting;
+			if (this.undeclared.length !== start) {
+				this.undeclared.length = start;
+			}
 		}
+		this.reportLookups(service, reported);
 	}
 
 	noteTransientLookup(key: string): void {
 		if (!(this.transientObserved as Set<string>).has(key)) {
 			this.transientLookups ??= [];
 			this.transientLookups.push(key);
+		}
+		if (this.reportUndeclared && this.injecting === 0) {
+			this.undeclared.push(key);
 		}
 	}
 
@@ -308,7 +347,8 @@ export class ServiceCatalog {
 		for (const inner of level.keys) {
 			keys.add(inner);
 		}
-		if (this.reportUndeclared && this.owners[top]?.has(key) === false) {
+		// A declared key of the creation is injected here too; the report skips it.
+		if (this.reportUndeclared && this.owners[top]) {
 			this.undeclared.push(key);
 		}
 		for (const inner of level.values) {

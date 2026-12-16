@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ContainerBuilder, type DiagnosticEvent, DisposalError } from "../src";
+import {
+	ContainerBuilder,
+	ContainerDisposedError,
+	type DiagnosticEvent,
+	DisposalError,
+} from "../src";
 
 const captureError = (action: () => unknown): unknown => {
 	try {
@@ -562,6 +567,102 @@ describe("UNDECLARED_DEPENDENCY", () => {
 
 		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
 			undeclared("owner", "singleton", "handler"),
+		]);
+	});
+
+	it.each([
+		["transient", "registerTransientFactory"],
+		["scoped", "registerScopedFactory"],
+		["singleton", "registerSingletonFactory"],
+	] as const)("does not report the declared keys of a constructed transient for a %s consumer", (lifetime, method) => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerTransient("handler", Consumer, "logger")
+			[method]("owner", (current) => current.get("handler"))
+			.build({ diagnostics: { listener } });
+
+		container.startScope().get("owner");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("owner", lifetime, "handler"),
+		]);
+	});
+
+	it("reports a direct lookup of a key that the registration first received through a transient", () => {
+		const { events, listener } = recorder();
+		let direct = false;
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerTransient("handler", Consumer, "logger")
+			.registerScopedFactory("owner", (current) =>
+				direct ? current.get("logger") : current.get("handler"),
+			)
+			.build({ diagnostics: { listener } });
+		container.startScope().get("owner");
+		direct = true;
+
+		container.startScope().get("owner");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("owner", "scoped", "handler"),
+			undeclared("owner", "scoped", "logger"),
+		]);
+	});
+
+	it("records every key of a creation before the listener runs, so a listener that disposes the root keeps the cleanup order", () => {
+		const order: string[] = [];
+		const cleaned = (name: string) => ({
+			dispose(): void {
+				order.push(name);
+			},
+		});
+		let root: { dispose(): void } | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("first", () => cleaned("first"))
+			.registerSingletonFactory("second", () => cleaned("second"))
+			.registerSingletonFactory("consumer", (current) => {
+				current.get("first");
+				current.get("second");
+				return cleaned("consumer");
+			})
+			.build({
+				diagnostics: {
+					listener: (event) => {
+						if (event.code === "UNDECLARED_DEPENDENCY" && order.length === 0) {
+							order.push("listener");
+							root?.dispose();
+						}
+					},
+				},
+			});
+		root = container;
+
+		// The root closed during the creation, so the call fails.
+		const error = captureError(() => container.get("consumer"));
+
+		expect({ order, error }).toEqual({
+			order: ["listener", "consumer", "second", "first"],
+			error: expect.any(ContainerDisposedError),
+		});
+	});
+
+	it("reports the lookup of a transient for the transient, not for a transient that a caller resolves directly", () => {
+		const { events, listener } = recorder();
+		const container = new ContainerBuilder()
+			.registerSingleton("logger", Logger)
+			.registerTransientFactory("handler", (current) => {
+				current.get("logger");
+				return new Handler();
+			})
+			.registerTransientFactory("owner", (current) => current.get("handler"))
+			.build({ diagnostics: { listener } });
+
+		container.get("owner");
+
+		expect(eventsWithCode(events, "UNDECLARED_DEPENDENCY")).toEqual([
+			undeclared("handler", "transient", "logger"),
+			undeclared("owner", "transient", "handler"),
 		]);
 	});
 

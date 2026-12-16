@@ -65,9 +65,13 @@ The rules:
   resolved a key that its registration does not declare. Validation sees only
   declared keys, so such a lookup is a dependency that it cannot check. The
   catalog already records every key that a creation resolves for the cleanup
-  order; it reports a key once, when it records it for a registration and the
-  creation resolved it itself. A key that a transient inside passes on is the
-  transient's own event.
+  order. A key counts when the creation resolved it with a lookup of its own,
+  not when Kizuna injected it for a declared key, and each registration
+  reports it once. A key that a transient inside passes on is the transient's
+  own event. The event is delivered after the creation recorded all of its
+  keys, so a listener that disposes the root sees a complete plan. Only the
+  lookups until the factory returns count; an `async` factory reports none
+  after its first `await`.
 - `DISPOSABLE_TRANSIENT` does not inspect a Promise value. Kizuna returns a
   transient value unchanged, so it cannot hand out an observer Promise as the
   singleton and scoped lifecycles do. A handler for both outcomes on the
@@ -121,7 +125,8 @@ about events.
   `diagnostics_channel` without a dependency in Kizuna.
 - Without the option or below `debug`, the resolution path does not build
   events. At `warn`, the default, it checks each transient value for a
-  cleanup hook until its key has reported one.
+  cleanup hook until its key has reported one, and it keeps the keys that a
+  creation looks up itself until the creation returns.
 - Each code and field becomes public API. Adding a code is compatible.
   Removing or renaming a code or a field is a breaking change.
 - A listener that switches exhaustively over `code` must handle unknown codes.

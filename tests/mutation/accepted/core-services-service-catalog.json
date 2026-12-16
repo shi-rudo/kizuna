@@ -162,7 +162,7 @@
 			"original": "{ this.finishRelease(); }",
 			"replacement": "{}",
 			"context": [
-				"this.undeclared.length = start;",
+				"}",
 				"if (this.releasePending && this.creating.length === 0) {",
 				"this.finishRelease();"
 			],
@@ -186,7 +186,7 @@
 			"original": "this.releasePending && this.creating.length === 0",
 			"replacement": "false",
 			"context": [
-				"this.undeclared.length = start;",
+				"}",
 				"if (this.releasePending && this.creating.length === 0) {",
 				"this.finishRelease();"
 			],
@@ -257,11 +257,7 @@
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
-			"context": [
-				"*/",
-				"private readonly undeclared: string[] = [];",
-				"private readonly reportUndeclared: DiagnosticsReporter[\"undeclaredDependency\"];"
-			],
+			"context": ["*/", "private readonly undeclared: string[] = [];", "/**"],
 			"kind": "equivalent",
 			"reason": "The list then starts with one entry. Each creation reads and drops only the part from the length at its start, so no creation ever reads that entry."
 		},
@@ -350,13 +346,84 @@
 			"original": "this.reportUndeclared?.(service, key)",
 			"replacement": "this.reportUndeclared(service, key)",
 			"context": [
-				"if (this.record(observed, key)) {",
+				"reported.add(key);",
 				"this.reportUndeclared?.(service, key);",
 				"}"
 			],
 			"kind": "equivalent",
-			"reason": "The list gets keys only when the reporter has the method, so the call never runs without it.",
-			"occurrence": 1
+			"reason": "The list gets keys only when the reporter has the method, so the call never runs without it."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!observed.has(key)",
+			"replacement": "true",
+			"context": [
+				"private record(observed: Set<string>, key: string): void {",
+				"if (!observed.has(key)) {",
+				"observed.add(key);"
+			],
+			"kind": "performance",
+			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() adds a key only before the deferred release finishes, because finishRelease() waits until the creation stack is empty. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"if (!(this.transientObserved as Set<string>).has(key)) {",
+				"this.transientLookups ??= [];",
+				"this.transientLookups.push(key);"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"const level = this.collect(create, observed, transparent);",
+				"if (this.undeclared.length !== start) {",
+				"lookups = this.undeclared.slice(start);"
+			],
+			"kind": "performance",
+			"reason": "The creation then copies an empty part and looks up the reported keys of its registration, and reports nothing, because the part is empty."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"} finally {",
+				"if (this.undeclared.length !== start) {",
+				"this.undeclared.length = start;"
+			],
+			"kind": "equivalent",
+			"reason": "The list then gets its own length again, which changes nothing; the check only saves the write."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"}",
+				"if (this.undeclared.length !== start) {",
+				"reported = this.undeclared.slice(start);"
+			],
+			"kind": "performance",
+			"reason": "The creation then copies an empty part and looks up the reported keys of its registration, and reports nothing, because the part is empty."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.undeclared.length !== start",
+			"replacement": "true",
+			"context": [
+				"this.injecting = injecting;",
+				"if (this.undeclared.length !== start) {",
+				"this.undeclared.length = start;"
+			],
+			"kind": "equivalent",
+			"reason": "The list then gets its own length again, which changes nothing; the check only saves the write."
 		}
 	]
 }
