@@ -1302,4 +1302,52 @@ describe("a transient service that a consumer looks up after its creation", () =
 
 		expect(events).toEqual(["registry", "outbox"]);
 	});
+
+	it.each([
+		"singleton",
+		"scoped",
+	] as const)("cleans a %s late value before what a transient looked up when the transient starts the disposal", async (lifetime) => {
+		const events: string[] = [];
+		let poolOpen = true;
+		let disposal: Promise<void> | undefined;
+		const pool = () => ({
+			async [Symbol.asyncDispose](): Promise<void> {
+				events.push("pool");
+				poolOpen = false;
+			},
+		});
+		const outbox = (current: { get(key: "client"): unknown }) => ({
+			client: current.get("client"),
+			async [Symbol.asyncDispose](): Promise<void> {
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				events.push(poolOpen ? "outbox" : "outbox:pool-closed");
+			},
+		});
+		const client = (current: {
+			get(key: "pool"): unknown;
+			disposeAsync(): Promise<void>;
+		}) => {
+			const value = { pool: current.get("pool") };
+			disposal = current.disposeAsync();
+			return value;
+		};
+		const container =
+			lifetime === "singleton"
+				? new ContainerBuilder()
+						.registerSingletonFactory("pool", pool)
+						.registerTransientFactory("client", client as never)
+						.registerSingletonFactory("outbox", outbox as never)
+						.build()
+				: new ContainerBuilder()
+						.registerScopedFactory("pool", pool)
+						.registerTransientFactory("client", client as never)
+						.registerScopedFactory("outbox", outbox as never)
+						.build();
+		const owner = lifetime === "singleton" ? container : container.startScope();
+
+		expect(() => owner.get("outbox" as never)).toThrow(ContainerDisposedError);
+		await disposal;
+
+		expect(events).toEqual(["outbox", "pool"]);
+	});
 });

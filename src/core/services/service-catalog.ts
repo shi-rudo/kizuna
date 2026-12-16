@@ -114,20 +114,27 @@ export class ServiceCatalog {
 		}
 	}
 
-	/** Adds the new lookups of running creations and returns what it added. */
+	/**
+	 * Adds the new lookups of running creations and returns what it added. A
+	 * running step has no owner: its key and its lookups so far count for the
+	 * next creation below it.
+	 */
 	private addRunningLookups(): [Set<string>, string][] {
 		const added: [Set<string>, string][] = [];
-		this.creating.forEach((keys, level) => {
+		let above: string[] = [];
+		for (let level = this.creating.length - 1; level >= 0; level--) {
+			above.push(...this.creating[level]);
 			const observed = this.owners[level];
 			if (observed) {
-				for (const key of keys) {
+				for (const key of above) {
 					if (!observed.has(key)) {
 						observed.add(key);
 						added.push([observed, key]);
 					}
 				}
+				above = [];
 			}
-		});
+		}
 		return added;
 	}
 
@@ -255,11 +262,12 @@ export class ServiceCatalog {
 	observe<T>(key: string, resolve: () => T): T {
 		let value: T | undefined;
 		const level = this.collect(() => {
+			// A plan built while the step runs sees its key.
+			this.creating[this.creating.length - 1].add(key);
 			value = resolve();
 		});
 		const top = this.creating.length - 1;
 		const keys = this.creating[top];
-		keys.add(key);
 		for (const inner of level.keys) {
 			keys.add(inner);
 		}
