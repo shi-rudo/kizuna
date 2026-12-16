@@ -78,11 +78,11 @@ describe("Release process", () => {
 		});
 	});
 
-	it("requires TypeScript 5 or newer for TypeScript consumers", () => {
+	it("requires TypeScript 5.2 or newer for TypeScript consumers", () => {
 		const pkg = readJson("../package.json");
 
 		expect(pkg.peerDependencies).toMatchObject({
-			typescript: ">=5.0.0",
+			typescript: ">=5.2.0",
 		});
 	});
 

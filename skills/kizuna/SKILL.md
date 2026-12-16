@@ -35,7 +35,7 @@ sources:
 
 # Kizuna — Dependency Injection
 
-Kizuna is a zero-dependency, type-safe DI container for TypeScript 5.0 or newer.
+Kizuna is a zero-dependency, type-safe DI container for TypeScript 5.2 or newer.
 Services are plain classes, without decorators or base classes. The
 `ContainerBuilder` infers the type of every key through the builder chain.
 

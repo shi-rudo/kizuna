@@ -5,10 +5,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
-// TypeScript 5.0 offers the language service as a JavaScript API. It reads
+// TypeScript 5.2 offers the language service as a JavaScript API. It reads
 // the built declarations, as an editor of a consumer does.
 const ts: typeof import("typescript") = createRequire(import.meta.url)(
-	"typescript-5.0",
+	"typescript-5.2",
 );
 
 const source = `

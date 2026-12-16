@@ -28,7 +28,7 @@ lists the automated evidence and the exact limit for each retained claim.
 npm install @shirudo/kizuna
 ```
 
-TypeScript projects must use TypeScript 5.0 or newer. Kizuna declares this range as a peer dependency.
+TypeScript projects must use TypeScript 5.2 or newer, the first version with `Symbol.dispose` and `using`. Kizuna declares this range as a peer dependency, and its declarations check without `skipLibCheck` from that version on.
 
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';

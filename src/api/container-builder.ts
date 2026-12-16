@@ -103,11 +103,28 @@ type MatchingDependencyKey<TRegistry, TParameter> = {
 }[Extract<keyof TRegistry, string>];
 
 /**
+ * The keys for the rest parameter of a constructor registration. The `infer`
+ * shows TypeScript before 5.4 that the keys are an array, so the declarations
+ * check without `skipLibCheck` from TypeScript 5.2 on.
+ */
+type DependencyKeys<
+	TRegistry,
+	TParameters extends readonly unknown[],
+> = TParameters extends unknown
+	? KeysFor<TRegistry, TParameters> extends infer TKeys extends (
+			| string
+			| undefined
+		)[]
+		? TKeys
+		: never
+	: never;
+
+/**
  * The keys for constructor parameters. Each parameter also takes a string type
  * that names the rule. No string literal has its property, so it only changes
  * the type error. It stays inline, so that the error shows its text.
  */
-type DependencyKeys<TRegistry, TParameters extends readonly unknown[]> = {
+type KeysFor<TRegistry, TParameters extends readonly unknown[]> = {
 	[I in keyof TParameters]:
 		| MatchingDependencyKey<TRegistry, TParameters[I]>
 		| (string & {

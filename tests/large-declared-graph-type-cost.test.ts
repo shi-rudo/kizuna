@@ -10,9 +10,9 @@ const fixtures = join(repositoryRoot, "tests", "fixtures");
  * The type instantiations that the chained registry of the large declared
  * graph adds to the library itself. Measured on 2026-12-14 with the pinned
  * TypeScript version: 93,875. The checks that name a key that is not
- * registered above raised it to 105,903 on 2026-12-16. The budget leaves
- * about 10 % for changes. A TypeScript upgrade can change the count; measure
- * again then.
+ * registered above raised it to 105,903 on 2026-12-16; the array proof for
+ * TypeScript 5.2 lowered it to 101,734. The budget leaves about 15 % for
+ * changes. A TypeScript upgrade can change the count; measure again then.
  */
 const instantiationBudget = 117_000;
 
