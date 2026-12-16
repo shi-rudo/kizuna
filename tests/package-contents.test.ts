@@ -17,14 +17,14 @@ const toolTimeout = 60_000;
 // The documented size budgets. docs/feature-evidence.md lists the same values.
 // Only minifiedEsmGzip is strict: a raise needs the approval of a maintainer.
 // The other budgets are 25 % above the values of 2026-11-16 and catch only
-// unexpected jumps. The packed tarball budget was raised to 288 KiB and the
-// shipped bundle budget to 30 KiB on 2026-12-16 for the 1.0 fixes and their
-// documentation comments.
+// unexpected jumps. On 2026-12-16 the packed tarball budget was raised to
+// 288 KiB, the shipped bundle budget to 30 KiB, and the unpacked package
+// budget to 1280 KiB, for the 1.0 fixes and their documentation.
 const sizeBudgets = {
 	minifiedEsmGzip: 12.5 * KiB,
 	shippedEsmGzip: 30 * KiB,
 	packedTarball: 288 * KiB,
-	unpackedTarball: 1165 * KiB,
+	unpackedTarball: 1280 * KiB,
 } as const;
 
 interface PackResult {
