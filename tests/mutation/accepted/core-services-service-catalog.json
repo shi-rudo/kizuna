@@ -346,7 +346,7 @@
 			"original": "this.reportUndeclared?.(service, key)",
 			"replacement": "this.reportUndeclared(service, key)",
 			"context": [
-				"reported.add(key);",
+				"if (!service.getDependencies().includes(key)) {",
 				"this.reportUndeclared?.(service, key);",
 				"}"
 			],
@@ -424,6 +424,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "The list then gets its own length again, which changes nothing; the check only saves the write."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.transientChecked?.has(key) === false",
+			"replacement": "true",
+			"context": [
+				"}",
+				"if (this.injecting === 0 && this.transientChecked?.has(key) === false) {",
+				"this.undeclared.push(key);"
+			],
+			"kind": "performance",
+			"reason": "The transient then notes every lookup, also without a listener and also a checked key. The report checks the same set again and reports nothing more; without a listener it has no method to call."
 		}
 	]
 }

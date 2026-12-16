@@ -68,14 +68,32 @@ export class ServiceCatalog {
 	 * creation reports only the lookups that it makes at 0.
 	 */
 	injecting = 0;
-	/** The reported keys of each registration, by its observed dependencies. */
-	private reported: WeakMap<Set<string>, Set<string>> | undefined;
+	/**
+	 * The keys that each registration already checked, by its observed
+	 * dependencies: its declared keys and its reported keys. A later creation
+	 * notes only the keys that are not in it, so after the first creations it
+	 * does no work.
+	 */
+	private checked: WeakMap<Set<string>, Set<string>> | undefined;
+
+	/** The checked keys of the registration with `observed`. */
+	private checkedFor(observed: Set<string>): Set<string> {
+		this.checked ??= new WeakMap();
+		let checked = this.checked.get(observed);
+		if (!checked) {
+			checked = new Set();
+			this.checked.set(observed, checked);
+		}
+		return checked;
+	}
 	private readonly reportUndeclared: DiagnosticsReporter["undeclaredDependency"];
 	// The observed dependencies and the new lookups of a transient creation
 	// outside any cached creation. A cached creation records the lookups of a
 	// transient inside it as its own.
 	transientObserved: Set<string> | undefined;
 	private transientLookups: string[] | undefined;
+	/** The checked keys of that transient registration, while a listener receives them. */
+	private transientChecked: Set<string> | undefined;
 	private released = false;
 
 	constructor(
@@ -253,16 +271,13 @@ export class ServiceCatalog {
 		if (!lookups) {
 			return;
 		}
-		this.reported ??= new WeakMap();
-		let reported = this.reported.get(service.observed);
-		if (!reported) {
-			reported = new Set();
-			this.reported.set(service.observed, reported);
-		}
+		const checked = this.checkedFor(service.observed);
 		for (const key of lookups) {
-			if (!reported.has(key) && !service.getDependencies().includes(key)) {
-				reported.add(key);
-				this.reportUndeclared?.(service, key);
+			if (!checked.has(key)) {
+				checked.add(key);
+				if (!service.getDependencies().includes(key)) {
+					this.reportUndeclared?.(service, key);
+				}
 			}
 		}
 	}
@@ -290,8 +305,10 @@ export class ServiceCatalog {
 		const outerLookups = this.transientLookups;
 		const start = this.undeclared.length;
 		const injecting = this.injecting;
+		const outerChecked = this.transientChecked;
 		this.transientObserved = observed;
 		this.transientLookups = undefined;
+		this.transientChecked = this.reportUndeclared && this.checkedFor(observed);
 		this.injecting = 0;
 		let reported: string[] | undefined;
 		try {
@@ -309,6 +326,7 @@ export class ServiceCatalog {
 		} finally {
 			this.transientObserved = outerObserved;
 			this.transientLookups = outerLookups;
+			this.transientChecked = outerChecked;
 			this.injecting = injecting;
 			if (this.undeclared.length !== start) {
 				this.undeclared.length = start;
@@ -322,7 +340,7 @@ export class ServiceCatalog {
 			this.transientLookups ??= [];
 			this.transientLookups.push(key);
 		}
-		if (this.reportUndeclared && this.injecting === 0) {
+		if (this.injecting === 0 && this.transientChecked?.has(key) === false) {
 			this.undeclared.push(key);
 		}
 	}
@@ -348,7 +366,8 @@ export class ServiceCatalog {
 			keys.add(inner);
 		}
 		// A declared key of the creation is injected here too; the report skips it.
-		if (this.reportUndeclared && this.owners[top]) {
+		const owner = this.owners[top];
+		if (this.reportUndeclared && owner && !this.checkedFor(owner).has(key)) {
 			this.undeclared.push(key);
 		}
 		for (const inner of level.values) {

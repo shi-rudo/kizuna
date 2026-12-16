@@ -82,8 +82,9 @@ The rules:
   registration, whose `disposeAsync()` waits for the Promise.
 - `warn` is the default. Kizuna never writes to the console, so a listener is
   the only channel for a warning, and a listener that needs a level option
-  first would rarely receive one. Each key warns once, so the default stays
-  quiet. `error` keeps only the failures.
+  first would rarely receive one. `DISPOSABLE_TRANSIENT` warns once per key
+  and `UNDECLARED_DEPENDENCY` once per registration and key, so the default
+  stays quiet. `error` keeps only the failures.
 - Codes use the same upper snake case as validation issue codes and error
   codes. Field names match `DisposalFailure`.
 - The event union is open. A later version can add codes. A listener branches
