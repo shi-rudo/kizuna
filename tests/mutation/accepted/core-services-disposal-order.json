@@ -288,6 +288,102 @@
 			],
 			"kind": "equivalent",
 			"reason": "Promise.all() treats the extra string as a value that is ready at once, so the late cleanups wait for the same Promises."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "allEdges[consumerIndex].push(dependencyIndex);",
+			"replacement": ";",
+			"context": [
+				"for (const [consumerIndex, dependencyIndex] of observedEdges) {",
+				"allEdges[consumerIndex].push(dependencyIndex);",
+				"allReverseEdges[dependencyIndex].push(consumerIndex);"
+			],
+			"kind": "performance",
+			"reason": "The components then come from a finish order without the observed edges. The second pass still runs on every reverse edge, and from each root it collects every unvisited node that reaches it through unvisited nodes, so it never splits a true component; a wrong finish order only merges components. A coarser partition only sends more observed edges to the search, which gives the same answer."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!edges[consumerIndex].includes(dependencyIndex)",
+			"replacement": "true",
+			"context": [
+				"for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {",
+				"if (!edges[consumerIndex].includes(dependencyIndex)) {",
+				"observedEdges.push([consumerIndex, dependencyIndex]);"
+			],
+			"kind": "equivalent",
+			"reason": "A declared edge that is also observed then goes to the list of observed edges. It adds the same edge a second time, or the search drops it, because the declared edge is already there. A key that a registration declares twice adds its edge twice too, which changes no component and no group edge."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[...dependencies]",
+			"replacement": "[]",
+			"context": [
+				"// inside a component needs the search.",
+				"const allEdges = edges.map((dependencies) => [...dependencies]);",
+				"const allReverseEdges = reverseEdges.map((consumers) => [...consumers]);"
+			],
+			"kind": "performance",
+			"reason": "The components then come from a finish order without the declared edges. The second pass still runs on every reverse edge, and from each root it collects every unvisited node that reaches it through unvisited nodes, so it never splits a true component; a wrong finish order only merges components. A coarser partition only sends more observed edges to the search, which gives the same answer."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "new Array<number>(registrationOrder.length)",
+			"replacement": "new Array()",
+			"context": [
+				"}",
+				"const componentWithAll = new Array<number>(registrationOrder.length);",
+				"findStronglyConnectedComponents(allEdges, allReverseEdges).forEach("
+			],
+			"kind": "equivalent",
+			"reason": "The loop writes the component of every registration index, so an array without a preset length ends with the same entries."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "componentWithAll[next] === componentWithAll[from]",
+			"replacement": "true",
+			"context": [
+				"!seen.has(next) &&",
+				"componentWithAll[next] === componentWithAll[from]",
+				") {"
+			],
+			"kind": "performance",
+			"reason": "The search then also follows edges out of the component of `from`. Any path from `from` to `to` in the graph so far lies inside their common component of the graph with every edge, so the answer is the same; only the search gets longer."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "componentWithAll[consumerIndex] !== componentWithAll[dependencyIndex]",
+			"replacement": "false",
+			"context": [
+				"if (",
+				"componentWithAll[consumerIndex] !== componentWithAll[dependencyIndex] ||",
+				"!reaches(dependencyIndex, consumerIndex)"
+			],
+			"kind": "performance",
+			"reason": "An edge between two components then also goes to the search. The search stays in the component of the dependency, so it does not find the consumer and adds the edge, as the shortcut does."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ for (const node of component) { componentWithAll[node] = componentIndex; } }",
+			"replacement": "{}",
+			"context": [
+				"findStronglyConnectedComponents(allEdges, allReverseEdges).forEach(",
+				"(component, componentIndex) => {",
+				"for (const node of component) {"
+			],
+			"kind": "performance",
+			"reason": "No registration then has a component, so every observed edge goes to the search and the search is not limited to a component. That is the search without the shortcuts, which gives the same answer."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ componentWithAll[node] = componentIndex; }",
+			"replacement": "{}",
+			"context": [
+				"(component, componentIndex) => {",
+				"for (const node of component) {",
+				"componentWithAll[node] = componentIndex;"
+			],
+			"kind": "performance",
+			"reason": "No registration then has a component, so every observed edge goes to the search and the search is not limited to a component. That is the search without the shortcuts, which gives the same answer."
 		}
 	]
 }

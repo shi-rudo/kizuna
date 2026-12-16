@@ -126,7 +126,11 @@ export function createDisposalPlan(
 		edges[consumerIndex].push(dependencyIndex);
 		reverseEdges[dependencyIndex].push(consumerIndex);
 	};
-	/** True if `from` reaches `to` along the edges added so far. */
+	/**
+	 * True if `from` reaches `to` along the edges added so far. Both lie in one
+	 * component of the graph with every edge, and so does every path between
+	 * them, so the search stays inside that component.
+	 */
 	const reaches = (from: number, to: number): boolean => {
 		const seen = new Set([from]);
 		const pending = [from];
@@ -135,7 +139,10 @@ export function createDisposalPlan(
 				return true;
 			}
 			for (const next of edges[node]) {
-				if (!seen.has(next)) {
+				if (
+					!seen.has(next) &&
+					componentWithAll[next] === componentWithAll[from]
+				) {
 					seen.add(next);
 					pending.push(next);
 				}
@@ -155,25 +162,48 @@ export function createDisposalPlan(
 			}
 		}
 	});
-	const addObservedEdges = (transient: boolean): void =>
+	// A declared key is already an edge; only a new edge can close a cycle.
+	const observedEdges: number[][] = [];
+	const collectObservedEdges = (transient: boolean): void =>
 		registrationOrder.forEach((node, consumerIndex) => {
 			if ((node.getLifetime() === "transient") !== transient) {
 				return;
 			}
 			for (const dependencyKey of node.observed) {
 				for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
-					// A declared key is already an edge; only a new edge needs the search.
-					if (
-						!edges[consumerIndex].includes(dependencyIndex) &&
-						!reaches(dependencyIndex, consumerIndex)
-					) {
-						addEdge(consumerIndex, dependencyIndex);
+					if (!edges[consumerIndex].includes(dependencyIndex)) {
+						observedEdges.push([consumerIndex, dependencyIndex]);
 					}
 				}
 			}
 		});
-	addObservedEdges(false);
-	addObservedEdges(true);
+	collectObservedEdges(false);
+	collectObservedEdges(true);
+	// An edge between two components of the graph with every edge lies on no
+	// cycle, so it closes none in a part of that graph either. Only an edge
+	// inside a component needs the search.
+	const allEdges = edges.map((dependencies) => [...dependencies]);
+	const allReverseEdges = reverseEdges.map((consumers) => [...consumers]);
+	for (const [consumerIndex, dependencyIndex] of observedEdges) {
+		allEdges[consumerIndex].push(dependencyIndex);
+		allReverseEdges[dependencyIndex].push(consumerIndex);
+	}
+	const componentWithAll = new Array<number>(registrationOrder.length);
+	findStronglyConnectedComponents(allEdges, allReverseEdges).forEach(
+		(component, componentIndex) => {
+			for (const node of component) {
+				componentWithAll[node] = componentIndex;
+			}
+		},
+	);
+	for (const [consumerIndex, dependencyIndex] of observedEdges) {
+		if (
+			componentWithAll[consumerIndex] !== componentWithAll[dependencyIndex] ||
+			!reaches(dependencyIndex, consumerIndex)
+		) {
+			addEdge(consumerIndex, dependencyIndex);
+		}
+	}
 
 	const components = findStronglyConnectedComponents(edges, reverseEdges);
 	const componentByNode = new Array<number>(registrationOrder.length);
