@@ -152,49 +152,59 @@ type WidenedKeys<TAbove, TModule> = {
 		: never;
 }[keyof TAbove & keyof TModule];
 
-/** The keys of index signatures in a registry, such as `string`. */
-type IndexKeys<TRegistry> = keyof {
-	[K in keyof TRegistry as {} extends Record<K, 1> ? K : never]: 1;
+/**
+ * The entries that a registry requires: no optional key and no index
+ * signature, so that `include()` claims only keys that the module has.
+ */
+type RequiredEntries<TRegistry> = {
+	[K in keyof TRegistry as {} extends Pick<TRegistry, K>
+		? never
+		: K]: TRegistry[K];
 };
 
-/** The fixed keys of a registry, without its index signatures. */
-type FixedKeys<TRegistry> = {
-	[K in keyof TRegistry as {} extends Record<K, 1> ? never : K]: TRegistry[K];
-};
+type UnionToIntersection<TUnion> = (
+	TUnion extends unknown
+		? (value: TUnion) => void
+		: never
+) extends (value: infer TIntersection) => void
+	? TIntersection
+	: never;
+
+/**
+ * The entry of a widened key with the service types of both. It is computed
+ * here, not read through the registry above, so that a chain of includes
+ * does not nest one more type for each module.
+ */
+type WidenedEntry<TAbove, TModule, K> = K extends keyof TAbove & keyof TModule
+	? TAbove[K] extends MultiRegistration<infer TService>
+		? TModule[K] extends MultiRegistration<infer TAdded>
+			? Record<K, MultiRegistration<TService | TAdded>>
+			: never
+		: never
+	: never;
 
 /**
  * The registry after `include()`: the entries above and the new keys of the
  * module. A key with multiple registrations that the module widens has the
  * service types of both, where an intersection would claim that each service
- * has both types. A module typed `any` or with an index signature adds only
- * its fixed keys.
+ * has both types. A module typed `any` adds no keys, and a module adds no
+ * optional key and no index signature.
  */
 type IncludedRegistry<TAbove, TModule> = [TModule] extends [never]
 	? never
 	: 0 extends 1 & TModule
 		? TAbove
-		: [IndexKeys<TModule>] extends [never]
-			? MergedRegistry<TAbove, TModule>
-			: MergedRegistry<TAbove, FixedKeys<TModule>>;
+		: MergedRegistry<TAbove, RequiredEntries<TModule>>;
 
-type MergedRegistry<TAbove, TModule> = [WidenedKeys<TAbove, TModule>] extends [
-	never,
-]
+type MergedRegistry<
+	TAbove,
+	TModule,
+	TWidened = WidenedKeys<TAbove, TModule>,
+> = [TWidened] extends [never]
 	? TAbove & Omit<TModule, keyof TAbove>
-	: {
-			[K in keyof TAbove | keyof TModule]: K extends WidenedKeys<
-				TAbove,
-				TModule
-			>
-				? TAbove[K] extends MultiRegistration<infer TService>
-					? TModule[K] extends MultiRegistration<infer TAdded>
-						? MultiRegistration<TService | TAdded>
-						: TAbove[K]
-					: TAbove[K]
-				: K extends keyof TAbove
-					? TAbove[K]
-					: TModule[K & keyof TModule];
-		};
+	: Omit<TAbove, TWidened & keyof TAbove> &
+			Omit<TModule, keyof TAbove> &
+			UnionToIntersection<WidenedEntry<TAbove, TModule, TWidened>>;
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 

@@ -195,8 +195,8 @@ the registry of a module. Do not make a module generic over its registry, for
 example
 `<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`:
 most registrations in such a module do not compile. A module can add to a
-multi-registration key above it with `add*()`. If it needs or adds a wider
-service type than the key has above, `getAll()` returns the union of both
+multi-registration key above it with `add*()`. If it needs or adds a service
+type that the key above does not cover, `getAll()` returns the union of both
 types. A `register*()` call for a key that is already registered throws a
 `RegistrationConflictError`. A module that is not a function or does not
 return the builder that it received throws an `InvalidModuleError`.

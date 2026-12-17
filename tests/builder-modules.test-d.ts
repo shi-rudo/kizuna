@@ -261,3 +261,14 @@ test("include() adds no keys for a template literal index signature", () => {
 	// @ts-expect-error The module registered no "plugin:missing" key.
 	container.get("plugin:missing");
 });
+
+test("include() adds no optional key of a module", () => {
+	const optional = (builder: ContainerBuilder<{ cache?: Logger }>) =>
+		builder.registerSingleton("audit", Clock);
+
+	const container = new ContainerBuilder().include(optional).build();
+
+	expectTypeOf(container.get("audit")).toEqualTypeOf<Clock>();
+	// @ts-expect-error The module did not register "cache".
+	container.get("cache");
+});
