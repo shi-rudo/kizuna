@@ -11,6 +11,7 @@ Kizuna has two registration modes: **single-registration** (`register*`) and **m
 | Needs runtime logic, returns primitive, or needs the container | Factory | `registerSingletonFactory('cfg', (p) => ({ ... }))` |
 | Multiple implementations under one key | Multi-reg | `addSingleton('plugins', PluginA)` then `addSingleton('plugins', PluginB)` |
 | Singleton owned by another container | Borrow | `borrowSingletonFrom(shared, 'logger')` |
+| Registrations of one part of the application in a function | Module | `include(bookingModule)` |
 | Default choice when unsure | Constructor | Short, explicit dependencies, and full graph validation |
 
 ## Constructor registration
@@ -167,6 +168,47 @@ Dispose all borrowers and their scopes first. Then dispose the source.
 
 The source owns the value and runs its cleanup hook. The borrowed key remains a
 declared dependency. Validation can see this dependency.
+
+## Builder modules
+
+A module registers the services of one part of the application. It receives a
+builder, registers on it, and returns it. Type its parameter with the exact
+registry that it needs. `include()` runs the module and keeps the
+registrations above it.
+
+```typescript
+const bookingModule = (
+  builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
+) => builder.registerScoped('bookingService', BookingService, 'logger', 'clock');
+
+const container = new ContainerBuilder()
+  .registerSingleton('logger', ConsoleLogger)
+  .registerSingleton('clock', SystemClock)
+  .include(bookingModule)
+  .build();
+```
+
+At the `include()` call, TypeScript reports a missing key, a key whose type is
+not assignable to the type that the module needs, and a single registration
+where the module needs multiple, or the reverse. TypeScript cannot see the
+reverse for a key typed `unknown`, `object`, `{}`, or an empty class or
+interface. Do not make a key optional in the registry of a module; `include()`
+does not add an optional key. Do not make a module generic over its registry,
+for example
+`<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`:
+most registrations in such a module do not compile.
+
+A module can add to a multi-registration key above it with `add*()`. If it
+needs or adds a service type that the key above does not cover, `getAll()`
+returns the union of both types. A `register*()` call for a key that is already
+registered throws a `RegistrationConflictError`. A module that is not a
+function or does not return the builder that it received throws an
+`InvalidModuleError`.
+
+If many modules add to one key, give its services one common type, such as
+`(): Handler => new AuditHandler()`. In one chain, TypeScript reports error
+TS2589, "Type instantiation is excessively deep and possibly infinite", after
+about 90 includes that each add a service type of their own to one key.
 
 ## Multi-registration (add* / getAll)
 

@@ -1193,6 +1193,66 @@ starts later. A borrower never runs cleanup hooks on the borrowed value.
 The borrowed key remains in the domain dependency graph. Validation can see the
 dependency. The source container still controls cleanup of the value.
 
+### 🧩 **Builder Modules**
+
+A module is a function that registers the services of one part of an
+application. It receives a builder, registers its services on it, and returns
+it. `include()` runs the module and keeps all registrations above it:
+
+```typescript
+const bookingModule = (
+  builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
+) =>
+  builder
+    .registerSingleton('bookingRepository', BookingRepository, 'logger')
+    .registerScoped('bookingService', BookingService, 'bookingRepository', 'clock');
+
+const container = new ContainerBuilder()
+  .registerSingleton('logger', ConsoleLogger)
+  .registerSingleton('clock', SystemClock)
+  .registerSingleton('mailer', SmtpMailer)
+  .include(bookingModule)
+  .build();
+
+container.get('mailer');                      // Type: SmtpMailer
+container.startScope().get('bookingService'); // Type: BookingService
+```
+
+The parameter type of the module names the keys that it needs. Inside the
+module, each registration form is checked against these keys: constructor keys,
+key arrays, and `get()` or `getAll()` in a factory. `include()` checks that the
+builder has each of these keys with a type that fits. TypeScript reports an
+error at the `include()` call if a key is missing, if its type is not
+assignable to the type that the module needs, or if it has one registration
+where the module needs multiple, or the reverse. TypeScript cannot see the
+reverse for a key typed `unknown`, `object`, `{}`, or an empty class or
+interface in the registry of a module. Do not make a key optional in the
+registry of a module. Kizuna has no optional dependencies, and `include()` does
+not add an optional key.
+
+A module can call `include()` for another module. The keys of a module and the
+keys above it share one registry. A module can add services to a
+multi-registration key above it with an `add*()` method. If the module needs or
+adds a service type that the key above does not cover, `getAll()` returns the
+union of both types after `include()`. A `register*()` call for a key that is
+already registered throws a `RegistrationConflictError`, as in one chain. If
+the module is not a function or does not return the builder that it received,
+`include()` throws an `InvalidModuleError`. The registrations that a module
+made before an error stay on the builder, so do not build it after the error.
+
+In one chain, TypeScript accepts about 90 includes that each add a service type
+of their own to one key. After that, it reports error TS2589, "Type
+instantiation is excessively deep and possibly infinite". Give the services of
+such a key one common type, for example
+`addSingletonFactory('handlers', (): Handler => new AuditHandler())`, so that
+the key keeps that type.
+
+Give a module the exact registry that it needs. Do not make it generic over
+its registry, for example
+`<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`.
+TypeScript cannot tell whether a key of a generic registry has one or multiple
+registrations, so most registrations in such a module fail to compile.
+
 ### 🧪 **Testing with Type-Safe Mocks**
 
 ```typescript
@@ -1382,6 +1442,7 @@ The package root exports these runtime values:
 - `InvalidServiceKeyError`
 - `InvalidBuildOptionsError`
 - `InvalidRegistrationError`
+- `InvalidModuleError`
 - `SingletonBorrowError`
 
 It also exports these public types:
@@ -1488,6 +1549,15 @@ extended. Do not create two variants from one builder. Read
 The source must be the root container that registered and owns the singleton.
 Scopes and borrowers cannot lend a registration.
 
+#### Modules
+
+```typescript
+.include<TModuleRegistry>(module: (builder: ContainerBuilder<TRegistry>) => ContainerBuilder<TModuleRegistry>)
+```
+
+The returned builder has the registry above and the new keys of the module.
+Read [Builder Modules](#-builder-modules).
+
 #### Container Management
 
 ```typescript
@@ -1552,7 +1622,8 @@ function runPlugins(container: ServiceContainer<{ plugins: MultiRegistration<Plu
 Do not make the helper generic over its registry, for example
 `<TRegistry extends { logger: Logger }>(container: ServiceContainer<TRegistry>)`.
 TypeScript cannot tell whether a key of a generic registry has one or multiple
-registrations, so `get()` and `getAll()` reject the key.
+registrations, so `get()` and `getAll()` reject the key. The same applies to
+[builder modules](#-builder-modules).
 
 ### Error Contracts
 
@@ -1577,6 +1648,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `InvalidServiceKeyError` | `INVALID_SERVICE_KEY` | `key` | a registration, dependency, or resolution key is not a valid string; extends `TypeError` |
 | `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives options or a `diagnostics` option that is not a plain object, a `null` value, an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`, or a `diagnostics.listener` that is not a function. `option` is the path, or `options` for the object itself; extends `TypeError` |
 | `InvalidRegistrationError` | `INVALID_REGISTRATION` | `key` | a factory registration has no factory function, a constructor registration has no class, or a key array is followed by more than its factory; extends `TypeError` |
+| `InvalidModuleError` | `INVALID_MODULE` | — | `include()` receives a module that is not a function, or a module that does not return the builder that it received; extends `TypeError` |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `key`, `reason` | `borrowSingletonFrom()` cannot borrow the singleton |
 
 `registrationKind`, `existingKind`, and `requestedKind` have the type

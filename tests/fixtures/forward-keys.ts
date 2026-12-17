@@ -1,6 +1,6 @@
 // Each `expect:` comment comes before a registration that must report a
 // type error with that text. The code before the first comment must compile.
-import { ContainerBuilder } from "kizuna-under-test";
+import { ContainerBuilder, type MultiRegistration } from "kizuna-under-test";
 
 class Database {
 	query(): string {
@@ -51,7 +51,36 @@ const anyKey: any = "database";
 base().registerSingletonFactory("anyKeyed", [anyKey], () => 1);
 base().registerSingletonFactory("anyLocated", () => 1, anyKey);
 
-export { explicit, injected, keys };
+// A module names the registry that it needs, and include() keeps the keys
+// above it.
+const repositoryModule = (
+	builder: ContainerBuilder<{ logger: Logger; database: Database }>,
+) => builder.registerSingleton("repository", Repository, "database");
+const included = base()
+	.registerSingleton("database", Database)
+	.include(repositoryModule)
+	.build();
+const repository: Repository = included.get("repository");
+const includedLogger: Logger = included.get("logger");
+
+interface Plugin {
+	name: string;
+}
+interface AuditPlugin extends Plugin {
+	audit(): string;
+}
+const pluginModule = (
+	builder: ContainerBuilder<{ plugins: MultiRegistration<Plugin> }>,
+) => builder.addSingletonFactory("plugins", (): Plugin => ({ name: "module" }));
+const plugins = new ContainerBuilder()
+	.addSingletonFactory(
+		"plugins",
+		(): AuditPlugin => ({ name: "audit", audit: () => "ok" }),
+	)
+	.include(pluginModule)
+	.build();
+
+export { explicit, includedLogger, injected, keys, repository };
 
 // expect: Key "database" is not registered above this registration
 base().registerSingletonFactory(
@@ -78,3 +107,9 @@ base().registerSingleton("repository", Repository, "database");
 base().registerSingleton("repository", Repository, "logger");
 // expect: Constructor rest parameter needs a key registered above this registration
 base().registerSingleton("loggers", Loggers, "logger", "database");
+// expect: Property 'database' is missing
+base().include(repositoryModule);
+// expect: Property 'query' is missing
+base().registerSingleton("database", Logger).include(repositoryModule);
+// expect: Property 'audit' does not exist on type 'Plugin'
+plugins.getAll("plugins").map((plugin) => plugin.audit());

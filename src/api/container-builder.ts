@@ -1,6 +1,6 @@
 import { TypeSafeRegistrarImpl } from "../core/builders/type-safe-registrar.js";
 import type { ConfigurableServiceLifecycle } from "../core/contracts.js";
-import { SingletonBorrowError } from "../core/errors.js";
+import { InvalidModuleError, SingletonBorrowError } from "../core/errors.js";
 import { BorrowedSingletonLifecycle } from "../core/scopes/borrowed-singleton.js";
 import { ScopedLifecycle } from "../core/scopes/scoped.js";
 import { SingletonLifecycle } from "../core/scopes/singleton.js";
@@ -22,6 +22,7 @@ import type { RootServiceContainer } from "./contracts/interfaces.js";
 import type {
 	AddToRegistry,
 	Factory,
+	MultiRegistration,
 	ObservedFactoryValue,
 	ResolvedDependency,
 	ServiceRegistry,
@@ -131,6 +132,81 @@ type KeysFor<TRegistry, TParameters extends readonly unknown[]> = {
 				readonly [K in `Constructor ${I extends string ? `parameter ${I}` : "rest parameter"} needs a key registered above this registration with a matching type`]: never;
 		  });
 };
+
+/**
+ * Keys with multiple registrations above whose service type the module
+ * widens: it needs or adds a service type that the entry above does not
+ * cover.
+ */
+type WidenedKeys<TAbove, TModule> = {
+	[K in keyof TAbove & keyof TModule]: TAbove[K] extends MultiRegistration<
+		infer TService
+	>
+		? 0 extends 1 & TModule[K]
+			? never
+			: [TModule[K]] extends [never]
+				? never
+				: TModule[K] extends MultiRegistration<infer TAdded>
+					? [TAdded] extends [TService]
+						? never
+						: K
+					: never
+		: never;
+}[keyof TAbove & keyof TModule];
+
+/**
+ * The entries that a registry requires: no optional key and no index
+ * signature, so that `include()` claims only keys that the module has.
+ */
+type RequiredEntries<TRegistry> = {
+	[K in keyof TRegistry as {} extends Pick<TRegistry, K>
+		? never
+		: K]: TRegistry[K];
+};
+
+type UnionToIntersection<TUnion> = (
+	TUnion extends unknown
+		? (value: TUnion) => void
+		: never
+) extends (value: infer TIntersection) => void
+	? TIntersection
+	: never;
+
+/**
+ * The entry of a widened key with the service types of both. It is computed
+ * here, not read through the registry above, so that a chain of includes
+ * does not nest one more type for each module.
+ */
+type WidenedEntry<TAbove, TModule, K> = K extends keyof TAbove & keyof TModule
+	? TAbove[K] extends MultiRegistration<infer TService>
+		? TModule[K] extends MultiRegistration<infer TAdded>
+			? Record<K, MultiRegistration<TService | TAdded>>
+			: never
+		: never
+	: never;
+
+/**
+ * The registry after `include()`: the entries above and the new keys of the
+ * module. A key with multiple registrations that the module widens has the
+ * service types of both, where an intersection would claim that each service
+ * has both types. A module typed `any` adds no keys, and a module adds no
+ * optional key and no index signature.
+ */
+type IncludedRegistry<TAbove, TModule> = [TModule] extends [never]
+	? never
+	: 0 extends 1 & TModule
+		? TAbove
+		: MergedRegistry<TAbove, RequiredEntries<TModule>>;
+
+type MergedRegistry<
+	TAbove,
+	TModule,
+	TWidened = WidenedKeys<TAbove, TModule>,
+> = [TWidened] extends [never]
+	? TAbove & Omit<TModule, keyof TAbove>
+	: Omit<TAbove, TWidened & keyof TAbove> &
+			Omit<TModule, keyof TAbove> &
+			UnionToIntersection<WidenedEntry<TAbove, TModule, TWidened>>;
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 
@@ -955,6 +1031,55 @@ export class ContainerBuilder<
 			dependencies,
 			new TransientLifecycle(),
 		);
+	}
+
+	// =================
+	// MODULES
+	// =================
+
+	/**
+	 * Runs a module on this builder and keeps the registrations above it.
+	 *
+	 * A module is a function that receives a builder with the exact registry
+	 * that it needs, registers its services and returns that builder. This
+	 * builder must have each key of that registry with a matching type.
+	 *
+	 * @template TModuleRegistry - The registry that the module returns
+	 * @param module - The function that registers the services of the module
+	 * @returns This builder, not a copy, with the services of the module in its
+	 * registry type
+	 * @throws {InvalidModuleError} If the module is not a function or does not
+	 * return the builder that it received
+	 * @throws {BuilderAlreadyBuiltError} If the builder has already been built
+	 * @remarks Errors of the module, such as a `RegistrationConflictError`, pass
+	 * through. The registrations that the module made before an error stay on
+	 * the builder.
+	 *
+	 * @example
+	 * ```typescript
+	 * const bookingModule = (
+	 *   builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
+	 * ) => builder.registerSingleton('booking', Booking, 'logger', 'clock');
+	 *
+	 * const container = new ContainerBuilder()
+	 *   .registerSingleton('logger', Logger)
+	 *   .registerSingleton('clock', Clock)
+	 *   .include(bookingModule)
+	 *   .build();
+	 * ```
+	 */
+	include<TModuleRegistry extends ServiceRegistry>(
+		module: (
+			builder: ContainerBuilder<TRegistry>,
+		) => ContainerBuilder<TModuleRegistry>,
+	): ContainerBuilder<IncludedRegistry<TRegistry, TModuleRegistry>> {
+		this.ensureNotBuilt();
+		if (typeof module !== "function" || (module(this) as unknown) !== this) {
+			throw new InvalidModuleError(
+				"A module must be a function that returns the builder it received",
+			);
+		}
+		return this as ContainerBuilder<any>;
 	}
 
 	// =================

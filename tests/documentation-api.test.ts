@@ -670,6 +670,7 @@ describe("published feature evidence", () => {
 			"InvalidServiceKeyError",
 			"InvalidBuildOptionsError",
 			"InvalidRegistrationError",
+			"InvalidModuleError",
 			"SingletonBorrowError",
 			"ScopeRequiredError",
 		];
