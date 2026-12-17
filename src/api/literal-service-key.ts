@@ -7,13 +7,15 @@ type IsUnion<T, Whole = T> = T extends Whole
 /**
  * A mapped type gets a required property only for a fixed string literal.
  * `string` and open patterns such as `` `k${number}` `` or `` `${number}px` ``
- * give index signatures, which an empty object satisfies.
+ * give index signatures, which an empty object satisfies. The property type is
+ * `never`, so that the members an empty object has from `Object`, such as
+ * `constructor` or `toString`, do not satisfy it.
  */
 type IsFixedStringLiteral<K extends string> = [K] extends [never]
 	? false
 	: true extends IsUnion<K>
 		? false
-		: {} extends { [P in K]: unknown }
+		: {} extends { [P in K]: never }
 			? false
 			: true;
 
