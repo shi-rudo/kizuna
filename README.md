@@ -1219,31 +1219,33 @@ container.startScope().get('bookingService'); // Type: BookingService
 ```
 
 The parameter type of the module names the keys that it needs. Inside the
-module, each registration form is checked against these keys: constructor
-keys, key arrays, and `get()` or `getAll()` in a factory. `include()` checks
-that the builder has each of these keys with a type that fits. TypeScript
-reports an error at the `include()` call if a key is missing, if its type is
-not assignable to the type that the module needs, or if it has one
-registration where the module needs multiple, or the reverse. TypeScript
-cannot see the reverse for a key typed `unknown`, `object`, `{}`, or an empty
-class or interface in the registry of a module. Do not make a key optional in the registry of a module.
-Kizuna has no optional dependencies, and `include()` does not add an optional
-key.
+module, each registration form is checked against these keys: constructor keys,
+key arrays, and `get()` or `getAll()` in a factory. `include()` checks that the
+builder has each of these keys with a type that fits. TypeScript reports an
+error at the `include()` call if a key is missing, if its type is not
+assignable to the type that the module needs, or if it has one registration
+where the module needs multiple, or the reverse. TypeScript cannot see the
+reverse for a key typed `unknown`, `object`, `{}`, or an empty class or
+interface in the registry of a module. Do not make a key optional in the
+registry of a module. Kizuna has no optional dependencies, and `include()` does
+not add an optional key.
 
 A module can call `include()` for another module. The keys of a module and the
 keys above it share one registry. A module can add services to a
-multi-registration key above it with an `add*()` method. If the module needs
-or adds a service type that the key above does not cover, `getAll()` returns
-the union of both types after `include()`. TypeScript stops at about 90 includes
-in one chain that each add a service type of their own to one key. Give the
-services of such a key one common type, for example
+multi-registration key above it with an `add*()` method. If the module needs or
+adds a service type that the key above does not cover, `getAll()` returns the
+union of both types after `include()`. A `register*()` call for a key that is
+already registered throws a `RegistrationConflictError`, as in one chain. If
+the module is not a function or does not return the builder that it received,
+`include()` throws an `InvalidModuleError`. The registrations that a module
+made before an error stay on the builder, so do not build it after the error.
+
+In one chain, TypeScript accepts about 90 includes that each add a service type
+of their own to one key. After that, it reports error TS2589, "Type
+instantiation is excessively deep and possibly infinite". Give the services of
+such a key one common type, for example
 `addSingletonFactory('handlers', (): Handler => new AuditHandler())`, so that
-the key keeps that type. A `register*()` call for a key
-that is already registered throws a `RegistrationConflictError`, as in one
-chain. If the module is not a function or does not return the builder that it
-received, `include()` throws an `InvalidModuleError`. The registrations that a
-module made before an error stay on the builder, so do not build it after the
-error.
+the key keeps that type.
 
 Give a module the exact registry that it needs. Do not make it generic over
 its registry, for example

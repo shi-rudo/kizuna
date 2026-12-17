@@ -188,22 +188,26 @@ const container = new ContainerBuilder()
   .build();
 ```
 
-At the `include()` call, TypeScript reports a missing key, a key whose type
-is not assignable to the type that the module needs, and a single registration
+At the `include()` call, TypeScript reports a missing key, a key whose type is
+not assignable to the type that the module needs, and a single registration
 where the module needs multiple, or the reverse. TypeScript cannot see the
 reverse for a key typed `unknown`, `object`, `{}`, or an empty class or
-interface. Do not make a key optional in the registry of a module;
-`include()` does not add an optional key. Do not make a module generic over its registry, for
-example
+interface. Do not make a key optional in the registry of a module; `include()`
+does not add an optional key. Do not make a module generic over its registry,
+for example
 `<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`:
-most registrations in such a module do not compile. A module can add to a
-multi-registration key above it with `add*()`. If it needs or adds a service
-type that the key above does not cover, `getAll()` returns the union of both
-types. Give the services of a key that many modules add to one common type,
-such as `(): Handler => new AuditHandler()`: TypeScript stops at about 90
-includes in one chain that each add a type of their own. A `register*()` call for a key that is already registered throws a
-`RegistrationConflictError`. A module that is not a function or does not
-return the builder that it received throws an `InvalidModuleError`.
+most registrations in such a module do not compile.
+
+A module can add to a multi-registration key above it with `add*()`. If it
+needs or adds a service type that the key above does not cover, `getAll()`
+returns the union of both types. A `register*()` call for a key that is already
+registered throws a `RegistrationConflictError`. A module that is not a
+function or does not return the builder that it received throws an
+`InvalidModuleError`.
+
+If many modules add to one key, give its services one common type, such as
+`(): Handler => new AuditHandler()`. In one chain, TypeScript reports error TS2589
+after about 90 includes that each add a service type of their own to one key.
 
 ## Multi-registration (add* / getAll)
 
