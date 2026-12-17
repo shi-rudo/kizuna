@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, interfaceToken } from "../src";
 
 interface LoggerContract {
 	readonly kind: "logger";
@@ -98,6 +98,70 @@ test("constructor registrations require one fixed service key", () => {
 	new ContainerBuilder().addTransient(patternKey, Logger);
 
 	new ContainerBuilder().registerSingleton("service:123", Logger);
+});
+
+test("fixed keys that end in digits are accepted as written", () => {
+	const provider = new ContainerBuilder()
+		.registerSingleton("handler100", Logger)
+		.registerSingleton("db00", Config)
+		.registerSingletonFactory("db01", () => new Feature())
+		.registerScoped("version1.0", Logger)
+		.addTransient("plugin-0", Feature)
+		.build();
+
+	expectTypeOf(provider.get("handler100")).toEqualTypeOf<Logger>();
+	expectTypeOf(provider.get("db00")).toEqualTypeOf<Config>();
+	expectTypeOf(provider.get("db01")).toEqualTypeOf<Feature>();
+	expectTypeOf(provider.get("version1.0")).toEqualTypeOf<Logger>();
+	expectTypeOf(provider.getAll("plugin-0")).toEqualTypeOf<Feature[]>();
+	expectTypeOf(
+		interfaceToken<LoggerContract>()("email:007"),
+	).toMatchTypeOf<"email:007">();
+});
+
+test("fixed keys named like Object members are accepted", () => {
+	const provider = new ContainerBuilder()
+		.registerSingleton("constructor", Logger)
+		.registerSingletonFactory("toString", () => new Config())
+		.addSingleton("valueOf", Feature)
+		.registerScoped("hasOwnProperty", Logger)
+		.build();
+
+	expectTypeOf(provider.get("constructor")).toEqualTypeOf<Logger>();
+	expectTypeOf(provider.get("toString")).toEqualTypeOf<Config>();
+	expectTypeOf(provider.getAll("valueOf")).toEqualTypeOf<Feature[]>();
+	expectTypeOf(
+		interfaceToken<LoggerContract>()("isPrototypeOf"),
+	).toMatchTypeOf<"isPrototypeOf">();
+});
+
+test("open patterns with a fixed ending are rejected", () => {
+	const suffixKey = null as unknown as `${number}px`;
+	const infixKey = null as unknown as `cache:${number}:entry`;
+	const stringSuffixKey = null as unknown as `${string}:entry`;
+	const stringInfixKey = null as unknown as `cache:${string}:entry`;
+	const bigintSuffixKey = null as unknown as `${bigint}n`;
+	const uppercaseKey = null as unknown as `KEY_${Uppercase<string>}`;
+	const anyKey = null as any;
+
+	// @ts-expect-error An open pattern with a fixed ending still covers many keys.
+	new ContainerBuilder().registerSingleton(suffixKey, Logger);
+	// @ts-expect-error An open pattern in the middle of a key covers many keys.
+	new ContainerBuilder().registerSingletonFactory(infixKey, () => 1);
+	// @ts-expect-error Multi-registrations reject the same patterns.
+	new ContainerBuilder().addSingleton(infixKey, Logger);
+	// @ts-expect-error Interface tokens reject the same patterns.
+	interfaceToken<LoggerContract>()(suffixKey);
+	// @ts-expect-error A string pattern with a fixed ending covers many keys.
+	new ContainerBuilder().registerSingleton(stringSuffixKey, Logger);
+	// @ts-expect-error A string pattern in the middle of a key covers many keys.
+	new ContainerBuilder().registerSingleton(stringInfixKey, Logger);
+	// @ts-expect-error A bigint pattern with a fixed ending covers many keys.
+	new ContainerBuilder().registerSingleton(bigintSuffixKey, Logger);
+	// @ts-expect-error An uppercase pattern covers many keys.
+	new ContainerBuilder().registerSingleton(uppercaseKey, Logger);
+	// @ts-expect-error A key typed any is not one fixed key.
+	new ContainerBuilder().registerSingleton(anyKey, Logger);
 });
 
 test("constructor dependency keys match parameter types and positions", () => {

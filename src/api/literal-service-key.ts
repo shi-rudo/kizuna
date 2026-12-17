@@ -4,33 +4,20 @@ type IsUnion<T, Whole = T> = T extends Whole
 		: true
 	: never;
 
-type IsOpenNumericString<K extends string> =
-	K extends `${infer N extends number}`
-		? number extends N
-			? true
-			: false
-		: false;
-
-type IsOpenBigintString<K extends string> =
-	K extends `${infer N extends bigint}`
-		? bigint extends N
-			? true
-			: false
-		: false;
-
-type IsFixedStringLiteral<K extends string> = string extends K
+/**
+ * A mapped type gets a required property only for a fixed string literal.
+ * `string` and open patterns such as `` `k${number}` `` or `` `${number}px` ``
+ * give index signatures, which an empty object satisfies. The property type is
+ * `never`, so that the members an empty object has from `Object`, such as
+ * `constructor` or `toString`, do not satisfy it.
+ */
+type IsFixedStringLiteral<K extends string> = [K] extends [never]
 	? false
 	: true extends IsUnion<K>
 		? false
-		: IsOpenNumericString<K> extends true
+		: {} extends { [P in K]: never }
 			? false
-			: IsOpenBigintString<K> extends true
-				? false
-				: K extends ""
-					? true
-					: K extends `${infer _First}${infer Rest}`
-						? IsFixedStringLiteral<Rest>
-						: false;
+			: true;
 
 /** Keeps one fixed string literal and rejects broad or multi-value key types. */
 export type LiteralServiceKey<K extends string> =
