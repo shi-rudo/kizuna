@@ -158,7 +158,6 @@ test("include() keeps the type above for a key that the module also needs", () =
 test("include() adds no keys for a module typed any", () => {
 	const container = new ContainerBuilder()
 		.registerSingleton("logger", Logger)
-		// biome-ignore lint/suspicious/noExplicitAny: the case under test
 		.include((builder: any) => builder)
 		.build();
 
@@ -228,10 +227,7 @@ test("include() keeps a multi-registration key that the module adds to with its 
 	const addsPlugin = (
 		builder: ContainerBuilder<{ plugins: MultiRegistration<Plugin> }>,
 	) => builder.addSingletonFactory("plugins", (): Plugin => ({ name: "m" }));
-	const declaresAny = (
-		// biome-ignore lint/suspicious/noExplicitAny: the case under test
-		builder: ContainerBuilder<{ plugins: any }>,
-	) => builder;
+	const declaresAny = (builder: ContainerBuilder<{ plugins: any }>) => builder;
 
 	const container = above().include(addsPlugin).include(declaresAny).build();
 
@@ -271,4 +267,13 @@ test("include() adds no optional key of a module", () => {
 	expectTypeOf(container.get("audit")).toEqualTypeOf<Clock>();
 	// @ts-expect-error The module did not register "cache".
 	container.get("cache");
+});
+
+test("include() keeps a multi-registration key that the module types never", () => {
+	const neverHandlers = (builder: ContainerBuilder) =>
+		builder as unknown as ContainerBuilder<{ plugins: never; clock: Clock }>;
+
+	const container = above().include(neverHandlers).build();
+
+	expectTypeOf(container.getAll("plugins")).toEqualTypeOf<Plugin[]>();
 });

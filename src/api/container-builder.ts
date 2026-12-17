@@ -144,11 +144,13 @@ type WidenedKeys<TAbove, TModule> = {
 	>
 		? 0 extends 1 & TModule[K]
 			? never
-			: TModule[K] extends MultiRegistration<infer TAdded>
-				? [TAdded] extends [TService]
-					? never
-					: K
-				: never
+			: [TModule[K]] extends [never]
+				? never
+				: TModule[K] extends MultiRegistration<infer TAdded>
+					? [TAdded] extends [TService]
+						? never
+						: K
+					: never
 		: never;
 }[keyof TAbove & keyof TModule];
 
