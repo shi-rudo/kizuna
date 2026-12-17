@@ -8,6 +8,7 @@ import type {
 	DisposalError,
 	DisposalInProgressError,
 	InvalidBuildOptionsError,
+	InvalidModuleError,
 	InvalidRegistrationError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,
@@ -44,6 +45,7 @@ test("every error class exposes a literal code", () => {
 	expectTypeOf<
 		InvalidBuildOptionsError["code"]
 	>().toEqualTypeOf<"INVALID_BUILD_OPTIONS">();
+	expectTypeOf<InvalidModuleError["code"]>().toEqualTypeOf<"INVALID_MODULE">();
 	expectTypeOf<
 		InvalidRegistrationError["code"]
 	>().toEqualTypeOf<"INVALID_REGISTRATION">();
@@ -93,4 +95,8 @@ test("an invalid key error is a TypeError", () => {
 
 test("an invalid build options error is a TypeError", () => {
 	expectTypeOf<InvalidBuildOptionsError>().toMatchTypeOf<TypeError>();
+});
+
+test("an invalid module error is a TypeError", () => {
+	expectTypeOf<InvalidModuleError>().toMatchTypeOf<TypeError>();
 });

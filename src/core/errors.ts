@@ -276,6 +276,16 @@ export class InvalidRegistrationError extends TypeError {
 	}
 }
 
+/** `include()` received a module that is not a function or did not return its builder. */
+export class InvalidModuleError extends TypeError {
+	public readonly code = "INVALID_MODULE" as const;
+
+	constructor(message: string) {
+		super(message);
+		this.name = "InvalidModuleError";
+	}
+}
+
 /** `build()` received an option value that it does not support. */
 export class InvalidBuildOptionsError extends TypeError {
 	public readonly code = "INVALID_BUILD_OPTIONS" as const;

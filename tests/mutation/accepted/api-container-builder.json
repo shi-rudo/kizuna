@@ -1,0 +1,17 @@
+{
+	"file": "src/api/container-builder.ts",
+	"survivors": [
+		{
+			"mutator": "StringLiteral",
+			"original": "\"A module must be a function that returns the builder it received\"",
+			"replacement": "\"\"",
+			"context": [
+				"throw new InvalidModuleError(",
+				"\"A module must be a function that returns the builder it received\",",
+				");"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidModuleError. The error class and code stay the same."
+		}
+	]
+}

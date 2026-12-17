@@ -11,6 +11,7 @@ Kizuna has two registration modes: **single-registration** (`register*`) and **m
 | Needs runtime logic, returns primitive, or needs the container | Factory | `registerSingletonFactory('cfg', (p) => ({ ... }))` |
 | Multiple implementations under one key | Multi-reg | `addSingleton('plugins', PluginA)` then `addSingleton('plugins', PluginB)` |
 | Singleton owned by another container | Borrow | `borrowSingletonFrom(shared, 'logger')` |
+| Registrations of one part of the application in a function | Module | `include(bookingModule)` |
 | Default choice when unsure | Constructor | Short, explicit dependencies, and full graph validation |
 
 ## Constructor registration
@@ -167,6 +168,33 @@ Dispose all borrowers and their scopes first. Then dispose the source.
 
 The source owns the value and runs its cleanup hook. The borrowed key remains a
 declared dependency. Validation can see this dependency.
+
+## Builder modules
+
+A module registers the services of one part of the application. It receives a
+builder, registers on it, and returns it. Type its parameter with the exact
+registry that it needs. `include()` runs the module and keeps the
+registrations above it.
+
+```typescript
+const bookingModule = (
+  builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
+) => builder.registerScoped('bookingService', BookingService, 'logger', 'clock');
+
+const container = new ContainerBuilder()
+  .registerSingleton('logger', ConsoleLogger)
+  .registerSingleton('clock', SystemClock)
+  .include(bookingModule)
+  .build();
+```
+
+TypeScript reports a missing key, a key with a different type, or a single
+registration where the module needs multiple at the `include()` call. Do not
+make a module generic over its registry, for example
+`<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`:
+most registrations in such a module do not compile. A key that the module
+registers again throws a `RegistrationConflictError`. A module that is not a
+function or returns another builder throws an `InvalidModuleError`.
 
 ## Multi-registration (add* / getAll)
 

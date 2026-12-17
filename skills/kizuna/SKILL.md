@@ -5,7 +5,7 @@ description: >
   Covers ContainerBuilder, registerSingleton, registerSingletonInterface,
   registerSingletonFactory, registerScoped, registerTransient, addSingleton,
   addScoped, addTransient, addSingletonFactory, addScopedFactory,
-  addTransientFactory, borrowSingletonFrom, build(), validate(), get(), getAll(), startScope(),
+  addTransientFactory, borrowSingletonFrom, include(), build(), validate(), get(), getAll(), startScope(),
   dispose(), disposeAsync(), Symbol.dispose, Symbol.asyncDispose,
   getRegisteredServiceNames(), ServiceContainer, build({ diagnostics }),
   DiagnosticEvent, ContainerValidationError, CircularDependencyError,
@@ -91,6 +91,7 @@ await container.disposeAsync(); // At application shutdown.
 | Runtime logic, configuration, or primitives | `registerSingletonFactory(key, [dependencyKeys], (...values) => value)`, also the scoped and transient variants |
 | Several implementations under one key | `addSingleton()`, `addScoped()`, `addTransient()`, or an `add*Factory()` method, resolved with `getAll(key)` |
 | A singleton that another root container owns | `borrowSingletonFrom(source, key)` |
+| The registrations of one part of the application in a function | `include(module)` with a module typed `(builder: ContainerBuilder<{ ...keys it needs }>) => ...` |
 
 | Lifetime | Values |
 | --- | --- |

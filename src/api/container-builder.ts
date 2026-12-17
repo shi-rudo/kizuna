@@ -1,6 +1,6 @@
 import { TypeSafeRegistrarImpl } from "../core/builders/type-safe-registrar.js";
 import type { ConfigurableServiceLifecycle } from "../core/contracts.js";
-import { SingletonBorrowError } from "../core/errors.js";
+import { InvalidModuleError, SingletonBorrowError } from "../core/errors.js";
 import { BorrowedSingletonLifecycle } from "../core/scopes/borrowed-singleton.js";
 import { ScopedLifecycle } from "../core/scopes/scoped.js";
 import { SingletonLifecycle } from "../core/scopes/singleton.js";
@@ -955,6 +955,52 @@ export class ContainerBuilder<
 			dependencies,
 			new TransientLifecycle(),
 		);
+	}
+
+	// =================
+	// MODULES
+	// =================
+
+	/**
+	 * Runs a module on this builder and keeps the registrations above it.
+	 *
+	 * A module is a function that receives a builder with the exact registry
+	 * that it needs, registers its services and returns that builder. This
+	 * builder must have each key of that registry with a matching type.
+	 *
+	 * @template TModuleRegistry - The registry that the module returns
+	 * @param module - The function that registers the services of the module
+	 * @returns This builder, not a copy, with the services of the module in its
+	 * registry type
+	 * @throws {InvalidModuleError} If the module is not a function or does not
+	 * return the builder that it received
+	 * @throws {BuilderAlreadyBuiltError} If the builder has already been built
+	 *
+	 * @example
+	 * ```typescript
+	 * const bookingModule = (
+	 *   builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
+	 * ) => builder.registerSingleton('booking', Booking, 'logger', 'clock');
+	 *
+	 * const container = new ContainerBuilder()
+	 *   .registerSingleton('logger', Logger)
+	 *   .registerSingleton('clock', Clock)
+	 *   .include(bookingModule)
+	 *   .build();
+	 * ```
+	 */
+	include<TModuleRegistry extends ServiceRegistry>(
+		module: (
+			builder: ContainerBuilder<TRegistry>,
+		) => ContainerBuilder<TModuleRegistry>,
+	): ContainerBuilder<TRegistry & TModuleRegistry> {
+		this.ensureNotBuilt();
+		if (typeof module !== "function" || (module(this) as unknown) !== this) {
+			throw new InvalidModuleError(
+				"A module must be a function that returns the builder it received",
+			);
+		}
+		return this as ContainerBuilder<any>;
 	}
 
 	// =================

@@ -13,6 +13,7 @@ describe("public package API", () => {
 			"DisposalError",
 			"DisposalInProgressError",
 			"InvalidBuildOptionsError",
+			"InvalidModuleError",
 			"InvalidRegistrationError",
 			"InvalidServiceKeyError",
 			"RegistrationConflictError",

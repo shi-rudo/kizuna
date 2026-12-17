@@ -1,0 +1,109 @@
+import { expectTypeOf, test } from "vitest";
+import { ContainerBuilder, type MultiRegistration } from "../src";
+
+class Logger {
+	log(): void {}
+}
+
+class Clock {
+	now(): number {
+		return 0;
+	}
+}
+
+class Booking {
+	constructor(
+		readonly logger: Logger,
+		readonly clock: Clock,
+	) {}
+}
+
+interface Plugin {
+	name: string;
+}
+
+// A module names the exact registry that it needs.
+const bookingModule = (
+	builder: ContainerBuilder<{
+		logger: Logger;
+		clock: Clock;
+		plugins: MultiRegistration<Plugin>;
+	}>,
+) =>
+	builder
+		.registerSingleton("booking", Booking, "logger", "clock")
+		.registerSingletonFactory(
+			"injected",
+			["logger", "clock"],
+			(logger, clock) => new Booking(logger, clock),
+		)
+		.registerSingletonFactory(
+			"located",
+			(current) => new Booking(current.get("logger"), current.get("clock")),
+		)
+		.registerSingletonFactory("names", (current) =>
+			current.getAll("plugins").map((plugin) => plugin.name),
+		);
+
+const above = () =>
+	new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		.registerSingleton("clock", Clock)
+		.registerSingleton("extra", Clock)
+		.addSingletonFactory("plugins", (): Plugin => ({ name: "audit" }));
+
+test("include() adds the services of a module to the registry above it", () => {
+	const container = above().include(bookingModule).build();
+
+	expectTypeOf(container.get("booking")).toEqualTypeOf<Booking>();
+	expectTypeOf(container.get("injected")).toEqualTypeOf<Booking>();
+	expectTypeOf(container.get("located")).toEqualTypeOf<Booking>();
+	expectTypeOf(container.get("names")).toEqualTypeOf<string[]>();
+	expectTypeOf(container.get("extra")).toEqualTypeOf<Clock>();
+	expectTypeOf(container.getAll("plugins")).toEqualTypeOf<Plugin[]>();
+});
+
+test("include() types an inline module with the registry above it", () => {
+	const container = new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		.include((builder) =>
+			builder.registerSingletonFactory("clock", ["logger"], (logger) => {
+				expectTypeOf(logger).toEqualTypeOf<Logger>();
+				return new Clock();
+			}),
+		)
+		.build();
+
+	expectTypeOf(container.get("clock")).toEqualTypeOf<Clock>();
+});
+
+test("include() rejects a registry that does not have what the module needs", () => {
+	new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		// @ts-expect-error The registry above has no "clock" and no "plugins".
+		.include(bookingModule);
+
+	above()
+		.registerSingleton("logger2", Logger)
+		// @ts-expect-error "logger2" is a Logger here, and the module needs a Clock.
+		.include((builder: ContainerBuilder<{ logger2: Clock }>) => builder);
+
+	new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		.registerSingleton("clock", Clock)
+		.registerSingletonFactory("plugins", (): Plugin => ({ name: "audit" }))
+		// @ts-expect-error "plugins" has one registration, and the module needs multiple.
+		.include(bookingModule);
+
+	const needsOnePlugin = (builder: ContainerBuilder<{ plugins: Plugin }>) =>
+		builder;
+	// @ts-expect-error "plugins" has multiple registrations, and the module needs one.
+	above().include(needsOnePlugin);
+});
+
+test("include() rejects a module that does not return its builder", () => {
+	// @ts-expect-error The module must return the builder that it received.
+	new ContainerBuilder().include((builder) => {
+		builder.registerSingleton("logger", Logger);
+	});
+});

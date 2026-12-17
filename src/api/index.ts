@@ -62,6 +62,7 @@ export {
 	ContainerDisposedError,
 	DisposalInProgressError,
 	InvalidBuildOptionsError,
+	InvalidModuleError,
 	InvalidRegistrationError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,
