@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, interfaceToken } from "../src";
 
 interface LoggerContract {
 	readonly kind: "logger";
@@ -98,6 +98,39 @@ test("constructor registrations require one fixed service key", () => {
 	new ContainerBuilder().addTransient(patternKey, Logger);
 
 	new ContainerBuilder().registerSingleton("service:123", Logger);
+});
+
+test("fixed keys that end in digits are accepted as written", () => {
+	const provider = new ContainerBuilder()
+		.registerSingleton("handler100", Logger)
+		.registerSingleton("db00", Config)
+		.registerSingletonFactory("db01", () => new Feature())
+		.registerScoped("version1.0", Logger)
+		.addTransient("plugin-0", Feature)
+		.build();
+
+	expectTypeOf(provider.get("handler100")).toEqualTypeOf<Logger>();
+	expectTypeOf(provider.get("db00")).toEqualTypeOf<Config>();
+	expectTypeOf(provider.get("db01")).toEqualTypeOf<Feature>();
+	expectTypeOf(provider.get("version1.0")).toEqualTypeOf<Logger>();
+	expectTypeOf(provider.getAll("plugin-0")).toEqualTypeOf<Feature[]>();
+	expectTypeOf(
+		interfaceToken<LoggerContract>()("email:007"),
+	).toMatchTypeOf<"email:007">();
+});
+
+test("open patterns with a fixed ending are rejected", () => {
+	const suffixKey = null as unknown as `${number}px`;
+	const infixKey = null as unknown as `cache:${number}:entry`;
+
+	// @ts-expect-error An open pattern with a fixed ending still covers many keys.
+	new ContainerBuilder().registerSingleton(suffixKey, Logger);
+	// @ts-expect-error An open pattern in the middle of a key covers many keys.
+	new ContainerBuilder().registerSingletonFactory(infixKey, () => 1);
+	// @ts-expect-error Multi-registrations reject the same patterns.
+	new ContainerBuilder().addSingleton(infixKey, Logger);
+	// @ts-expect-error Interface tokens reject the same patterns.
+	interfaceToken<LoggerContract>()(suffixKey);
 });
 
 test("constructor dependency keys match parameter types and positions", () => {

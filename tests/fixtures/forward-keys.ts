@@ -80,7 +80,23 @@ const plugins = new ContainerBuilder()
 	.include(pluginModule)
 	.build();
 
-export { explicit, includedLogger, injected, keys, repository };
+// A fixed key may end in digits in any form.
+const numbered = base()
+	.registerSingleton("handler100", Logger)
+	.registerSingleton("db00", Database)
+	.build();
+const handler: Logger = numbered.get("handler100");
+const numberedDatabase: Database = numbered.get("db00");
+
+export {
+	explicit,
+	handler,
+	includedLogger,
+	injected,
+	keys,
+	numberedDatabase,
+	repository,
+};
 
 // expect: Key "database" is not registered above this registration
 base().registerSingletonFactory(
@@ -113,3 +129,5 @@ base().include(repositoryModule);
 base().registerSingleton("database", Logger).include(repositoryModule);
 // expect: Property 'audit' does not exist on type 'Plugin'
 plugins.getAll("plugins").map((plugin) => plugin.audit());
+// expect: parameter of type 'never'
+base().registerSingleton(null as unknown as `${number}px`, Database);
