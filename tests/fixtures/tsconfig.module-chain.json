@@ -1,0 +1,10 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"declaration": false,
+		"noEmit": true,
+		"rootDir": "../..",
+		"paths": { "kizuna-under-test": ["../../src/index.ts"] }
+	},
+	"include": ["../../src", "module-chain.ts"]
+}

@@ -1,5 +1,9 @@
 import { expectTypeOf, test } from "vitest";
-import { ContainerBuilder, type MultiRegistration } from "../src";
+import {
+	ContainerBuilder,
+	interfaceToken,
+	type MultiRegistration,
+} from "../src";
 
 class Logger {
 	log(): void {}
@@ -175,4 +179,85 @@ test("include() adds only the fixed keys of a module with an index signature", (
 	expectTypeOf(container.get("audit")).toEqualTypeOf<Clock>();
 	// @ts-expect-error The module registered no "missing" key.
 	container.get("missing");
+});
+
+test("include() keeps an interface token whose type the module needs wider", () => {
+	interface LogBase {
+		log(): void;
+	}
+	interface LevelLogger extends LogBase {
+		level: number;
+	}
+	const LoggerToken = interfaceToken<LevelLogger>()("Logger");
+	class FileLogger implements LevelLogger {
+		level = 1;
+		log(): void {}
+	}
+	const needsBase = (builder: ContainerBuilder<{ Logger: LogBase }>) => builder;
+
+	const container = new ContainerBuilder()
+		.registerSingletonInterface(LoggerToken, FileLogger)
+		.include(needsBase)
+		.build();
+
+	expectTypeOf(container.get(LoggerToken)).toEqualTypeOf<LevelLogger>();
+});
+
+test("include() widens a multi-registration key that the module needs wider", () => {
+	interface AuditPlugin extends Plugin {
+		audit(): string;
+	}
+	const readsPlugins = (
+		builder: ContainerBuilder<{ plugins: MultiRegistration<Plugin> }>,
+	) => builder;
+
+	const container = new ContainerBuilder()
+		.addSingletonFactory(
+			"plugins",
+			(): AuditPlugin => ({ name: "a", audit: () => "ok" }),
+		)
+		.include(readsPlugins)
+		.build();
+
+	expectTypeOf(container.getAll("plugins")).toEqualTypeOf<
+		(AuditPlugin | Plugin)[]
+	>();
+});
+
+test("include() keeps a multi-registration key that the module adds to with its own type", () => {
+	const addsPlugin = (
+		builder: ContainerBuilder<{ plugins: MultiRegistration<Plugin> }>,
+	) => builder.addSingletonFactory("plugins", (): Plugin => ({ name: "m" }));
+	const declaresAny = (
+		// biome-ignore lint/suspicious/noExplicitAny: the case under test
+		builder: ContainerBuilder<{ plugins: any }>,
+	) => builder;
+
+	const container = above().include(addsPlugin).include(declaresAny).build();
+
+	expectTypeOf(container.getAll("plugins")).toEqualTypeOf<Plugin[]>();
+});
+
+test("include() adds no keys for a module whose registry is never", () => {
+	// add*() on a key with one registration types the builder as never.
+	const broken = (builder: ContainerBuilder<{ logger: Logger }>) =>
+		builder.addSingleton("logger", Logger);
+
+	const included = new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		.include(broken);
+
+	expectTypeOf(included).toEqualTypeOf<ContainerBuilder<never>>();
+});
+
+test("include() adds no keys for a template literal index signature", () => {
+	const loose = (
+		builder: ContainerBuilder<{ [key: `plugin:${string}`]: Logger }>,
+	) => builder.registerSingleton("audit", Clock);
+
+	const container = new ContainerBuilder().include(loose).build();
+
+	expectTypeOf(container.get("audit")).toEqualTypeOf<Clock>();
+	// @ts-expect-error The module registered no "plugin:missing" key.
+	container.get("plugin:missing");
 });

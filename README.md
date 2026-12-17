@@ -1230,8 +1230,9 @@ dependencies.
 
 A module can call `include()` for another module. The keys of a module and the
 keys above it share one registry. A module can add services to a
-multi-registration key above it with an `add*()` method. `getAll()` then
-returns the services of both, typed as a union. A `register*()` call for a key
+multi-registration key above it with an `add*()` method. If the module needs
+or adds a wider service type than the key has above, `getAll()` returns the
+union of both types after `include()`. A `register*()` call for a key
 that is already registered throws a `RegistrationConflictError`, as in one
 chain. If the module is not a function or does not return the builder that it
 received, `include()` throws an `InvalidModuleError`. The registrations that a
@@ -1543,9 +1544,10 @@ Scopes and borrowers cannot lend a registration.
 #### Modules
 
 ```typescript
-.include<TModuleRegistry>(module: (builder: ContainerBuilder<TRegistry>) => ContainerBuilder<TModuleRegistry>): ContainerBuilder<TRegistry & TModuleRegistry>
+.include<TModuleRegistry>(module: (builder: ContainerBuilder<TRegistry>) => ContainerBuilder<TModuleRegistry>)
 ```
 
+The returned builder has the registry above and the new keys of the module.
 Read [Builder Modules](#-builder-modules).
 
 #### Container Management

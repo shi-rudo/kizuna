@@ -17,6 +17,7 @@ export default mergeConfig(
 				"tests/tree-shaking.test.ts",
 				"tests/lifecycle-soak.test.ts",
 				"tests/large-declared-graph-type-cost.test.ts",
+				"tests/builder-module-chain.test.ts",
 				"tests/observed-plan-cost.test.ts",
 				"tests/forward-key-messages.test.ts",
 				"tests/key-completions.test.ts",
