@@ -22,10 +22,11 @@ const toolTimeout = 60_000;
 // budget to 1280 KiB, for the 1.0 fixes and their documentation. Later that
 // day the packed tarball budget was raised again, to 320 KiB, and the
 // unpacked package budget to 1408 KiB, for the last fixes before 1.0 and their
-// documentation.
+// documentation. On 2026-12-17 the shipped bundle budget was raised to 31 KiB,
+// for the builder modules and their declaration comments.
 const sizeBudgets = {
 	minifiedEsmGzip: 13.5 * KiB,
-	shippedEsmGzip: 30 * KiB,
+	shippedEsmGzip: 31 * KiB,
 	packedTarball: 320 * KiB,
 	unpackedTarball: 1408 * KiB,
 } as const;
