@@ -107,3 +107,72 @@ test("include() rejects a module that does not return its builder", () => {
 		builder.registerSingleton("logger", Logger);
 	});
 });
+
+test("include() keeps the services of both for a key that both add to", () => {
+	interface AuditPlugin extends Plugin {
+		audit(): string;
+	}
+	const pluginModule = (
+		builder: ContainerBuilder<{ plugins: MultiRegistration<Plugin> }>,
+	) => builder.addSingletonFactory("plugins", (): Plugin => ({ name: "m" }));
+	const withAudit = () =>
+		new ContainerBuilder().addSingletonFactory(
+			"plugins",
+			(): AuditPlugin => ({ name: "a", audit: () => "ok" }),
+		);
+
+	const named = withAudit().include(pluginModule).build();
+	const unnamed = withAudit()
+		.include((builder: ContainerBuilder) =>
+			builder.addSingletonFactory("plugins", (): Plugin => ({ name: "m" })),
+		)
+		.build();
+
+	expectTypeOf(named.getAll("plugins")).toEqualTypeOf<
+		(AuditPlugin | Plugin)[]
+	>();
+	expectTypeOf(unnamed.getAll("plugins")).toEqualTypeOf<
+		(AuditPlugin | Plugin)[]
+	>();
+});
+
+test("include() keeps the type above for a key that the module also needs", () => {
+	class ConsoleLogger extends Logger {
+		flush(): void {}
+	}
+	const needsLogger = (builder: ContainerBuilder<{ logger: Logger }>) =>
+		builder;
+
+	const container = new ContainerBuilder()
+		.registerSingleton("logger", ConsoleLogger)
+		.include(needsLogger)
+		.build();
+
+	expectTypeOf(container.get("logger").flush).toEqualTypeOf<() => void>();
+});
+
+test("include() adds no keys for a module typed any", () => {
+	const container = new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		// biome-ignore lint/suspicious/noExplicitAny: the case under test
+		.include((builder: any) => builder)
+		.build();
+
+	expectTypeOf(container.get("logger")).toEqualTypeOf<Logger>();
+	// @ts-expect-error The module registered no "missing" key.
+	container.get("missing");
+});
+
+test("include() adds only the fixed keys of a module with an index signature", () => {
+	const loose = (builder: ContainerBuilder<Record<string, Logger>>) =>
+		builder.registerSingleton("audit", Clock);
+
+	const container = new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		.include(loose)
+		.build();
+
+	expectTypeOf(container.get("audit")).toEqualTypeOf<Clock>();
+	// @ts-expect-error The module registered no "missing" key.
+	container.get("missing");
+});

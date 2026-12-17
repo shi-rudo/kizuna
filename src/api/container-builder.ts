@@ -22,6 +22,7 @@ import type { RootServiceContainer } from "./contracts/interfaces.js";
 import type {
 	AddToRegistry,
 	Factory,
+	MultiRegistration,
 	ObservedFactoryValue,
 	ResolvedDependency,
 	ServiceRegistry,
@@ -131,6 +132,44 @@ type KeysFor<TRegistry, TParameters extends readonly unknown[]> = {
 				readonly [K in `Constructor ${I extends string ? `parameter ${I}` : "rest parameter"} needs a key registered above this registration with a matching type`]: never;
 		  });
 };
+
+/** Keys that hold multiple registrations above and that the module also has. */
+type SharedMultiKeys<TAbove, TModule> = {
+	[K in keyof TAbove &
+		keyof TModule]: TAbove[K] extends MultiRegistration<unknown> ? K : never;
+}[keyof TAbove & keyof TModule];
+
+/** The fixed keys of a registry, without an index signature. */
+type FixedKeys<TRegistry> = {
+	[K in keyof TRegistry as string extends K ? never : K]: TRegistry[K];
+};
+
+/**
+ * The registry after `include()`: the entries above and the keys of the
+ * module. A key that both add to has the services of both, where an
+ * intersection would claim that each service has both types. A module
+ * typed `any` or with an index signature adds only its fixed keys.
+ */
+type IncludedRegistry<TAbove, TModule> = 0 extends 1 & TModule
+	? TAbove
+	: string extends keyof TModule
+		? IncludedRegistry<TAbove, FixedKeys<TModule>>
+		: [SharedMultiKeys<TAbove, TModule>] extends [never]
+			? TAbove & TModule
+			: {
+					[K in keyof TAbove | keyof TModule]: K extends SharedMultiKeys<
+						TAbove,
+						TModule
+					>
+						? TAbove[K] extends MultiRegistration<infer A>
+							? TModule[K] extends MultiRegistration<infer B>
+								? MultiRegistration<A | B>
+								: TAbove[K]
+							: TAbove[K]
+						: K extends keyof TAbove
+							? TAbove[K]
+							: TModule[K & keyof TModule];
+				};
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 
@@ -975,6 +1014,9 @@ export class ContainerBuilder<
 	 * @throws {InvalidModuleError} If the module is not a function or does not
 	 * return the builder that it received
 	 * @throws {BuilderAlreadyBuiltError} If the builder has already been built
+	 * @remarks Errors of the module, such as a `RegistrationConflictError`, pass
+	 * through. The registrations that the module made before an error stay on
+	 * the builder.
 	 *
 	 * @example
 	 * ```typescript
@@ -993,7 +1035,7 @@ export class ContainerBuilder<
 		module: (
 			builder: ContainerBuilder<TRegistry>,
 		) => ContainerBuilder<TModuleRegistry>,
-	): ContainerBuilder<TRegistry & TModuleRegistry> {
+	): ContainerBuilder<IncludedRegistry<TRegistry, TModuleRegistry>> {
 		this.ensureNotBuilt();
 		if (typeof module !== "function" || (module(this) as unknown) !== this) {
 			throw new InvalidModuleError(

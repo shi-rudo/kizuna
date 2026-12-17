@@ -1221,15 +1221,22 @@ container.startScope().get('bookingService'); // Type: BookingService
 The parameter type of the module names the keys that it needs. Inside the
 module, each registration form is checked against these keys: constructor
 keys, key arrays, and `get()` or `getAll()` in a factory. `include()` checks
-that the builder has each of these keys with a matching type. If a key is
-missing, has a different type, or has one registration where the module needs
-multiple, TypeScript reports an error at the `include()` call.
+that the builder has each of these keys with a type that fits. TypeScript
+reports an error at the `include()` call if a key is missing, if its type is
+not assignable to the type that the module needs, or if it has one
+registration where the module needs multiple, or the reverse. Do not make a
+key optional in the registry of a module. Kizuna has no optional
+dependencies.
 
 A module can call `include()` for another module. The keys of a module and the
-keys above it share one registry. If a module registers a key again,
-`include()` throws a `RegistrationConflictError`, as a second registration
-does. If the module is not a function or does not return the builder that it
-received, `include()` throws an `InvalidModuleError`.
+keys above it share one registry. A module can add services to a
+multi-registration key above it with an `add*()` method. `getAll()` then
+returns the services of both, typed as a union. A `register*()` call for a key
+that is already registered throws a `RegistrationConflictError`, as in one
+chain. If the module is not a function or does not return the builder that it
+received, `include()` throws an `InvalidModuleError`. The registrations that a
+module made before an error stay on the builder, so do not build it after the
+error.
 
 Give a module the exact registry that it needs. Do not make it generic over
 its registry, for example

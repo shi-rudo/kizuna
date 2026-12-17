@@ -188,13 +188,16 @@ const container = new ContainerBuilder()
   .build();
 ```
 
-TypeScript reports a missing key, a key with a different type, or a single
-registration where the module needs multiple at the `include()` call. Do not
-make a module generic over its registry, for example
+At the `include()` call, TypeScript reports a missing key, a key whose type
+is not assignable to the type that the module needs, and a single registration
+where the module needs multiple, or the reverse. Do not make a key optional in
+the registry of a module. Do not make a module generic over its registry, for
+example
 `<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`:
-most registrations in such a module do not compile. A key that the module
-registers again throws a `RegistrationConflictError`. A module that is not a
-function or returns another builder throws an `InvalidModuleError`.
+most registrations in such a module do not compile. A module can add to a
+multi-registration key above it with `add*()`. A `register*()` call for a key
+that is already registered throws a `RegistrationConflictError`. A module that
+is not a function or returns another builder throws an `InvalidModuleError`.
 
 ## Multi-registration (add* / getAll)
 

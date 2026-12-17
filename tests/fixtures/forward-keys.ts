@@ -1,6 +1,6 @@
 // Each `expect:` comment comes before a registration that must report a
 // type error with that text. The code before the first comment must compile.
-import { ContainerBuilder } from "kizuna-under-test";
+import { ContainerBuilder, type MultiRegistration } from "kizuna-under-test";
 
 class Database {
 	query(): string {
@@ -63,6 +63,23 @@ const included = base()
 const repository: Repository = included.get("repository");
 const includedLogger: Logger = included.get("logger");
 
+interface Plugin {
+	name: string;
+}
+interface AuditPlugin extends Plugin {
+	audit(): string;
+}
+const pluginModule = (
+	builder: ContainerBuilder<{ plugins: MultiRegistration<Plugin> }>,
+) => builder.addSingletonFactory("plugins", (): Plugin => ({ name: "module" }));
+const plugins = new ContainerBuilder()
+	.addSingletonFactory(
+		"plugins",
+		(): AuditPlugin => ({ name: "audit", audit: () => "ok" }),
+	)
+	.include(pluginModule)
+	.build();
+
 export { explicit, includedLogger, injected, keys, repository };
 
 // expect: Key "database" is not registered above this registration
@@ -94,3 +111,5 @@ base().registerSingleton("loggers", Loggers, "logger", "database");
 base().include(repositoryModule);
 // expect: Property 'query' is missing
 base().registerSingleton("database", Logger).include(repositoryModule);
+// expect: Property 'audit' does not exist on type 'Plugin'
+plugins.getAll("plugins").map((plugin) => plugin.audit());
