@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.0.0-rc.16
+
+### Major Changes
+
+- 17c76f0: The root container rejects a scoped service by default.
+
+  - Before, `root.get(scopedKey)`, a transient that the root resolved and that depended on a scoped service, and `root.getAll(key)` with a scoped member kept one scoped value in the root for its whole lifetime. Every caller of the root shared it, for example two background jobs shared one transaction, and the root released it only at shutdown.
+  - These resolutions now throw a `ScopeRequiredError` (`code: "SCOPE_REQUIRED"`; `chain` ends with the scoped key, or with the multi-registration key for `getAll()`). The root caches nothing. Resolve scoped services from a scope that `startScope()` creates.
+  - `build({ rootScopedServices: "allow" })` keeps the old behaviour. The default is `"reject"`.
+
+### Minor Changes
+
+- 6b44f93: `ContainerBuilder` has a new `include(module)` method for builder modules. A module is a function that receives a builder typed with the exact registry that it needs, registers its services, and returns that builder. `include()` runs the module and keeps the registrations above it in the registry type, so `get()` resolves the keys of the module and the keys above it. TypeScript reports a key that the module needs and the builder does not have with a matching type at the `include()` call. A key keeps its type from above. If the module needs or adds a service type that a multi-registration key above does not cover, `getAll()` returns the union of both types. Before, a module typed with an exact registry lost the other keys of the builder from its return type. Most registrations in a module that is generic over its registry still do not compile; with `include()` such a module is not needed. A module that is not a function or does not return the builder that it received throws the new `InvalidModuleError` (`INVALID_MODULE`).
+- cfb5a77: The peer range of TypeScript is now `>=5.2.0`. The declarations use `Symbol.dispose` and `Symbol.asyncDispose`, which TypeScript knows from 5.2 on, so 5.0 and 5.1 could only compile them with `skipLibCheck`. The constructor registration methods also failed the declaration check with `A rest parameter must be of an array type` below TypeScript 5.4; they now check without `skipLibCheck` from 5.2 on, when `lib` includes `esnext`, or `es2022` and `esnext.disposable`. The inferred types do not change.
+- c268465: Add the diagnostic event `UNDECLARED_DEPENDENCY` at the `warn` level. It reports a creation that resolved a key with a lookup of its own, while its registration does not declare that key. `build()` and `validate()` cannot check such a dependency. A root container and its scopes report each registration and key once, after a creation returned its value.
+
+### Patch Changes
+
+- 55788cc: Clean up what an aborted disposal leaves behind once it can run. After an abort, `disposeAsync({ signal })` still reports the services that it did not clean up as failures and does not wait for them. Before, the services below a consumer cleanup that it gave up on, and every cleanup that still waited for a slot of `maxAsyncDisposalConcurrency`, stayed open for good, so a request deadline on a scope disposal leaked a pooled connection each time. Now Kizuna starts them in the background, once their consumers settled or a slot frees, in dependency order and within the limit, and reports a failure as `UNAWAITED_CLEANUP_FAILED`. In a scope, these late cleanups do not start once the root started its disposal.
+- 5eacaaf: Fix two regressions in alias ownership and cleanup order.
+
+  - A scope that resolved a value of another scope during a creation no longer keeps it as held. If a pool later handed the same object to the scope's own registration, that registration treated it as an alias and never released it.
+  - The observed edges of transient registrations now come after those of created values in the disposal plan. Before, a transient edge that was registered earlier could displace an older edge that closed a cycle with it, and reverse the cleanup order.
+
+- 51d6eb3: A key array of a factory that names a key that is not registered above the registration now gives a type error that names it: `Key "database" is not registered above this registration`. Before, TypeScript reported an overload that did not fit, printed over the whole registry type. A constructor key that no registration above provides reports `Constructor parameter 0 needs a key registered above this registration with a matching type`. Valid registrations keep their inferred types and their key completions, and the runtime code does not change.
+- 3bea6dd: Order a late value after its running lookups when a transient starts the disposal. Before, a transient that a singleton or scoped factory resolved could start `disposeAsync()` of its container. The late value of that factory was then cleaned up in parallel with what the transient had looked up, so its cleanup could use a closed pool. A plan that is built while a resolution step runs now counts the step's key and its lookups so far for the creation below it.
+- 7bf53bc: Accept fixed keys that end in digits in any form, such as `"handler100"`, `"db00"` or `"version1.0"`. Before, these keys failed compilation. Reject open patterns that have a fixed part after the open part, such as `` `${number}px` ``, `` `cache:${string}:entry` `` or `` `${bigint}n` ``. Before, such a pattern compiled and added keys that were not registered.
+- c1d3acf: A new lookup during a warm-up no longer makes the next disposal plan search the graph once for every lookup that creations made before. Only a lookup that lies on a cycle of the declared keys and all lookups together still needs that search, and the search stays inside that cycle. With 1,000 singletons that make 10 lookups each, the slowest scope disposal of the warm-up drops from about 320 ms to under 3 ms.
+- d141ba4: A scope is cleaned up in the order of its own lookups, also when another scope looked up the same registrations in the opposite direction. Before, the shared plan kept the edge of the registration that comes first, and a scope with the other direction cleaned up a dependency before its consumer. A scope that the shared plan does not fit now builds its own plan at its disposal, with its own lookups right after the declared edges; other scopes keep using the shared plan. A scope that is disposed after its root keeps the plan that the root had at its release.
+- 1cf0559: Return an instance of a registered class as it is, also when the class has a `then` method. Before, `registerSingleton()`, `registerScoped()`, `addSingleton()`, `addScoped()` and the interface form treated such an instance, for example a lazy query, as a Promise: `get()` returned a Promise instead of the instance that the type promises, and Kizuna called `then`, which ran the query. An instance of a registered class is now a plain value everywhere in Kizuna, also in another copy of the package. A constructor that returns a Promise, and a class that extends `Promise`, keep the Promise handling.
+- f510da7: Record the lookups of a transient factory for cleanup order.
+
+  - Before, a singleton or scoped service that declared a transient key and looked the transient value up only after its own creation could be cleaned up after what the transient value used. For example, a pool that the transient factory looked up without declaring it closed before the outbox that held the transient client.
+  - A transient factory that receives the container now records the keys that it resolves for its own registration when the creation succeeds, also inside the creation of another value. A consumer of the transient key is then cleaned before those keys.
+  - A transient that receives its declared dependencies records nothing, because its keys are edges already.
+  - A transient factory that receives the container takes about 10 to 20 ns longer per resolution.
+
+- 1e353e2: Leave a value that another service of the container holds to that service, also when a factory returns it after an `await`.
+
+  - Before, a singleton or scoped factory that looked up another registration's value after an `await` and returned it became an owner of that value. A request scope then closed a shared singleton, and the root closed it again at shutdown.
+  - Kizuna now compares the returned value, and the settled value of an `async` factory, with the values that the singleton, scoped, and borrowed services of the resolving container hold. A scope also compares it with the values that its root holds. Such a value is an alias, and only its owner cleans it up.
+  - A value that the container does not hold yet still belongs to the registration that returns it. Within one container, the first registration that returns it owns it.
+
 ## 1.0.0-rc.15
 
 ### Patch Changes
