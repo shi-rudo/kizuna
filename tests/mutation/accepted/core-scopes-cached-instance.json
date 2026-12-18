@@ -14,18 +14,6 @@
 			"reason": "create() assigns _alias before any read that counts: needsCleanup, dispose() and disposeAsync() read it only for an initialized value or a late value, and both exist only after create() ran."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "this._creating",
-			"replacement": "true",
-			"context": [
-				"}",
-				"} else if (this._creating) {",
-				"// The factory runs synchronously, so it has returned after one turn."
-			],
-			"kind": "performance",
-			"reason": "A lifecycle with no value and no running factory then waits one more microtask before it settles. Its cleanup has no work, and an aborted disposal waits one more task before it gives up on a cleanup, so only the timing changes."
-		},
-		{
 			"mutator": "BooleanLiteral",
 			"original": "false",
 			"replacement": "true",
