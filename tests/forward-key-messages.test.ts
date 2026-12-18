@@ -70,11 +70,14 @@ function expectations(): { texts: Map<number, string>; owner: number[] } {
 
 describe("the type error for a key that is not registered above its consumer", () => {
 	// TypeScript 7 checks the source. TypeScript 5.2, the oldest version that
-	// the package supports, checks the built declarations as a consumer does;
-	// it lists every overload, where TypeScript 7 reports only the last one.
+	// the package supports, and the last releases of 5 and 6 check the built
+	// declarations as a consumer does; before 7, the error lists every
+	// overload, where TypeScript 7 reports only the last one.
 	it.each([
 		["typescript", "tsconfig.forward-keys.json"],
-		["typescript-5.2", "tsconfig.forward-keys-5.2.json"],
+		["typescript-5.2", "tsconfig.forward-keys-dist.json"],
+		["typescript-5.9", "tsconfig.forward-keys-dist.json"],
+		["typescript-6", "tsconfig.forward-keys-dist.json"],
 	])("names the key or the rule with %s, and accepts the valid registrations", (compiler, project) => {
 		const { byLine, elsewhere } = compile(compiler, project);
 		const { texts, owner } = expectations();

@@ -5,11 +5,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
-// TypeScript 5.2 offers the language service as a JavaScript API. It reads
-// the built declarations, as an editor of a consumer does.
-const ts: typeof import("typescript") = createRequire(import.meta.url)(
-	"typescript-5.2",
-);
+// TypeScript before 7 offers the language service as a JavaScript API. It
+// reads the built declarations, as an editor of a consumer does.
+const load = createRequire(import.meta.url);
 
 const source = `
 import { ContainerBuilder } from "kizuna-under-test";
@@ -29,7 +27,8 @@ base.registerTransientFactory("g", ["/*G*/"]);
 `;
 
 /** The completions at each marker, as sorted names. */
-function completions(): Record<string, string[]> {
+function completions(compiler: string): Record<string, string[]> {
+	const ts: typeof import("typescript") = load(compiler);
 	const file = join(repositoryRoot, "tests", "fixtures", "key-completions.ts");
 	const markers: [string, number][] = [];
 	const text = source.replace(
@@ -84,10 +83,14 @@ function completions(): Record<string, string[]> {
 }
 
 describe("completions for dependency keys", () => {
-	it("offers the registered keys in every form, and the matching keys for a constructor", () => {
+	it.each([
+		"typescript-5.2",
+		"typescript-5.9",
+		"typescript-6",
+	])("offers the registered keys in every form, and the matching keys for a constructor, with %s", (compiler) => {
 		const both = ["database", "logger"];
 
-		const offered = completions();
+		const offered = completions(compiler);
 
 		// An incomplete key array can also offer "", which does no harm.
 		const offering = (keys: string[]) => expect.arrayContaining(keys);
