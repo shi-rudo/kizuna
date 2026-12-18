@@ -8,7 +8,7 @@ const fixtures = join(repositoryRoot, "tests", "fixtures");
 
 describe("a long chain of builder modules", () => {
 	// TypeScript 7 checks the source. TypeScript 5.2, the oldest version that
-	// the package supports, and the last releases of 5 and 6 check the built
+	// the package supports, and the pinned 5.9 and 6.0 releases check the built
 	// declarations as a consumer does.
 	it.each([
 		["typescript", "tsconfig.module-chain.json"],

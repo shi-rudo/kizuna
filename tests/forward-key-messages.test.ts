@@ -70,7 +70,7 @@ function expectations(): { texts: Map<number, string>; owner: number[] } {
 
 describe("the type error for a key that is not registered above its consumer", () => {
 	// TypeScript 7 checks the source. TypeScript 5.2, the oldest version that
-	// the package supports, and the last releases of 5 and 6 check the built
+	// the package supports, and the pinned 5.9 and 6.0 releases check the built
 	// declarations as a consumer does; before 7, the error lists every
 	// overload, where TypeScript 7 reports only the last one.
 	it.each([
