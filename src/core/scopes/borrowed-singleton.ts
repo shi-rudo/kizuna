@@ -4,7 +4,7 @@ import type {
 	ServiceLifecycle,
 } from "../contracts.js";
 import { isPromiseLike } from "../services/async-dispose.js";
-import { whenFulfilled } from "../services/promise-value.js";
+import { whenDeliveredFulfilled } from "../services/promise-value.js";
 
 /**
  * Resolves a singleton from another container without owning its value.
@@ -35,7 +35,9 @@ export class BorrowedSingletonLifecycle implements ServiceLifecycle {
 			this.held = value;
 			if (isPromiseLike(value)) {
 				// What a borrowed Promise settles to is the source's value too.
-				void whenFulfilled(value, (settled) => source.hold(resolver, settled));
+				whenDeliveredFulfilled(value, (settled) =>
+					source.hold(resolver, settled),
+				);
 			} else {
 				source.hold(resolver, value);
 			}

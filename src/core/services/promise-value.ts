@@ -44,6 +44,22 @@ export function whenFulfilled(
 	}
 }
 
+/** The internal Promise behind each Promise that Kizuna delivered. */
+const sources = new WeakMap<object, Promise<unknown>>();
+
+/**
+ * Runs `onFulfilled` with what `value` settles to, as `whenFulfilled()` does.
+ * A Promise that `observePromiseRejection()` returned gets no new handler, so
+ * that an ignored rejection of it stays visible to the runtime.
+ * @internal
+ */
+export function whenDeliveredFulfilled(
+	value: unknown,
+	onFulfilled: (settled: unknown) => unknown,
+): void {
+	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
+}
+
 /**
  * Returns a Promise-like service value that runs a callback before it rejects.
  *
@@ -84,8 +100,10 @@ export function observePromiseRejection<T>(
 		});
 	});
 
-	return observedPromise.catch((error: unknown) => {
+	const delivered = observedPromise.catch((error: unknown) => {
 		onRejected();
 		throw error;
-	}) as ObservedFactoryValue<T>;
+	});
+	sources.set(delivered, observedPromise);
+	return delivered as ObservedFactoryValue<T>;
 }

@@ -17,6 +17,7 @@ import type { HeldValues } from "../services/held-values.js";
 import {
 	observeDiscardedPromise,
 	observePromiseRejection,
+	whenDeliveredFulfilled,
 	whenFulfilled,
 } from "../services/promise-value.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
@@ -202,14 +203,14 @@ export class CachedInstance {
 			const settledValues = new Set<unknown>();
 			for (const candidate of resolved) {
 				if (isPromiseLike(candidate)) {
-					void whenFulfilled(candidate, (settled) =>
+					whenDeliveredFulfilled(candidate, (settled) =>
 						settledValues.add(settled),
 					);
 				}
 			}
 			// This runs before the cleanup reads the alias flag: the cleanup
 			// waits for the same value later.
-			void whenFulfilled(instance, (settled) => {
+			whenDeliveredFulfilled(instance, (settled) => {
 				this._alias =
 					resolved.has(settled) ||
 					settledValues.has(settled) ||
