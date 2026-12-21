@@ -111,7 +111,8 @@ const getUser = createServerFn({ method: 'GET' })
     const scope = container.startScope();
     try {
       const userService = scope.get('userService');
-      return userService.findById(data.id);
+      // `return await`: without it, the scope is disposed before the work finishes.
+      return await userService.findById(data.id);
     } finally {
       await scope.disposeAsync();
     }

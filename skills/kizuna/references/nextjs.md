@@ -93,7 +93,8 @@ export async function createUser(formData: FormData) {
   try {
     const userService = scope.get('userService');
     const name = formData.get('name') as string;
-    return userService.create({ name });
+    // `return await`: without it, the scope is disposed before the work finishes.
+    return await userService.create({ name });
   } finally {
     await scope.disposeAsync();
   }

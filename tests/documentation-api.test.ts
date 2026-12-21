@@ -56,6 +56,30 @@ function codeBlockAfter(markdown: string, heading: string): string {
 	return codeBlock[1];
 }
 
+/**
+ * Returns the `return call()` lines that leave a scope before the call settles:
+ * after `await using`, or in a `try` whose `finally` disposes the scope.
+ * A heuristic over text: it does not see optional or generic calls, a returned
+ * variable, or a sync `dispose()`, and it can report a synchronous call.
+ */
+function unawaitedScopeReturns(code: string): string[] {
+	// The body has no further `try`; the `finally` can hold one level of blocks.
+	const disposingTry =
+		/\btry\s*\{((?:(?!\btry\b)[\s\S])*?)\}\s*finally\s*\{(?:[^{}]|\{[^{}]*\})*?disposeAsync/g;
+	const regions = [...code.matchAll(disposingTry)].map(
+		(match) => match[1] ?? "",
+	);
+	const usingIndex = code.search(/\bawait using\b/);
+	if (usingIndex >= 0) {
+		regions.push(code.slice(usingIndex));
+	}
+
+	return regions.flatMap(
+		(region) =>
+			region.match(/\breturn (?!await\b|new\b|Response\.)[\w$.]+\(.*/g) ?? [],
+	);
+}
+
 function normalizedMarkdown(markdown: string): string {
 	return markdown.replace(/\s+/g, " ");
 }
@@ -343,6 +367,22 @@ class UserService {
 		);
 
 		expect(strictTypeErrors(example, "skill-core-workflow")).toEqual([]);
+	});
+
+	it("awaits the work before a scope is disposed", () => {
+		const violations: string[] = [];
+
+		for (const path of publishedMarkdown) {
+			for (const match of readFileSync(path, "utf8").matchAll(
+				/```(?:ts|typescript)\s*\n([\s\S]*?)```/g,
+			)) {
+				for (const line of unawaitedScopeReturns(match[1] ?? "")) {
+					violations.push(`${relative(repositoryRoot, path)}: ${line}`);
+				}
+			}
+		}
+
+		expect(violations).toEqual([]);
 	});
 
 	it("does not pass factories to constructor registration methods", () => {
