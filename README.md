@@ -2046,7 +2046,8 @@ export const config = { runtime: 'edge' };
 export default async function handler(req: Request): Promise<Response> {
   // `await using` ensures disposeAsync runs even on throw
   await using scope = container.startScope();
-  return handle(req, scope);
+  // `return await`: without it, the scope is disposed before `handle` finishes.
+  return await handle(req, scope);
 }
 ```
 
