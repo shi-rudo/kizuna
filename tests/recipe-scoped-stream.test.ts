@@ -125,7 +125,6 @@ export const container = new ContainerBuilder()
 
 	it("aborts the signal so that a quiet producer can end", async () => {
 		events.length = 0;
-		// biome-ignore lint/correctness/useYield: the producer never gets to an item.
 		const stream = scopedStream(async function* (scope, signal) {
 			scope.get("connection");
 			await new Promise((resolve) =>
