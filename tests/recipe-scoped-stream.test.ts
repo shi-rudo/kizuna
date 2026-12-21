@@ -1,15 +1,17 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const events: string[] = [];
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 type ScopedStream = (
-	produce: (scope: {
-		get(key: "connection"): unknown;
-	}) => AsyncIterable<number>,
+	produce: (
+		scope: { get(key: "connection"): unknown },
+		signal: AbortSignal,
+	) => AsyncIterable<number>,
 ) => ReadableStream<number>;
 
 /** Runs the `scopedStream` helper exactly as the skill publishes it. */
@@ -68,7 +70,6 @@ export const container = new ContainerBuilder()
 	it("releases the scope after the producer's cleanup when the client cancels a pending read", async () => {
 		events.length = 0;
 		const nextItem = Promise.withResolvers<void>();
-		const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 		const stream = scopedStream(async function* (scope) {
 			scope.get("connection");
 			try {
@@ -94,5 +95,86 @@ export const container = new ContainerBuilder()
 		await tick();
 
 		expect(events).toEqual(["close cursor", "commit", "released"]);
+	});
+
+	it("waits for a pending read of an iterator that does not queue return()", async () => {
+		events.length = 0;
+		const nextItem = Promise.withResolvers<void>();
+		const stream = scopedStream((scope) => {
+			scope.get("connection");
+			return {
+				[Symbol.asyncIterator]: () => ({
+					async next() {
+						await nextItem.promise;
+						events.push("query");
+						return { done: false as const, value: 1 };
+					},
+				}),
+			};
+		});
+		const reader = stream.getReader();
+		await tick();
+
+		const cancelled = reader.cancel();
+		await tick();
+		nextItem.resolve();
+		await cancelled;
+
+		expect(events).toEqual(["query", "released"]);
+	});
+
+	it("aborts the signal so that a quiet producer can end", async () => {
+		events.length = 0;
+		// biome-ignore lint/correctness/useYield: the producer never gets to an item.
+		const stream = scopedStream(async function* (scope, signal) {
+			scope.get("connection");
+			await new Promise((resolve) =>
+				signal.addEventListener("abort", resolve, { once: true }),
+			);
+			events.push("stopped");
+		});
+		const reader = stream.getReader();
+		await tick();
+
+		await reader.cancel();
+
+		expect(events).toEqual(["stopped", "released"]);
+	});
+
+	it("logs a producer failure that happens after the cancellation", async () => {
+		events.length = 0;
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const nextItem = Promise.withResolvers<void>();
+		const failure = new Error("query failed");
+		// biome-ignore lint/correctness/useYield: the producer never gets to an item.
+		const stream = scopedStream(async function* (scope) {
+			scope.get("connection");
+			await nextItem.promise;
+			throw failure;
+		});
+		const reader = stream.getReader();
+		await tick();
+
+		const cancelled = reader.cancel();
+		nextItem.resolve();
+		await cancelled;
+
+		expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+		expect(events).toEqual(["released"]);
+		logged.mockRestore();
+	});
+
+	it("disposes the scope when produce throws", async () => {
+		events.length = 0;
+
+		expect(() =>
+			scopedStream((scope) => {
+				scope.get("connection");
+				throw new Error("invalid input");
+			}),
+		).toThrow("invalid input");
+		await tick();
+
+		expect(events).toEqual(["released"]);
 	});
 });
