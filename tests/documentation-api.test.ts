@@ -59,10 +59,13 @@ function codeBlockAfter(markdown: string, heading: string): string {
 /**
  * Returns the `return call()` lines that leave a scope before the call settles:
  * after `await using`, or in a `try` whose `finally` disposes the scope.
+ * A heuristic over text: it does not see optional or generic calls, a returned
+ * variable, or a sync `dispose()`, and it can report a synchronous call.
  */
 function unawaitedScopeReturns(code: string): string[] {
+	// The body has no further `try`; the `finally` can hold one level of blocks.
 	const disposingTry =
-		/\btry\s*\{([\s\S]*?)\}\s*finally\s*\{[^}]*disposeAsync/g;
+		/\btry\s*\{((?:(?!\btry\b)[\s\S])*?)\}\s*finally\s*\{(?:[^{}]|\{[^{}]*\})*?disposeAsync/g;
 	const regions = [...code.matchAll(disposingTry)].map(
 		(match) => match[1] ?? "",
 	);
