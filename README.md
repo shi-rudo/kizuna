@@ -515,9 +515,12 @@ lookups that a factory does not declare:
 - By default, the root container cannot resolve a scoped service, also not
   through a transient service or `getAll()`. The resolution throws a
   `ScopeRequiredError`. Resolve the service from a scope.
-- A service cannot resolve itself again while Kizuna creates it, also not
-  through another container of the same root. The resolution throws a
-  `CircularDependencyError` before the factory runs a second time.
+- A service cannot resolve itself again while Kizuna creates it. The resolution
+  throws a `CircularDependencyError`. For a singleton, this is also true through
+  another container of the same root, and the factory does not run a second
+  time. Kizuna does not detect this through another container for a scoped or
+  transient service. A factory that opens a new scope and resolves its own
+  scoped service there runs again in each scope until the call stack overflows.
 
 Kizuna throws a `CircularDependencyError` only while it creates a value. An
 `async` factory has already returned its Promise when it reaches its first
