@@ -481,6 +481,8 @@ A streaming response outlives its handler. The handler returns the response obje
 
 This helper creates a stream that owns its scope. Do not use the scope of a request wrapper or middleware inside the stream.
 
+The helper waits for the producer before it disposes the scope. A producer that waits for events, for example for server-sent events, must therefore stop that wait when `signal` aborts. If it does not, the scope stays open until the next event arrives.
+
 ```typescript
 // lib/scoped-stream.ts
 import { container } from './container';
@@ -491,10 +493,20 @@ type Scope = ReturnType<typeof container.startScope>;
 // The scope lives until the stream ends, fails, or is cancelled,
 // not until the handler returns.
 export function scopedStream<T>(
-  produce: (scope: Scope) => AsyncIterable<T>,
+  produce: (scope: Scope, signal: AbortSignal) => AsyncIterable<T>,
 ): ReadableStream<T> {
   const scope = container.startScope();
-  const iterator = produce(scope)[Symbol.asyncIterator]();
+  const abort = new AbortController(); // Aborts when the client cancels.
+  let iterator: AsyncIterator<T>;
+  try {
+    iterator = produce(scope, abort.signal)[Symbol.asyncIterator]();
+  } catch (err) {
+    void scope.disposeAsync().catch((disposalError) => {
+      console.error('Stream scope disposal failed:', disposalError);
+    });
+    throw err;
+  }
+  let pending: Promise<unknown> | undefined; // The last read of the producer.
   let release = () => {};
   void track(new Promise<void>((resolve) => { release = resolve; })); // The shutdown waits for the stream.
   let disposed = false;
@@ -513,7 +525,11 @@ export function scopedStream<T>(
   return new ReadableStream<T>({
     async pull(controller) {
       try {
-        const result = await iterator.next();
+        const next = iterator.next();
+        pending = next;
+        const result = await next;
+        // `cancel()` owns the disposal now: the producer can still clean up.
+        if (abort.signal.aborted) return;
         if (result.done) {
           controller.close();
           await dispose();
@@ -521,14 +537,24 @@ export function scopedStream<T>(
           controller.enqueue(result.value);
         }
       } catch (err) {
+        if (abort.signal.aborted) {
+          // The cancelled stream takes no error, so report it here.
+          if (err !== abort.signal.reason) {
+            console.error('Stream producer failed after cancel:', err);
+          }
+          return;
+        }
         controller.error(err);
         await dispose();
       }
     },
     async cancel(reason) {
       // The client went away. Stop the producer, then dispose.
+      abort.abort(reason);
       try {
         await iterator.return?.(reason);
+        // Not every iterator queues `return()` behind a pending `next()`.
+        await pending?.catch(() => {});
       } finally {
         await dispose();
       }
