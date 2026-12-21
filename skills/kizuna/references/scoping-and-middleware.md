@@ -498,6 +498,7 @@ export function scopedStream<T>(
   let release = () => {};
   void track(new Promise<void>((resolve) => { release = resolve; })); // The shutdown waits for the stream.
   let disposed = false;
+  let cancelled = false;
   const dispose = async () => {
     if (disposed) return;
     disposed = true;
@@ -514,6 +515,8 @@ export function scopedStream<T>(
     async pull(controller) {
       try {
         const result = await iterator.next();
+        // `cancel()` owns the disposal now: the producer can still clean up.
+        if (cancelled) return;
         if (result.done) {
           controller.close();
           await dispose();
@@ -521,12 +524,14 @@ export function scopedStream<T>(
           controller.enqueue(result.value);
         }
       } catch (err) {
+        if (cancelled) return;
         controller.error(err);
         await dispose();
       }
     },
     async cancel(reason) {
       // The client went away. Stop the producer, then dispose.
+      cancelled = true;
       try {
         await iterator.return?.(reason);
       } finally {
