@@ -94,6 +94,33 @@ describe("the shutdown recipes", () => {
 		await expect(body).resolves.toBe("ok");
 	});
 
+	it("sends a large response to a slow client in full", async () => {
+		const size = 32 * 1024 * 1024;
+		const server = createServer((_incoming, outgoing) => {
+			setTimeout(() => outgoing.end(Buffer.alloc(size)), 60);
+		});
+		let received = 0;
+		const download = request({ port: await listen(server) });
+		const finished = new Promise<void>((resolve) => {
+			download.on("error", () => resolve());
+			download.on("response", (response) => {
+				response.pause();
+				setTimeout(() => response.resume(), 400);
+				response.on("data", (chunk: Buffer) => {
+					received += chunk.length;
+				});
+				response.on("close", resolve);
+			});
+		});
+		download.end();
+		await tick();
+
+		await waitForClose(server, close(server), AbortSignal.timeout(4000));
+		await finished;
+
+		expect(received).toBe(size);
+	});
+
 	it("rejects when the deadline passes with an open connection", async () => {
 		const server = createServer(() => {});
 		const pending = request({ port: await listen(server) });
@@ -126,7 +153,7 @@ describe("the shutdown recipes", () => {
 
 	it("starts the NestJS deadline at the signal", () => {
 		const bootstrap = typescriptBlocks(skill).find((block) =>
-			block.includes("app.enableShutdownHooks()"),
+			block.includes("app.enableShutdownHooks("),
 		);
 
 		expect(bootstrap).toMatch(/process\.once\('SIGTERM'[\s\S]*setTimeout\(/);

@@ -120,15 +120,16 @@ export function drain(signal: AbortSignal): Promise<void> {
 // enough: a request can still upload its body, and a response can still be on
 // its way. Call close() first, and pass its completion as `closed`.
 export function waitForClose(
-  server: { closeIdleConnections(): void },
+  server: { keepAliveTimeout: number },
   closed: Promise<unknown>,
   signal: AbortSignal,
 ): Promise<void> {
+  // close() does not close a connection that becomes idle later. A short
+  // keep-alive timeout does, after the response has been sent. Do not call
+  // closeIdleConnections() in a loop: it cuts a response that is still sent.
+  server.keepAliveTimeout = 1;
   return new Promise((resolve, reject) => {
-    // close() does not close a connection that becomes idle later.
-    const sweep = setInterval(() => server.closeIdleConnections(), 100);
     const settle = (done: () => void) => {
-      clearInterval(sweep);
       signal.removeEventListener('abort', onAbort);
       done();
     };
@@ -158,6 +159,8 @@ export async function withDeadline(
 ```
 
 `withDeadline()` uses `setTimeout()` because an `AbortSignal.timeout()` timer does not keep the process alive, so a stuck cleanup can end the process before the deadline without an error. If the deadline passes while connections are open or requests still run, `waitForClose()` or `drain()` rejects and the root container stays undisposed: the handlers can still use its singletons. Exit with a failure code in that case. A long-lived response, for example an event stream, keeps its connection open: end it when the shutdown starts.
+
+Node.js treats a connection as idle as soon as its response has ended, also when bytes are still queued, and `server.close()` closes it. A large response to a slow client can therefore be cut at shutdown. A proxy that buffers responses avoids this.
 
 ## Express
 
@@ -349,12 +352,15 @@ fastify.get('/users/:id', withScope(async (request) => {
 // Graceful shutdown. Start the deadline first, then call fastify.close() to
 // stop accepting requests. Do not await close() alone: it waits until every
 // connection has closed, and an idle keep-alive connection can keep it open
-// until keepAliveTimeout. waitForClose() closes such a connection. While
+// until keepAliveTimeout. waitForClose() shortens that timeout. While
 // Fastify closes, it answers late requests with 503.
 process.once('SIGTERM', async () => {
   try {
     await withDeadline(5000, async (signal) => {
-      const closed = fastify.close();
+      // A failed onClose hook must not skip the disposal of the root.
+      const closed = fastify.close().catch((err: unknown) => {
+        fastify.log.error({ err }, 'close failed');
+      });
       await waitForClose(fastify.server, closed, signal); // Wait for uploads and responses.
       await drain(signal); // Wait for running handlers and their scope disposals.
       await container.disposeAsync({ signal }); // Then dispose the root.
@@ -466,12 +472,14 @@ async function bootstrap() {
 
   // On SIGTERM, Nest closes the HTTP server and then calls
   // onApplicationShutdown().
-  app.enableShutdownHooks();
+  app.enableShutdownHooks(['SIGTERM']);
 
   // Nest calls onApplicationShutdown() only after every connection has closed,
   // so an open event stream would block it. Start a deadline at the signal. It
   // does not keep the process alive by itself.
   process.once('SIGTERM', () => {
+    // Close a connection that becomes idle after the server has closed.
+    app.getHttpServer().keepAliveTimeout = 1;
     setTimeout(() => {
       console.error('Shutdown timed out');
       process.exit(1);

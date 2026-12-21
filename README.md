@@ -747,15 +747,16 @@ function drain(signal: AbortSignal): Promise<void> {
 // Waits until the server has closed every connection. Rejects when the signal
 // aborts.
 function waitForClose(
-  server: { closeIdleConnections(): void },
+  server: { keepAliveTimeout: number },
   closed: Promise<unknown>,
   signal: AbortSignal,
 ): Promise<void> {
+  // close() does not close a connection that becomes idle later. A short
+  // keep-alive timeout does, after the response has been sent. Do not call
+  // closeIdleConnections() in a loop: it cuts a response that is still sent.
+  server.keepAliveTimeout = 1;
   return new Promise((resolve, reject) => {
-    // close() does not close a connection that becomes idle later.
-    const sweep = setInterval(() => server.closeIdleConnections(), 100);
     const settle = (done: () => void) => {
-      clearInterval(sweep);
       signal.removeEventListener('abort', onAbort);
       done();
     };
@@ -790,6 +791,8 @@ process.once('SIGTERM', async () => {
   process.exit(exitCode);
 });
 ```
+
+Node.js treats a connection as idle as soon as its response has ended, also when bytes are still queued, and `server.close()` closes it. A large response to a slow client can therefore be cut at shutdown. A proxy that buffers responses avoids this.
 
 All steps share one deadline. If the deadline passes while connections are
 open or requests still run, the process exits with code 1 and does not dispose the root: the running
