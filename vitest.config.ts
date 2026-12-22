@@ -4,6 +4,9 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "node",
+		// Some tests start a compiler or a runtime, which takes more than the
+		// default 5 s on a busy CI runner.
+		testTimeout: 30_000,
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "html", "lcov", "json", "json-summary"],
