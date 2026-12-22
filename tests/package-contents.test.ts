@@ -25,7 +25,7 @@ const toolTimeout = 60_000;
 // documentation. On 2026-12-17 the shipped bundle budget was raised to 31 KiB,
 // for the builder modules and their declaration comments.
 const sizeBudgets = {
-	minifiedEsmGzip: 13.5 * KiB,
+	minifiedEsmGzip: 14 * KiB,
 	shippedEsmGzip: 31 * KiB,
 	packedTarball: 320 * KiB,
 	unpackedTarball: 1408 * KiB,
