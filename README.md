@@ -1274,6 +1274,11 @@ the module is not a function or does not return the builder that it received,
 `include()` throws an `InvalidModuleError`. The registrations that a module
 made before an error stay on the builder, so do not build it after the error.
 
+Annotate the builder parameter of each module, as the examples do. Without the
+annotation, for example `.include((b) => b.register...)`, the compile time can
+double with each module: TypeScript 7.0 then needs some seconds for 15 modules,
+and more for each next one.
+
 In one chain, TypeScript accepts about 90 includes that each add a service type
 of their own to one key. After that, it reports error TS2589, "Type
 instantiation is excessively deep and possibly infinite". Give the services of
