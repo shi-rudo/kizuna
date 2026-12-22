@@ -42,6 +42,8 @@ interface KeySpec {
 interface FactoryRecord {
 	readonly key: string;
 	readonly container: number;
+	/** When the Promise of the factory rejected. */
+	failedAt?: number;
 	rejectedAt?: number;
 	/** True once the stored Promise settled either way. */
 	settled?: boolean;
@@ -182,14 +184,27 @@ function buildRoot(
 		builder = builder[method](
 			spec.key,
 			spec.deps.map((dep) => specs[dep].key),
-			async (...deps: Promise<AsyncValue>[]) => {
+			(...deps: Promise<AsyncValue>[]) => {
 				const container = spec.lifetime === "singleton" ? 0 : containerOf();
-				await scheduler.schedule(Promise.resolve(), `create ${spec.key}`);
-				const received = await Promise.all(deps);
-				if (spec.rejects) {
-					throw new FactoryFailure(spec.key);
-				}
-				return new AsyncValue(spec, container, received, tracker, scheduler);
+				const created = (async () => {
+					await scheduler.schedule(Promise.resolve(), `create ${spec.key}`);
+					const received = await Promise.all(deps);
+					if (spec.rejects) {
+						throw new FactoryFailure(spec.key);
+					}
+					return new AsyncValue(spec, container, received, tracker, scheduler);
+				})();
+				// The lifecycle sees the rejection some microtasks after this time,
+				// and the handler of the caller some time after the lifecycle.
+				created.catch(() => {
+					const record = tracker.records.find(
+						(entry) => entry.key === spec.key && entry.container === container,
+					);
+					if (record) {
+						record.failedAt = ++tracker.tick;
+					}
+				});
+				return created;
 			},
 		);
 	}
@@ -434,17 +449,32 @@ describe("async interleavings of creation and disposal", () => {
 						expect(tracker.maxRunning).toBeLessThanOrEqual(limit);
 					}
 
-					// The factory rejections that arrived after each disposal started.
-					const lateRejections = (index: number) =>
+					// A disposal reports a rejection that its lifecycle had not yet seen
+					// when it started. That time lies between the two times of a record:
+					// a factory that failed after the start must be reported, a caller
+					// that saw the rejection before the start excludes a report.
+					const lateRejections = (
+						index: number,
+						time: "failedAt" | "rejectedAt",
+					) =>
 						tracker.records
 							.filter(
 								(record) =>
 									record.container === index &&
-									record.rejectedAt !== undefined &&
-									record.rejectedAt > tracker.disposalStart[index],
+									(record[time] ?? 0) > tracker.disposalStart[index],
 							)
 							.map((record) => (record.error as FactoryFailure).key)
 							.sort();
+					const contains = (all: string[], part: string[]): boolean => {
+						const rest = [...all];
+						return part.every((key) => {
+							const found = rest.indexOf(key);
+							if (found >= 0) {
+								rest.splice(found, 1);
+							}
+							return found >= 0;
+						});
+					};
 					const reason = controller.signal.reason;
 					const canGiveUp =
 						abort &&
@@ -464,9 +494,12 @@ describe("async interleavings of creation and disposal", () => {
 							expect(
 								errors.every((error) => error instanceof FactoryFailure),
 							).toBe(true);
-							expect(reported, `rejections reported by ${index}`).toEqual(
-								lateRejections(index),
-							);
+							const certain = lateRejections(index, "failedAt");
+							const possible = lateRejections(index, "rejectedAt");
+							expect(
+								contains(reported, certain) && contains(possible, reported),
+								`rejections reported by ${index}: ${reported}, at least ${certain}, at most ${possible}`,
+							).toBe(true);
 							return;
 						}
 						expect(
@@ -475,7 +508,7 @@ describe("async interleavings of creation and disposal", () => {
 							),
 						).toBe(true);
 						// A pending factory Promise can become an abort failure instead.
-						const expected = lateRejections(index);
+						const expected = lateRejections(index, "rejectedAt");
 						expect(reported.every((key) => expected.includes(key))).toBe(true);
 						const abortFailures = errors.filter(
 							(error) => error === reason,
