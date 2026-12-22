@@ -30,7 +30,14 @@ import {
 	isStartingCleanup,
 	watchAbort,
 } from "../core/services/disposal-order.js";
-import { observeDiscardedPromise } from "../core/services/promise-value.js";
+import {
+	observeDiscardedArguments,
+	observeDiscardedPromise,
+} from "../core/services/promise-value.js";
+import {
+	beginResolution,
+	endResolution,
+} from "../core/services/resolution-log.js";
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
 	RootOwnership,
@@ -78,22 +85,6 @@ const resolveService = (
 	service: ServiceWrapper,
 	container: Container<ServiceRegistry>,
 ): unknown => service.resolve(container);
-
-/** A cached member can still reach a caller before its Promise rejects. */
-function discardGroup(
-	group: readonly ServiceWrapper[],
-	values: unknown[],
-): void {
-	// forEach skips the unfilled slots when a factory failed partway through.
-	values.forEach((value, index) => {
-		const service = group[index];
-		if (service.getLifetime() === "transient") {
-			observeDiscardedPromise(value);
-		} else {
-			service.groupDelivery ??= "discarded";
-		}
-	});
-}
 
 /**
  * How a container relates to its root, where it reports diagnostic events,
@@ -406,7 +397,7 @@ export class Container<TRegistry extends ServiceRegistry>
 						: Container.resolveSingletonMember(service, container.singletons);
 			}
 		} catch (error) {
-			discardGroup(group, values);
+			observeDiscardedArguments(values);
 			throw error;
 		}
 		return values;
@@ -780,11 +771,9 @@ export class Container<TRegistry extends ServiceRegistry>
 							this.trackGroup(typeName, resolvers),
 						)
 					: this.trackGroup(typeName, resolvers);
-			for (let index = 0; index < resolvers.length; index++) {
-				const service = resolvers[index];
-				if (service.getLifetime() !== "transient") {
-					service.groupDelivery = "delivered";
-					if (this.creating.length > 0) {
+			if (this.creating.length > 0) {
+				for (let index = 0; index < resolvers.length; index++) {
+					if (resolvers[index].getLifetime() !== "transient") {
 						this.catalog.resolvedValue(values[index]);
 					}
 				}
@@ -808,16 +797,23 @@ export class Container<TRegistry extends ServiceRegistry>
 			!this.owner && this.catalog.singletonKeys.has(key)
 				? Container.resolveSingletonKey
 				: Container.resolveMembers;
-		const values = this._resolution.track(key, resolveMembers, group, this);
-		if (
-			this.rootClosedDuringCreation ||
-			(this.isDisposed &&
-				group.some((service) => service.getLifetime() !== "transient"))
-		) {
-			discardGroup(group, values);
-			throw new ContainerDisposedError();
+		const start = beginResolution();
+		let failed = true;
+		try {
+			const values = this._resolution.track(key, resolveMembers, group, this);
+			if (
+				this.rootClosedDuringCreation ||
+				(this.isDisposed &&
+					group.some((service) => service.getLifetime() !== "transient"))
+			) {
+				observeDiscardedArguments(values);
+				throw new ContainerDisposedError();
+			}
+			failed = false;
+			return values;
+		} finally {
+			endResolution(start, failed, false);
 		}
-		return values;
 	}
 
 	/** The error for a scoped service that this container must not resolve. */

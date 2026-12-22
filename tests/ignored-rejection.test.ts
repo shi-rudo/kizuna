@@ -165,3 +165,264 @@ it("stays unhandled when another copy of the package borrows the singleton", asy
 
 	expect(unhandled).toEqual([failure]);
 });
+
+/** A failed resolution takes its delivery back. It hides no later rejection. */
+describe("a cached Promise of a failed resolution", () => {
+	const boom = () => {
+		throw new Error("config");
+	};
+	const pendingDb = () => {
+		let reject = () => {};
+		const builder = new ContainerBuilder()
+			.registerSingletonFactory(
+				"db",
+				() =>
+					new Promise<never>((_, fail) => {
+						reject = () => fail(failure);
+					}),
+			)
+			.registerTransientFactory("config", boom)
+			.registerSingletonFactory("repo", ["db", "config"], (db) => ({ db }));
+		return { builder, reject: () => reject() };
+	};
+
+	it("is not unhandled when nobody else requests it", async () => {
+		const { builder, reject } = pendingDb();
+		const container = builder.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow("config");
+			reject();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("is unhandled when a later caller ignores it", async () => {
+		const { builder, reject } = pendingDb();
+		const container = builder.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow("config");
+			const db = container.get("db");
+			expect(container.get("db")).toBe(db);
+			reject();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("is unhandled when a borrower ignores it later", async () => {
+		const { builder, reject } = pendingDb();
+		const owner = builder.build();
+		const borrower = new ContainerBuilder()
+			.borrowSingletonFrom(owner, "db")
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => owner.get("repo")).toThrow("config");
+			borrower.get("db");
+			reject();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("stays unhandled for an earlier caller that ignored it", async () => {
+		const { builder, reject } = pendingDb();
+		const container = builder.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			container.get("db");
+			expect(() => container.get("repo")).toThrow("config");
+			reject();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("is not unhandled after several failed resolutions", async () => {
+		const { builder, reject } = pendingDb();
+		const container = builder.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow("config");
+			expect(() => container.get("repo")).toThrow("config");
+			reject();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("retries after a rejection of the renewed Promise", async () => {
+		const { builder, reject } = pendingDb();
+		const container = builder.build();
+		expect(() => container.get("repo")).toThrow("config");
+		const renewed = container.get("db");
+
+		reject();
+		await expect(renewed).rejects.toBe(failure);
+
+		const retried = container.get("db");
+		expect(retried).not.toBe(renewed);
+		reject();
+		await expect(retried).rejects.toBe(failure);
+	});
+
+	it("adds no layer to the Promise with each failed resolution", async () => {
+		async function turnsToReject(failures: number): Promise<number> {
+			const { builder, reject } = pendingDb();
+			const container = builder.build();
+			for (let index = 0; index < failures; index++) {
+				expect(() => container.get("repo")).toThrow("config");
+			}
+			let settled = false;
+			void (container.get("db") as Promise<unknown>).catch(() => {
+				settled = true;
+			});
+			await Promise.resolve();
+			reject();
+			let turns = 0;
+			while (!settled) {
+				turns++;
+				await Promise.resolve();
+			}
+			return turns;
+		}
+
+		expect(await turnsToReject(50)).toBe(await turnsToReject(1));
+	});
+
+	it("cleans up the value of a renewed Promise once", async () => {
+		const disposed = vi.fn();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", async () => ({ dispose: disposed }))
+			.registerTransientFactory("config", boom)
+			.registerSingletonFactory("repo", ["db", "config"], (db) => ({ db }))
+			.registerSingletonFactory("alias", ["db"], (db) => db)
+			.build();
+		expect(() => container.get("repo")).toThrow("config");
+		await container.get("db");
+		await container.get("alias");
+
+		await container.disposeAsync();
+
+		expect(disposed).toHaveBeenCalledTimes(1);
+	});
+});
+
+/** A factory that looks up its dependencies takes them back too. */
+describe("a cached Promise that a failed factory looked up", () => {
+	type Lookup = { get(key: string): unknown; getAll(key: string): unknown[] };
+	const boom = (): never => {
+		throw new Error("config");
+	};
+
+	function setup(factory: (provider: Lookup) => unknown) {
+		return new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.addSingletonFactory("handlers", failing)
+			.registerTransientFactory("config", boom)
+			.registerSingletonFactory("repo", factory as never)
+			.build({ validation: "deferred" }) as unknown as Lookup;
+	}
+
+	it.each([
+		["once", (p: Lookup) => [p.get("db"), p.get("config")]],
+		["twice", (p: Lookup) => [p.get("db"), p.get("db"), p.get("config")]],
+		["through getAll", (p: Lookup) => [p.getAll("handlers"), boom()]],
+	])("is not unhandled when looked up %s", async (_name, factory) => {
+		const container = setup(factory);
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("is unhandled when a later caller ignores it", async () => {
+		const container = setup((p) => [p.get("db"), p.get("config")]);
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow();
+			container.get("db");
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("is not unhandled after a failed transient factory", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("job", (p) => [p.get("db"), boom()])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("job")).toThrow();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("is not unhandled when a transient passed it on before the failure", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("job", (p) => ({ db: p.get("db") }))
+			.registerSingletonFactory("repo", (p) => [p.get("job"), boom()])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("stays unhandled when a cached service that was created holds it", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerSingletonFactory("holder", (p) => ({ db: p.get("db") }))
+			.registerSingletonFactory("repo", (p) => [p.get("holder"), boom()])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("stays unhandled when the factory catches the failure", async () => {
+		const container = setup((p) => {
+			p.get("db");
+			try {
+				p.get("config");
+			} catch {
+				return "fallback";
+			}
+		});
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			container.get("repo");
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("is not unhandled when a borrower's factory fails", async () => {
+		const owner = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.build();
+		const borrower = new ContainerBuilder()
+			.borrowSingletonFrom(owner, "db")
+			.registerSingletonFactory("repo", (p) => [p.get("db"), boom()])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => borrower.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+});

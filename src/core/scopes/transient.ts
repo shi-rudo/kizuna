@@ -3,6 +3,7 @@ import type {
 	DisposalMode,
 	InstanceSource,
 } from "../contracts.js";
+import { beginResolution, endResolution } from "../services/resolution-log.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
 /**
@@ -132,10 +133,19 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): T {
-		const args = source.factoryArguments(resolver);
-		const factory = this._factory.requireFor(args);
-		// A factory error propagates unchanged. The container wraps it once.
-		return factory(...args) as T;
+		const start = beginResolution();
+		let value: T;
+		try {
+			const args = source.factoryArguments(resolver);
+			const factory = this._factory.requireFor(args);
+			// A factory error propagates unchanged. The container wraps it once.
+			value = factory(...args) as T;
+		} catch (error) {
+			endResolution(start, true, false);
+			throw error;
+		}
+		endResolution(start, false, false);
+		return value;
 	}
 
 	/**

@@ -15,11 +15,18 @@ import {
 } from "../services/disposal-order.js";
 import type { HeldValues } from "../services/held-values.js";
 import {
+	deliverAgain,
 	observeDiscardedPromise,
 	observePromiseRejection,
 	whenDeliveredFulfilled,
 	whenFulfilled,
 } from "../services/promise-value.js";
+import {
+	beginResolution,
+	endResolution,
+	received,
+	type TakeBack,
+} from "../services/resolution-log.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
 /** Lifetimes that keep one service value per lifecycle instance. */
@@ -38,6 +45,12 @@ export class CachedInstance {
 	private readonly _factory: LifecycleFactory;
 	private _instance: any;
 	private _initialized = false;
+	/** How often the value was returned, less the deliveries taken back. */
+	private _deliveries = 0;
+	/** True when every delivery was taken back, so no code holds the Promise. */
+	private _unheld = false;
+	/** Set for a cached Promise. A failed resolution calls it. */
+	private _takeBack: TakeBack | undefined;
 	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
 	/**
@@ -136,8 +149,14 @@ export class CachedInstance {
 		this._factory.assertOpen();
 		if (!this._initialized) {
 			this.createFrom(source, resolver);
+		} else if (this._unheld) {
+			this.renew(source, resolver);
 		}
 
+		this._deliveries++;
+		if (this._takeBack) {
+			received(this._takeBack);
+		}
 		return this._instance as T;
 	}
 
@@ -149,16 +168,23 @@ export class CachedInstance {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): void {
-		source.creating(resolver, (resolved, held) => {
-			const args = source.factoryArguments(resolver);
-			const factory = this._factory.requireFor(args);
-			this._creating = true;
-			try {
-				this.create(factory(...args), resolved, held, source);
-			} finally {
-				this._creating = false;
-			}
-		});
+		const start = beginResolution();
+		let failed = true;
+		try {
+			source.creating(resolver, (resolved, held) => {
+				const args = source.factoryArguments(resolver);
+				const factory = this._factory.requireFor(args);
+				this._creating = true;
+				try {
+					this.create(factory(...args), resolved, held);
+				} finally {
+					this._creating = false;
+				}
+			});
+			failed = false;
+		} finally {
+			endResolution(start, failed, true);
+		}
 		// A diagnostics listener can close the lifecycle and clear the cache
 		// before the caller receives the value.
 		const value = this._instance;
@@ -169,30 +195,18 @@ export class CachedInstance {
 		}
 	}
 
-	private create<TResolver>(
+	private create(
 		factoryValue: unknown,
 		resolved: ReadonlySet<unknown>,
 		held: HeldValues,
-		source: InstanceSource<TResolver>,
 	): void {
 		const alias = resolved.has(factoryValue) || held.has(factoryValue);
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
-		const instance = observePromiseRejection(factoryValue, () => {
-			// A handler attached on the first failed lookup would also hide
-			// an ignored rejection from a later successful lookup.
-			if (source.groupDelivery === "discarded") {
-				observeDiscardedPromise(instance);
-			}
-			// Until its container closes the lifecycle, a rejected value leaves
-			// the cache. After that the disposal owns it, also while its cleanup
-			// waits for a slot, and reports the rejection.
-			if (!this._factory.closedBy && this._instance === instance) {
-				this._instance = undefined;
-				this._initialized = false;
-			}
-		});
+		const instance = observePromiseRejection(factoryValue, () =>
+			this.evict(instance),
+		);
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
 		const closedBeforeInspection = this._factory.closedBy !== null;
@@ -235,10 +249,51 @@ export class CachedInstance {
 				closedBeforeInspection,
 			);
 		}
-		this._instance = instance;
-		this._initialized = true;
+		this.keep(instance, instance !== factoryValue);
 		if (!alias) {
 			held.hold(instance);
+		}
+	}
+
+	private keep(instance: unknown, isDelivery: boolean): void {
+		this._instance = instance;
+		this._initialized = true;
+		this._deliveries = 0;
+		this._unheld = false;
+		this._takeBack = isDelivery ? () => this.takeBack(instance) : undefined;
+	}
+
+	/**
+	 * Until its container closes the lifecycle, a rejected value leaves the
+	 * cache. After that the disposal owns it, also while its cleanup waits for
+	 * a slot, and reports the rejection.
+	 */
+	private evict(instance: unknown): void {
+		if (!this._factory.closedBy && this._instance === instance) {
+			this._instance = undefined;
+			this._initialized = false;
+		}
+	}
+
+	/** Handles the Promise once no code holds it, so it ends no process. */
+	private takeBack(instance: unknown): void {
+		const current = this._instance === instance;
+		if (current && --this._deliveries > 0) {
+			return;
+		}
+		observeDiscardedPromise(instance);
+		this._unheld = current;
+	}
+
+	/** A new Promise, so that an ignored rejection is visible again. */
+	private renew<TResolver>(
+		source: InstanceSource<TResolver>,
+		resolver: TResolver,
+	): void {
+		const instance = deliverAgain(this._instance, () => this.evict(instance));
+		this.keep(instance, true);
+		if (!this._alias) {
+			source.hold(resolver, instance);
 		}
 	}
 
@@ -363,6 +418,7 @@ export class CachedInstance {
 		this._alias = false;
 		this._cleanup = null;
 		this._lateValue = undefined;
+		this._takeBack = undefined;
 	}
 }
 

@@ -1905,10 +1905,15 @@ If a stored `Promise` rejects before its container starts disposal, the
 lifecycle removes it from the cache.
 The next `get()` call invokes the factory again. The lifecycle does not retry
 automatically. The stored `Promise` rethrows the original rejection. Consumers
-must handle it. An ignored rejection remains visible to the runtime. One
-exception: when a resolution fails after it resolved an `async` dependency, the
-caller receives that error, and Kizuna handles the `Promise` of the dependency.
-A later `get()` returns this handled `Promise`.
+must handle it. An ignored rejection remains visible to the runtime.
+
+A resolution can fail after it received the `Promise` of an `async` dependency,
+for example when a later factory throws. The caller gets that error. If no other
+code holds the `Promise`, Kizuna handles it, so it does not end the process. The
+next `get()` then returns a new `Promise` for the same value, and an ignored
+rejection of it is visible. This applies to a factory that fails synchronously,
+with declared dependencies or with its own `get()` calls. A factory that throws
+after an `await` must handle what it looked up.
 
 A retry creates only the service that rejected. A consumer that received the
 Promise as a dependency keeps it, in the key-array form and in the constructor

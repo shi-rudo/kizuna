@@ -84,7 +84,6 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	/** The keys that the creation of the cached value resolved. */
 	lookups: ReadonlySet<string> | undefined;
 	/** Shared by all scopes that use the same cached group member. */
-	groupDelivery: InstanceSource<ServiceResolver>["groupDelivery"];
 
 	constructor(
 		name: string,
@@ -130,8 +129,6 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	creating(container: ServiceResolver, create: CreateInstance): void {
 		container[trackCreation](this, create);
 		this.created = ++creations;
-		// A retry after rejection creates a different Promise.
-		this.groupDelivery = undefined;
 	}
 
 	creatingTransient(container: ServiceResolver, create: () => void): void {

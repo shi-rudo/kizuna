@@ -6,13 +6,16 @@ import {
 } from "./async-dispose.js";
 
 /**
- * Observes arguments that no factory receives. An array holds the services of
- * one key. A cached Promise is observed too: the caller already gets an error,
- * and the alternative is a process that ends for a Promise nobody received.
+ * Observes transient arguments that no factory receives. A cached Promise is
+ * taken back by its resolution. An array holds the services of one key.
  * @internal
  */
 export function observeDiscardedArguments(args: readonly unknown[]): void {
-	args.flat().forEach(observeDiscardedPromise);
+	for (const value of args.flat()) {
+		if (!sources.has(value as object)) {
+			observeDiscardedPromise(value);
+		}
+	}
 }
 
 /**
@@ -80,6 +83,32 @@ export function whenDeliveredFulfilled(
 	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
 }
 
+function deliver(
+	source: Promise<unknown>,
+	onRejected: () => void,
+): Promise<unknown> {
+	const delivered = source.catch((error: unknown) => {
+		onRejected();
+		throw error;
+	});
+	sources.set(delivered, source);
+	return delivered;
+}
+
+/**
+ * Returns a new Promise for the value of one that was delivered before.
+ * @internal
+ */
+export function deliverAgain(
+	delivered: unknown,
+	onRejected: () => void,
+): unknown {
+	return deliver(
+		sources.get(delivered as object) as Promise<unknown>,
+		onRejected,
+	);
+}
+
 /**
  * Returns a Promise-like service value that runs a callback before it rejects.
  *
@@ -120,10 +149,5 @@ export function observePromiseRejection<T>(
 		});
 	});
 
-	const delivered = observedPromise.catch((error: unknown) => {
-		onRejected();
-		throw error;
-	});
-	sources.set(delivered, observedPromise);
-	return delivered as ObservedFactoryValue<T>;
+	return deliver(observedPromise, onRejected) as ObservedFactoryValue<T>;
 }
