@@ -57,8 +57,8 @@ export function observeDiscardedPromise(value: unknown): void {
 
 /**
  * Runs `onFulfilled` with what `value` settles to and ignores a rejection.
- * It reads the value with `await`, as consumers and the cleanup do, so all of
- * them see the same value, also when a Promise has its own `then`.
+ * It reads the value with `await`, as the cleanup does, so both see the same
+ * value, also when a Promise has its own `then`.
  * @internal
  */
 export async function whenFulfilled(
@@ -94,6 +94,30 @@ export function whenDeliveredFulfilled(
 	onFulfilled: (settled: unknown) => unknown,
 ): void {
 	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
+}
+
+/**
+ * Runs `onFulfilled` with each value that a consumer can read from a
+ * dependency. `await` skips the own `then` of a Promise, but returning the
+ * Promise from an async function or `Promise.all()` calls it.
+ * @internal
+ */
+export function whenDependencyFulfilled(
+	value: unknown,
+	onFulfilled: (settled: unknown) => unknown,
+): void {
+	whenDeliveredFulfilled(value, onFulfilled);
+	try {
+		if (
+			value instanceof Promise &&
+			!sources.has(value) &&
+			value.then !== Promise.prototype.then
+		) {
+			value.then(onFulfilled, ignoreUnawaitedFailure);
+		}
+	} catch {
+		// A then that throws gives consumers no value.
+	}
 }
 
 function deliver(
