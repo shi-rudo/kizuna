@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { ContainerBuilder, ContainerDisposedError } from "../src";
 import { unhandledRejectionsOf } from "./support/unhandled-rejections";
@@ -689,6 +690,76 @@ describe("a Promise of a lifecycle that closes during the resolution", () => {
 		});
 		slow.resolve();
 		await disposal;
+
+		expect(unhandled).toEqual([]);
+	});
+});
+
+/** An old Promise that rejects must not evict a value that was created since. */
+describe("a renewed Promise that rejects late", () => {
+	it("keeps the value that replaced it", async () => {
+		const lost: number[] = [];
+		// The order of the two evictions and the lookup depends on the turn.
+		for (let turns = 0; turns < 8; turns++) {
+			let reject = () => {};
+			const container = new ContainerBuilder()
+				.registerSingletonFactory(
+					"db",
+					() =>
+						new Promise<never>((_, fail) => {
+							reject = () => fail(failure);
+						}),
+				)
+				.registerTransientFactory("boom", (): never => {
+					throw new Error("config");
+				})
+				.registerSingletonFactory("repo", ["db", "boom"], () => 1)
+				.build();
+			const get = () => {
+				const value = container.get("db") as Promise<unknown>;
+				void value.catch(() => {});
+				return value;
+			};
+			expect(() => container.get("repo")).toThrow("config");
+			await Promise.resolve();
+
+			reject();
+			for (let turn = 0; turn < turns; turn++) {
+				await Promise.resolve();
+			}
+			let replacement: Promise<unknown> | undefined;
+			queueMicrotask(() => {
+				replacement = get();
+			});
+			const renewed = get();
+			await Promise.resolve();
+			await Promise.resolve();
+			if (replacement !== renewed && get() !== replacement) {
+				lost.push(turns);
+			}
+		}
+
+		expect(lost).toEqual([]);
+	});
+});
+
+/** A transient Promise is recorded, also one of another realm. */
+describe("a Promise of another realm that a failed resolution received", () => {
+	it("is not unhandled", async () => {
+		const foreign = runInNewContext("(error) => () => Promise.reject(error)")(
+			failure,
+		) as () => Promise<never>;
+		const container = new ContainerBuilder()
+			.registerTransientFactory("db", foreign)
+			.registerSingletonFactory("repo", (p) => {
+				p.get("db");
+				throw new Error("config");
+			})
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow("config");
+		});
 
 		expect(unhandled).toEqual([]);
 	});

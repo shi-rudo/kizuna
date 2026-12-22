@@ -7,14 +7,33 @@ import {
 import { received } from "./resolution-log.js";
 
 /**
- * Records a transient object, so that a failed resolution observes it if it is
- * a Promise. The intrinsic then tells that without running user code. A cached
- * Promise that a transient passes on is recorded as such already.
+ * Records a transient Promise, so that a failed resolution observes it. A
+ * cached Promise that a transient passes on is recorded as such already.
  * @internal
  */
 export function receivedTransient(value: unknown): void {
-	if (typeof value === "object" && value !== null && !sources.has(value)) {
-		received(() => observeDiscardedPromise(value));
+	if (
+		typeof value !== "object" ||
+		value === null ||
+		isConstructed(value) ||
+		sources.has(value) ||
+		!looksLikePromise(value)
+	) {
+		return;
+	}
+	received(() => observeDiscardedPromise(value));
+}
+
+/** A value that resists the inspection counts as no Promise. */
+function looksLikePromise(value: object): boolean {
+	try {
+		// A Promise of another realm fails instanceof.
+		return (
+			value instanceof Promise ||
+			Object.getPrototypeOf(value)?.[Symbol.toStringTag] === "Promise"
+		);
+	} catch {
+		return false;
 	}
 }
 

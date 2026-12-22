@@ -110,18 +110,6 @@
 			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "this._instance === instance",
-			"replacement": "true",
-			"context": [
-				"private evict(instance: unknown): void {",
-				"if (!this._factory.closedBy && this._instance === instance) {",
-				"this._instance = undefined;"
-			],
-			"kind": "equivalent",
-			"reason": "The observer runs in the reaction to a rejection. Until the close, only the observers of one source remove its values, and renew() adds them to the same source, so all of them run in one microtask checkpoint before user code can fill the cache with a new value. The check stays as protection."
-		},
-		{
 			"mutator": "BlockStatement",
 			"original": "{ this._instance = undefined; this._initialized = false; this._alias = false; this._cleanup = null; this._lateValue = undefined; this._takeBack = undefined; }",
 			"replacement": "{}",
