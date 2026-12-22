@@ -12,15 +12,28 @@ import { received } from "./resolution-log.js";
  * @internal
  */
 export function receivedTransient(value: unknown): void {
-	if (typeof value !== "object" || value === null || sources.has(value)) {
+	if (
+		typeof value !== "object" ||
+		value === null ||
+		isConstructed(value) ||
+		sources.has(value) ||
+		!looksLikePromise(value)
+	) {
 		return;
 	}
-	// A Promise of another realm fails instanceof.
-	if (
-		value instanceof Promise ||
-		Object.getPrototypeOf(value)?.[Symbol.toStringTag] === "Promise"
-	) {
-		received(() => observeDiscardedPromise(value));
+	received(() => observeDiscardedPromise(value));
+}
+
+/** A value that resists the inspection counts as no Promise. */
+function looksLikePromise(value: object): boolean {
+	try {
+		// A Promise of another realm fails instanceof.
+		return (
+			value instanceof Promise ||
+			Object.getPrototypeOf(value)?.[Symbol.toStringTag] === "Promise"
+		);
+	} catch {
+		return false;
 	}
 }
 

@@ -465,3 +465,45 @@ describe("a transient Promise of a failed resolution", () => {
 		expect(unhandled).toEqual([failure]);
 	});
 });
+
+/** Looking for a Promise must not break the resolution of another value. */
+describe("a transient value that resists inspection", () => {
+	class Tagged {
+		readonly #name = "user";
+		get [Symbol.toStringTag](): string {
+			return this.#name;
+		}
+	}
+
+	it.each([
+		["a class with a private toStringTag", () => new Tagged()],
+		[
+			"a proxy that rejects getPrototypeOf",
+			() =>
+				new Proxy(
+					{},
+					{
+						getPrototypeOf: () => {
+							throw new Error("strict mock");
+						},
+					},
+				),
+		],
+	])("resolves as a dependency: %s", (_name, create) => {
+		const container = new ContainerBuilder()
+			.registerTransientFactory("value", create)
+			.registerSingletonFactory("service", ["value"], () => "ok")
+			.build();
+
+		expect(container.get("service")).toBe("ok");
+	});
+
+	it("resolves as a dependency when registered as a class", () => {
+		const container = new ContainerBuilder()
+			.registerTransient("value", Tagged)
+			.registerSingletonFactory("service", ["value"], () => "ok")
+			.build();
+
+		expect(container.get("service")).toBe("ok");
+	});
+});
