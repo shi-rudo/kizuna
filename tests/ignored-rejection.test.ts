@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, ContainerDisposedError } from "../src";
 import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
 const failure = new Error("unavailable");
@@ -82,6 +82,56 @@ describe("a rejected Promise of a resolution that failed", () => {
 		});
 
 		expect(unhandled).toEqual([]);
+	});
+
+	it.each([
+		"registerSingletonFactory",
+		"registerScopedFactory",
+		"registerTransientFactory",
+	] as const)("is not unhandled after a dependency closes the scope of %s", async (register) => {
+		let close = () => {};
+		const scope = new ContainerBuilder()
+			.registerTransientFactory("db", failing)
+			.registerTransientFactory("closer", () => {
+				close();
+				return 1;
+			})
+			[register]("repository", ["db", "closer"], (db) => ({ db }))
+			.build({ validation: "deferred" });
+		const child = scope.startScope();
+		close = () => {
+			void child.disposeAsync();
+			void scope.disposeAsync();
+		};
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => child.get("repository")).toThrow(ContainerDisposedError);
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("is not unhandled for a cached dependency of a closed scope", async () => {
+		let close = () => {};
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("closer", () => {
+				close();
+				return 1;
+			})
+			.registerScopedFactory("repository", ["db", "closer"], (db) => ({ db }))
+			.build({ validation: "deferred" });
+		const child = root.startScope();
+		close = () => {
+			void child.disposeAsync();
+		};
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => child.get("repository")).toThrow(ContainerDisposedError);
+		});
+
+		expect(unhandled).toEqual([]);
+		await root.disposeAsync().catch(() => {});
 	});
 
 	it("is not unhandled for the services of a multi-registration argument", async () => {

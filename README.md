@@ -1905,7 +1905,10 @@ If a stored `Promise` rejects before its container starts disposal, the
 lifecycle removes it from the cache.
 The next `get()` call invokes the factory again. The lifecycle does not retry
 automatically. The stored `Promise` rethrows the original rejection. Consumers
-must handle it. An ignored rejection remains visible to the runtime.
+must handle it. An ignored rejection remains visible to the runtime. One
+exception: when a resolution fails after it resolved an `async` dependency, the
+caller receives that error, and Kizuna handles the `Promise` of the dependency.
+A later `get()` returns this handled `Promise`.
 
 A retry creates only the service that rejected. A consumer that received the
 Promise as a dependency keeps it, in the key-array form and in the constructor
@@ -1915,7 +1918,10 @@ consumer holds it until its scope ends.
 
 Make the consumer of an `async` dependency an `async` factory that awaits the
 dependency. A failed creation then rejects the consumer too, and the next
-`get()` of the consumer retries the whole creation:
+`get()` of the consumer retries the whole creation. For several dependencies,
+await them together with `Promise.all()`: if you await them one after the other,
+a later one can reject before the factory handles it, and that rejection is
+unhandled.
 
 ```typescript
 // Wrong: the repository keeps the first Promise of 'db', also a rejected one.

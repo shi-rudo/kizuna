@@ -256,7 +256,8 @@ form or the constructor form keeps the Promise that it received. A singleton
 consumer holds a rejected Promise until the application restarts, also when
 the dependency succeeds on a later `get()`. Make the consumer an `async`
 factory that awaits the dependency, so a failed creation is retried as a
-whole:
+whole. Await several dependencies with `Promise.all()`, or a later rejection
+can be unhandled:
 
 ```typescript
 .registerSingletonFactory('db', async () => connect())

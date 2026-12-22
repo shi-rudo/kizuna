@@ -1,5 +1,6 @@
 import type { DisposalMode, ServiceLifetime } from "../contracts.js";
 import { ContainerDisposedError } from "../errors.js";
+import { observeDiscardedArguments } from "../services/promise-value.js";
 
 /** A registered function that creates one service value. */
 export type ValueFactory = (...args: any[]) => any;
@@ -84,6 +85,19 @@ export class LifecycleFactory {
 			throw new Error("No factory registered for this lifecycle");
 		}
 		return this._factory;
+	}
+
+	/**
+	 * Returns the factory for resolved arguments. Resolving them can close the
+	 * lifecycle. The factory then never receives them.
+	 */
+	public requireFor(args: readonly unknown[]): ValueFactory {
+		try {
+			return this.require();
+		} catch (error) {
+			observeDiscardedArguments(args);
+			throw error;
+		}
 	}
 
 	/**

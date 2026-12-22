@@ -6,6 +6,16 @@ import {
 } from "./async-dispose.js";
 
 /**
+ * Observes arguments that no factory receives. An array holds the services of
+ * one key. A cached Promise is observed too: the caller already gets an error,
+ * and the alternative is a process that ends for a Promise nobody received.
+ * @internal
+ */
+export function observeDiscardedArguments(args: readonly unknown[]): void {
+	args.flat().forEach(observeDiscardedPromise);
+}
+
+/**
  * A failed resolution leaves no caller to handle this Promise. Observe it
  * without waiting for it or taking ownership of the value. The intrinsic
  * then accepts Promises from other realms and never starts a lazy thenable.

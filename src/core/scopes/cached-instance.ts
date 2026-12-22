@@ -151,8 +151,7 @@ export class CachedInstance {
 	): void {
 		source.creating(resolver, (resolved, held) => {
 			const args = source.factoryArguments(resolver);
-			// Resolving the arguments can close this lifecycle.
-			const factory = this._factory.require();
+			const factory = this._factory.requireFor(args);
 			this._creating = true;
 			try {
 				this.create(factory(...args), resolved, held, source);
