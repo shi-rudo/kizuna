@@ -1,5 +1,9 @@
 import type { ObservedFactoryValue } from "../../api/contracts/types.js";
-import { ignoreUnawaitedFailure, isConstructed } from "./async-dispose.js";
+import {
+	ignoreUnawaitedFailure,
+	isConstructed,
+	sharedByCopies,
+} from "./async-dispose.js";
 
 /**
  * A failed resolution leaves no caller to handle this Promise. Observe it
@@ -45,6 +49,28 @@ export function whenFulfilled(
 }
 
 /**
+ * The internal Promise behind each Promise that Kizuna delivered. All copies of
+ * the package share the map: one copy can borrow a Promise of another.
+ */
+const sources = sharedByCopies(
+	"@shirudo/kizuna.deliveries.v1",
+	() => new WeakMap<object, Promise<unknown>>(),
+);
+
+/**
+ * Runs `onFulfilled` with what `value` settles to, as `whenFulfilled()` does.
+ * A Promise that `observePromiseRejection()` returned gets no new handler, so
+ * that an ignored rejection of it stays visible to the runtime.
+ * @internal
+ */
+export function whenDeliveredFulfilled(
+	value: unknown,
+	onFulfilled: (settled: unknown) => unknown,
+): void {
+	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
+}
+
+/**
  * Returns a Promise-like service value that runs a callback before it rejects.
  *
  * Reads `then` once and invokes it asynchronously. Non-Promise values remain
@@ -84,8 +110,10 @@ export function observePromiseRejection<T>(
 		});
 	});
 
-	return observedPromise.catch((error: unknown) => {
+	const delivered = observedPromise.catch((error: unknown) => {
 		onRejected();
 		throw error;
-	}) as ObservedFactoryValue<T>;
+	});
+	sources.set(delivered, observedPromise);
+	return delivered as ObservedFactoryValue<T>;
 }

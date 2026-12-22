@@ -161,17 +161,23 @@ export function hasCleanupHook(value: unknown): boolean {
  * plain value, also when its class has a `then` method, for example a lazy
  * query. All copies of the package share the set, as they share borrowing.
  */
-const sharedKey = Symbol.for("@shirudo/kizuna.constructed.v1");
-const constructed = ((): WeakSet<object> => {
-	const shared = globalThis as { [sharedKey]?: WeakSet<object> };
+const constructed = sharedByCopies(
+	"@shirudo/kizuna.constructed.v1",
+	() => new WeakSet<object>(),
+);
+
+/** A value that all copies of the package share through `globalThis`. */
+export function sharedByCopies<T>(name: string, create: () => T): T {
+	const key = Symbol.for(name);
+	const global = globalThis as { [id: symbol]: unknown };
 	try {
-		shared[sharedKey] ??= new WeakSet<object>();
-		return shared[sharedKey];
+		global[key] ??= create();
+		return global[key] as T;
 	} catch {
-		// A frozen globalThis: this copy keeps its own set.
-		return new WeakSet<object>();
+		// A frozen globalThis: this copy keeps its own value.
+		return create();
 	}
-})();
+}
 
 /**
  * Marks an instance of `type`. A constructor can return another object, for
