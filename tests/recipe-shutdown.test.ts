@@ -126,8 +126,11 @@ describe("the shutdown recipes", () => {
 	});
 
 	it("ends a keep-alive connection that a client keeps busy", async () => {
+		const received = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
 		const { server, port } = await serve((_response, end) => {
-			setTimeout(end, 20);
+			received.resolve();
+			void gate.promise.then(end);
 		});
 		const agent = new Agent({ keepAlive: true, maxSockets: 1 });
 		const connections: (string | undefined)[] = [];
@@ -144,17 +147,20 @@ describe("the shutdown recipes", () => {
 				});
 				next.end();
 			});
+		// The next request follows each response at once.
 		const client = (async () => {
-			while (!stopped && connections.length < 50) {
+			while (!stopped && connections.length < 20) {
 				await poll();
 			}
 		})();
-		await tick();
+		await received.promise;
 
-		await shutDown(server);
-		await client;
+		const done = shutDown(server);
+		gate.resolve();
+		await Promise.all([done, client]);
 
-		expect(connections).toContain("close");
+		// The running request keeps the connection, the next one closes it.
+		expect(connections).toEqual(["keep-alive", "close"]);
 		agent.destroy();
 	});
 
