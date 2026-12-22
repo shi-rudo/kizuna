@@ -60,22 +60,30 @@ describe("disposeAsync()", () => {
 	});
 
 	it("awaits multiple async disposals in parallel", async () => {
+		const events: string[] = [];
+		const cleanedUp = (name: string) => ({
+			[Symbol.asyncDispose]: async () => {
+				events.push(`start:${name}`);
+				await Promise.resolve();
+				events.push(`end:${name}`);
+			},
+		});
 		const container = new ContainerBuilder()
-			.registerSingleton("a", AsyncDisposableService)
-			.registerSingleton("b", AsyncDisposableService)
+			.registerSingletonFactory("a", () => cleanedUp("a"))
+			.registerSingletonFactory("b", () => cleanedUp("b"))
 			.build();
+		container.get("a");
+		container.get("b");
 
-		const a = container.get("a");
-		const b = container.get("b");
-
-		const start = Date.now();
 		await container.disposeAsync();
-		const elapsed = Date.now() - start;
 
-		expect(a.disposed).toBe(true);
-		expect(b.disposed).toBe(true);
-		// Parallel: ~10ms each, not 20ms sequential. Give generous slack for CI.
-		expect(elapsed).toBeLessThan(50);
+		// Both cleanups start before either of them ends.
+		expect(events.map((event) => event.split(":")[0])).toEqual([
+			"start",
+			"start",
+			"end",
+			"end",
+		]);
 	});
 
 	it("continues disposing other services before it reports a rejection", async () => {

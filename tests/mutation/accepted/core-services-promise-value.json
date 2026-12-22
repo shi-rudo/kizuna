@@ -60,6 +60,66 @@
 			],
 			"kind": "equivalent",
 			"reason": "After a throwing then getter, then stays undefined, and the typeof check right below returns the value unchanged."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "typeof value === \"object\"",
+			"replacement": "true",
+			"context": [
+				"export function receivedTransient(value: unknown): void {",
+				"if (typeof value === \"object\" && value !== null && !sources.has(value)) {",
+				"received(() => observeDiscardedPromise(value));"
+			],
+			"kind": "performance",
+			"reason": "A recorded value that is no object is passed to observeDiscardedPromise(), which does nothing for a non-Promise. The check only saves that record."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "typeof value === \"object\" && value !== null",
+			"replacement": "true",
+			"context": [
+				"export function receivedTransient(value: unknown): void {",
+				"if (typeof value === \"object\" && value !== null && !sources.has(value)) {",
+				"received(() => observeDiscardedPromise(value));"
+			],
+			"kind": "performance",
+			"reason": "A recorded value that is no object is passed to observeDiscardedPromise(), which does nothing for a non-Promise. The check only saves that record."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "typeof value === \"object\" && value !== null",
+			"replacement": "typeof value === \"object\" || value !== null",
+			"context": [
+				"export function receivedTransient(value: unknown): void {",
+				"if (typeof value === \"object\" && value !== null && !sources.has(value)) {",
+				"received(() => observeDiscardedPromise(value));"
+			],
+			"kind": "performance",
+			"reason": "A recorded value that is no object is passed to observeDiscardedPromise(), which does nothing for a non-Promise. The check only saves that record."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "value !== null",
+			"replacement": "true",
+			"context": [
+				"export function receivedTransient(value: unknown): void {",
+				"if (typeof value === \"object\" && value !== null && !sources.has(value)) {",
+				"received(() => observeDiscardedPromise(value));"
+			],
+			"kind": "performance",
+			"reason": "A recorded value that is no object is passed to observeDiscardedPromise(), which does nothing for a non-Promise. The check only saves that record."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"@shirudo/kizuna.deliveries.v1\"",
+			"replacement": "\"\"",
+			"context": [
+				"const sources = sharedByCopies(",
+				"\"@shirudo/kizuna.deliveries.v1\",",
+				"() => new WeakMap<object, Promise<unknown>>(),"
+			],
+			"kind": "equivalent",
+			"reason": "Every copy of the package uses the same key, so the copies still share one value; only the name of the global registry key changes."
 		}
 	]
 }

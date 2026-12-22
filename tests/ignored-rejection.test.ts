@@ -576,3 +576,120 @@ describe("ownership of a renewed Promise", () => {
 		});
 	});
 });
+
+describe("what a transient service received", () => {
+	const boom = (): never => {
+		throw new Error("config");
+	};
+
+	it("stays unhandled when it passes on a Promise that others hold", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("alias", (p) => p.get("db"))
+			.registerSingletonFactory("repo", (p) => [p.get("alias"), boom()])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			container.get("db");
+			expect(() => container.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("stays unhandled when its resolution succeeds", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("job", (p) => ({ db: p.get("db") }))
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			container.get("job");
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("stays with the service around it when both succeed", async () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("job", (p) => ({ db: p.get("db") }))
+			.registerTransientFactory("batch", (p) => [p.get("job")])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			container.get("batch");
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+});
+
+/** A shutdown during a resolution must not end the process either. */
+describe("a Promise of a lifecycle that closes during the resolution", () => {
+	it("stays unhandled for an earlier caller of a scope that closes", async () => {
+		let close = () => {};
+		const scope = new ContainerBuilder()
+			.registerScopedFactory("db", failing)
+			.registerScopedFactory("alias", (p) => p.get("db"))
+			.registerScopedFactory("repo", (p) => {
+				p.get("alias");
+				close();
+				throw new Error("config");
+			})
+			.build()
+			.startScope();
+		close = () => scope.dispose();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			scope.get("alias");
+			expect(() => scope.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("is not unhandled while its cleanup waits for a free slot", async () => {
+		const slow = Promise.withResolvers<void>();
+		let armed = false;
+		let close = () => {};
+		// Reading then on this dependency closes the container, after the
+		// factory of its consumer has returned.
+		const trap = {
+			// biome-ignore lint/suspicious/noThenProperty: the getter is the trap
+			get then(): undefined {
+				if (armed) {
+					armed = false;
+					close();
+				}
+				return undefined;
+			},
+		};
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("trap", () => trap)
+			.registerSingletonFactory("slow", () => ({
+				[Symbol.asyncDispose]: () => slow.promise,
+			}))
+			.registerSingletonFactory("repo", (p) => {
+				p.get("trap");
+				armed = true;
+				return failing();
+			})
+			.build({ maxAsyncDisposalConcurrency: 1 });
+		container.get("trap");
+		// Its cleanup takes the only slot before that of the late value.
+		container.get("slow");
+		let disposal: Promise<unknown> = Promise.resolve();
+		close = () => {
+			disposal = container.disposeAsync().catch((error) => error);
+		};
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow(ContainerDisposedError);
+		});
+		slow.resolve();
+		await disposal;
+
+		expect(unhandled).toEqual([]);
+	});
+});
