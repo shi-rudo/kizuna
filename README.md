@@ -454,6 +454,11 @@ The registry type marks a multi-registration key as `MultiRegistration<T>`. Use
 this type when you write a registry type by hand, for example
 `ServiceContainer<{ handlers: MultiRegistration<Handler> }>`.
 
+TypeScript checks a consumer against the service types that the key has at that
+point of the chain. A later `add*()` with another type widens the key, and the
+compiler does not check the earlier consumer again, although that consumer also
+receives the new service. Add all services of a key before its consumers.
+
 ## 🎯 Registry Type Inference
 
 Kizuna provides compile-time checks for registered keys and service values.
@@ -1917,6 +1922,10 @@ does not call that `then`, also not when another registration returns the
 instance, and the caller can still await it. A constructor that returns
 something other than an instance of its class, for example a Promise, and an
 instance of a class that extends `Promise` keep the Promise handling.
+
+The types cannot show one case. A factory that returns such a registered
+thenable instance is typed `Promise`, but `get()` returns the instance. `await`
+and `then()` work; `catch()`, `finally()`, and `instanceof Promise` do not.
 
 `get()` does not await the `Promise`. Each consumer must await the returned
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then
