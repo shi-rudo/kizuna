@@ -57,27 +57,21 @@ export function observeDiscardedPromise(value: unknown): void {
 
 /**
  * Runs `onFulfilled` with what `value` settles to and ignores a rejection.
- * It never throws: a real Promise whose own `then` throws is observed through
- * the intrinsic then, and a value that neither then accepts stays unobserved.
+ * It reads the value with `await`, as consumers and the cleanup do, so all of
+ * them see the same value, also when a Promise has its own `then`.
  * @internal
  */
-export function whenFulfilled(
+export async function whenFulfilled(
 	value: unknown,
 	onFulfilled: (settled: unknown) => unknown,
 ): Promise<unknown> {
+	let settled: unknown;
 	try {
-		return Promise.resolve(value).then(onFulfilled, ignoreUnawaitedFailure);
+		settled = await value;
 	} catch {
-		try {
-			return Promise.prototype.then.call(
-				value,
-				onFulfilled,
-				ignoreUnawaitedFailure,
-			);
-		} catch {
-			return Promise.resolve(undefined);
-		}
+		return;
 	}
+	return onFulfilled(settled);
 }
 
 /**
