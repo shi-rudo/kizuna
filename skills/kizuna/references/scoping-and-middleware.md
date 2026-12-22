@@ -116,33 +116,6 @@ export function drain(signal: AbortSignal): Promise<void> {
   });
 }
 
-// Waits until the server has closed every connection. drain() alone is not
-// enough: a request can still upload its body, and a response can still be on
-// its way. Call close() first, and pass its completion as `closed`.
-export function waitForClose(
-  server: { keepAliveTimeout: number },
-  closed: Promise<unknown>,
-  signal: AbortSignal,
-): Promise<void> {
-  // close() does not close a connection that becomes idle later. A short
-  // keep-alive timeout does, after the response has been sent. Do not call
-  // closeIdleConnections() in a loop: it cuts a response that is still sent.
-  server.keepAliveTimeout = 1;
-  return new Promise((resolve, reject) => {
-    const settle = (done: () => void) => {
-      signal.removeEventListener('abort', onAbort);
-      done();
-    };
-    const onAbort = () => settle(() => reject(signal.reason));
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener('abort', onAbort, { once: true });
-    closed.then(() => settle(resolve), (error) => settle(() => reject(error)));
-  });
-}
-
 // Runs the shutdown steps with one deadline.
 export async function withDeadline(
   ms: number,
@@ -158,16 +131,16 @@ export async function withDeadline(
 }
 ```
 
-`withDeadline()` uses `setTimeout()` because an `AbortSignal.timeout()` timer does not keep the process alive, so a stuck cleanup can end the process before the deadline without an error. If the deadline passes while connections are open or requests still run, `waitForClose()` or `drain()` rejects and the root container stays undisposed: the handlers can still use its singletons. Exit with a failure code in that case. A long-lived response, for example an event stream, keeps its connection open: end it when the shutdown starts.
+`withDeadline()` uses `setTimeout()` because an `AbortSignal.timeout()` timer does not keep the process alive, so a stuck cleanup can end the process before the deadline without an error. If the deadline passes while requests still run, `drain()` rejects and the root container stays undisposed: the running handlers can still use its singletons. Exit with a failure code in that case.
 
-Node.js treats a connection as idle as soon as its response has ended, also when bytes are still queued, and `server.close()` closes it. A large response to a slow client can therefore be cut at shutdown. A proxy that buffers responses avoids this.
+The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit cuts them, also with exit code 0. To avoid this, take the instance out of the load balancer before the shutdown, or put a proxy in front that buffers requests and responses.
 
 ## Express
 
 ```typescript
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { container } from './lib/container';
-import { drain, track, waitForClose, withDeadline } from './lib/in-flight';
+import { drain, track, withDeadline } from './lib/in-flight';
 
 const app = express();
 
@@ -223,10 +196,9 @@ const server = app.listen(3000);
 process.once('SIGTERM', async () => {
   try {
     await withDeadline(5000, async (signal) => {
-      // Stop accepting new connections.
-      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-      await waitForClose(server, closed, signal); // Wait for uploads and responses.
+      server.close(); // Stop accepting new connections.
       await drain(signal); // Wait for running handlers and their scope disposals.
+      server.closeIdleConnections(); // Close keep-alive connections that are idle now.
       await container.disposeAsync({ signal }); // Awaits async singleton cleanup (DB pools).
     });
     process.exit(0);
@@ -308,7 +280,7 @@ export default app;
 ```typescript
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { container } from './lib/container';
-import { drain, track, waitForClose, withDeadline } from './lib/in-flight';
+import { drain, track, withDeadline } from './lib/in-flight';
 
 const fastify = Fastify();
 
@@ -350,18 +322,15 @@ fastify.get('/users/:id', withScope(async (request) => {
 }));
 
 // Graceful shutdown. Start the deadline first, then call fastify.close() to
-// stop accepting requests. Do not await close() alone: it waits until every
+// stop accepting requests. Do not await close(): it waits until every
 // connection has closed, and an idle keep-alive connection can keep it open
-// until keepAliveTimeout. waitForClose() shortens that timeout. While
-// Fastify closes, it answers late requests with 503.
+// until keepAliveTimeout. While Fastify closes, it answers late requests with 503.
 process.once('SIGTERM', async () => {
   try {
     await withDeadline(5000, async (signal) => {
-      // A failed onClose hook must not skip the disposal of the root.
-      const closed = fastify.close().catch((err: unknown) => {
+      void fastify.close().catch((err: unknown) => {
         fastify.log.error({ err }, 'close failed');
       });
-      await waitForClose(fastify.server, closed, signal); // Wait for uploads and responses.
       await drain(signal); // Wait for running handlers and their scope disposals.
       await container.disposeAsync({ signal }); // Then dispose the root.
     });

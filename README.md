@@ -721,11 +721,9 @@ scope whose cleanup hooks are all synchronous. With an asynchronous hook,
 At shutdown, stop accepting requests. Then wait for the running requests and
 their scope disposals. Then dispose the root container. Otherwise a running
 request that awaits an `async` singleton can receive it after its cleanup.
-Wait for both the
-connections and the handlers. A connection stays open while a request uploads
-its body or a response is sent, although no handler runs. An aborted request
-closes its connection while its handler can still run. The `waitForClose`
-helper waits for the connections, and the `drain` helper waits for the
+`server.close()`
+waits for open connections, not for handlers: an aborted request closes its
+connection while its handler can still run. The `drain` helper waits for the
 `inFlight` Promises of `withScope`.
 
 ```typescript
@@ -749,32 +747,6 @@ function drain(signal: AbortSignal): Promise<void> {
   });
 }
 
-// Waits until the server has closed every connection. Rejects when the signal
-// aborts.
-function waitForClose(
-  server: { keepAliveTimeout: number },
-  closed: Promise<unknown>,
-  signal: AbortSignal,
-): Promise<void> {
-  // close() does not close a connection that becomes idle later. A short
-  // keep-alive timeout does, after the response has been sent. Do not call
-  // closeIdleConnections() in a loop: it cuts a response that is still sent.
-  server.keepAliveTimeout = 1;
-  return new Promise((resolve, reject) => {
-    const settle = (done: () => void) => {
-      signal.removeEventListener('abort', onAbort);
-      done();
-    };
-    const onAbort = () => settle(() => reject(signal.reason));
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener('abort', onAbort, { once: true });
-    closed.then(() => settle(resolve), (error) => settle(() => reject(error)));
-  });
-}
-
 const server = app.listen(3000);
 
 process.once('SIGTERM', async () => {
@@ -782,11 +754,10 @@ process.once('SIGTERM', async () => {
   const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), 5000);
   let exitCode = 0;
   try {
-    // 1. Stop accepting new connections.
-    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-    await waitForClose(server, closed, controller.signal); // 2. Uploads and responses.
-    await drain(controller.signal); // 3. Handlers and their scope disposals.
-    await container.disposeAsync({ signal: controller.signal }); // 4. Dispose the root.
+    server.close();                 // 1. Stop accepting new connections.
+    await drain(controller.signal); // 2. Wait for the running requests.
+    server.closeIdleConnections();  // Close keep-alive connections that are idle now.
+    await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
   } catch (error) {
     console.error('Shutdown failed', error); // The timeout or a DisposalError
     exitCode = 1;
@@ -797,10 +768,10 @@ process.once('SIGTERM', async () => {
 });
 ```
 
-Node.js treats a connection as idle as soon as its response has ended, also when bytes are still queued, and `server.close()` closes it. A large response to a slow client can therefore be cut at shutdown. A proxy that buffers responses avoids this.
+The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit cuts them, also with exit code 0. To avoid this, take the instance out of the load balancer before the shutdown, or put a proxy in front that buffers requests and responses.
 
-All steps share one deadline. If the deadline passes while connections are
-open or requests still run, the process exits with code 1 and does not dispose the root: the running
+All steps share one deadline. If the deadline passes while requests still
+run, the process exits with code 1 and does not dispose the root: the running
 handlers can still use its singletons. The deadline uses `setTimeout()`
 because an `AbortSignal.timeout()` timer does not keep the process alive, so
 a stuck cleanup can end the process before the deadline without an error.
