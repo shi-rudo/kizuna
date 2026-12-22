@@ -143,6 +143,15 @@ export class RegistrationKindError extends Error {
 	}
 }
 
+/** The message of a cause. A cause that refuses it must not replace the error. */
+function messageOf(cause: unknown): string {
+	try {
+		return cause instanceof Error ? cause.message : String(cause);
+	} catch {
+		return "(no message)";
+	}
+}
+
 /**
  * Thrown when a factory or constructor fails while the container resolves a
  * key. `cause` holds the original error without another wrapper.
@@ -158,10 +167,9 @@ export class ServiceResolutionError extends Error {
 		registrationKind: RegistrationKind = "single",
 	) {
 		const subject = registrationKind === "multi" ? "multi-service" : "service";
-		super(
-			`Failed to resolve ${subject} ${key}: ${cause instanceof Error ? cause.message : String(cause)}`,
-			{ cause },
-		);
+		super(`Failed to resolve ${subject} ${key}: ${messageOf(cause)}`, {
+			cause,
+		});
 		this.name = "ServiceResolutionError";
 		this.key = key;
 	}

@@ -66,6 +66,11 @@
 	"peerDependencies": {
 		"typescript": ">=5.2.0"
 	},
+	"peerDependenciesMeta": {
+		"typescript": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.2",
 		"@changesets/cli": "2.31.1",
