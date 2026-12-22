@@ -454,6 +454,11 @@ The registry type marks a multi-registration key as `MultiRegistration<T>`. Use
 this type when you write a registry type by hand, for example
 `ServiceContainer<{ handlers: MultiRegistration<Handler> }>`.
 
+TypeScript checks a consumer against the service types that the key has at that
+point of the chain. A later `add*()` with another type widens the key, and the
+compiler does not check the earlier consumer again, although that consumer also
+receives the new service. Add all services of a key before its consumers.
+
 ## 🎯 Registry Type Inference
 
 Kizuna provides compile-time checks for registered keys and service values.
@@ -515,9 +520,12 @@ lookups that a factory does not declare:
 - By default, the root container cannot resolve a scoped service, also not
   through a transient service or `getAll()`. The resolution throws a
   `ScopeRequiredError`. Resolve the service from a scope.
-- A service cannot resolve itself again while Kizuna creates it, also not
-  through another container of the same root. The resolution throws a
-  `CircularDependencyError` before the factory runs a second time.
+- A service cannot resolve itself again while Kizuna creates it. The resolution
+  throws a `CircularDependencyError`. For a singleton, this is also true through
+  another container of the same root, and the factory does not run a second
+  time. Kizuna does not detect this through another container for a scoped or
+  transient service. A factory that opens a new scope and resolves its own
+  scoped service there runs again in each scope until the call stack overflows.
 
 Kizuna throws a `CircularDependencyError` only while it creates a value. An
 `async` factory has already returned its Promise when it reaches its first
@@ -713,9 +721,11 @@ scope whose cleanup hooks are all synchronous. With an asynchronous hook,
 At shutdown, stop accepting requests. Then wait for the running requests and
 their scope disposals. Then dispose the root container. Otherwise a running
 request that awaits an `async` singleton can receive it after its cleanup.
-`server.close()`
-waits for open connections, not for handlers: an aborted request closes its
-connection while its handler can still run. The `drain` helper waits for the
+Wait for both the
+connections and the handlers. A connection stays open while a request uploads
+its body or a response is sent, although no handler runs. An aborted request
+closes its connection while its handler can still run. The `waitForClose`
+helper waits for the connections, and the `drain` helper waits for the
 `inFlight` Promises of `withScope`.
 
 ```typescript
@@ -739,6 +749,32 @@ function drain(signal: AbortSignal): Promise<void> {
   });
 }
 
+// Waits until the server has closed every connection. Rejects when the signal
+// aborts.
+function waitForClose(
+  server: { keepAliveTimeout: number },
+  closed: Promise<unknown>,
+  signal: AbortSignal,
+): Promise<void> {
+  // close() does not close a connection that becomes idle later. A short
+  // keep-alive timeout does, after the response has been sent. Do not call
+  // closeIdleConnections() in a loop: it cuts a response that is still sent.
+  server.keepAliveTimeout = 1;
+  return new Promise((resolve, reject) => {
+    const settle = (done: () => void) => {
+      signal.removeEventListener('abort', onAbort);
+      done();
+    };
+    const onAbort = () => settle(() => reject(signal.reason));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    closed.then(() => settle(resolve), (error) => settle(() => reject(error)));
+  });
+}
+
 const server = app.listen(3000);
 
 process.once('SIGTERM', async () => {
@@ -746,10 +782,11 @@ process.once('SIGTERM', async () => {
   const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), 5000);
   let exitCode = 0;
   try {
-    server.close();                 // 1. Stop accepting new connections.
-    await drain(controller.signal); // 2. Wait for the running requests.
-    server.closeIdleConnections();  // Close keep-alive connections that are idle now.
-    await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
+    // 1. Stop accepting new connections.
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    await waitForClose(server, closed, controller.signal); // 2. Uploads and responses.
+    await drain(controller.signal); // 3. Handlers and their scope disposals.
+    await container.disposeAsync({ signal: controller.signal }); // 4. Dispose the root.
   } catch (error) {
     console.error('Shutdown failed', error); // The timeout or a DisposalError
     exitCode = 1;
@@ -760,8 +797,10 @@ process.once('SIGTERM', async () => {
 });
 ```
 
-All steps share one deadline. If the deadline passes while requests still
-run, the process exits with code 1 and does not dispose the root: the running
+Node.js treats a connection as idle as soon as its response has ended, also when bytes are still queued, and `server.close()` closes it. A large response to a slow client can therefore be cut at shutdown. A proxy that buffers responses avoids this.
+
+All steps share one deadline. If the deadline passes while connections are
+open or requests still run, the process exits with code 1 and does not dispose the root: the running
 handlers can still use its singletons. The deadline uses `setTimeout()`
 because an `AbortSignal.timeout()` timer does not keep the process alive, so
 a stuck cleanup can end the process before the deadline without an error.
@@ -1239,6 +1278,11 @@ already registered throws a `RegistrationConflictError`, as in one chain. If
 the module is not a function or does not return the builder that it received,
 `include()` throws an `InvalidModuleError`. The registrations that a module
 made before an error stay on the builder, so do not build it after the error.
+
+Annotate the builder parameter of each module, as the examples do. Without the
+annotation, for example `.include((b) => b.register...)`, the compile time can
+double with each module: TypeScript 7.0 then needs some seconds for 15 modules,
+and more for each next one.
 
 In one chain, TypeScript accepts about 90 includes that each add a service type
 of their own to one key. After that, it reports error TS2589, "Type
@@ -1878,6 +1922,10 @@ does not call that `then`, also not when another registration returns the
 instance, and the caller can still await it. A constructor that returns
 something other than an instance of its class, for example a Promise, and an
 instance of a class that extends `Promise` keep the Promise handling.
+
+The types cannot show one case. A factory that returns such a registered
+thenable instance is typed `Promise`, but `get()` returns the instance. `await`
+and `then()` work; `catch()`, `finally()`, and `instanceof Promise` do not.
 
 `get()` does not await the `Promise`. Each consumer must await the returned
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then
