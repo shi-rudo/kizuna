@@ -130,7 +130,11 @@ export type AddToRegistry<
 	T,
 > = K extends keyof TRegistry
 	? TRegistry[K] extends MultiRegistration<infer U>
-		? Omit<TRegistry, K> & Record<K, MultiRegistration<U | T>>
+		? // A service type that the key already has adds nothing. Without this,
+			// each add() would nest the registry one level deeper.
+			(<G>() => G extends U | T ? 1 : 2) extends <G>() => G extends U ? 1 : 2
+			? TRegistry
+			: Omit<TRegistry, K> & Record<K, MultiRegistration<U | T>>
 		: never
 	: TRegistry & Record<K, MultiRegistration<T>>;
 

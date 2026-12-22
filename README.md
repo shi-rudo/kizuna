@@ -1275,14 +1275,11 @@ annotation, for example `.include((b) => b.register...)`, the compile time can
 double with each module: TypeScript 7.0 then needs some seconds for 15 modules,
 and more for each next one.
 
-In one chain, TypeScript accepts a limited number of includes that each add a
-service type of their own to one key: about 17 with TypeScript 5.2 and about 45
-with TypeScript 5.9 to 7.0. After that, it reports error TS2589, "Type
-instantiation is excessively deep and possibly infinite". A similar limit of
-about 95 applies to one flat chain that alternates a `register*()` call and an
-`add*()` call for the same key, also with one common type; move such
-registrations into modules. Give the services of
-such a key one common type, for example
+In one chain, TypeScript accepts a limited number of includes or `add*()` calls
+that each add a service type of their own to one key: about 16 with TypeScript
+5.2 and about 45 with TypeScript 5.9 to 7.0. After that, it reports error
+TS2589, "Type instantiation is excessively deep and possibly infinite". Give the
+services of such a key one common type, for example
 `addSingletonFactory('handlers', (): Handler => new AuditHandler())`, so that
 the key keeps that type.
 
