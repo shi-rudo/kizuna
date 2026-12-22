@@ -4,15 +4,37 @@ import {
 	isConstructed,
 	sharedByCopies,
 } from "./async-dispose.js";
+import { received } from "./resolution-log.js";
 
 /**
- * Observes arguments that no factory receives. An array holds the services of
- * one key. A cached Promise is observed too: the caller already gets an error,
- * and the alternative is a process that ends for a Promise nobody received.
+ * Records a transient Promise, so that a failed resolution observes it. A
+ * cached Promise that a transient passes on is recorded as such already.
  * @internal
  */
-export function observeDiscardedArguments(args: readonly unknown[]): void {
-	args.flat().forEach(observeDiscardedPromise);
+export function receivedTransient(value: unknown): void {
+	if (
+		typeof value !== "object" ||
+		value === null ||
+		isConstructed(value) ||
+		sources.has(value) ||
+		!looksLikePromise(value)
+	) {
+		return;
+	}
+	received(() => observeDiscardedPromise(value));
+}
+
+/** A value that resists the inspection counts as no Promise. */
+function looksLikePromise(value: object): boolean {
+	try {
+		// A Promise of another realm fails instanceof.
+		return (
+			value instanceof Promise ||
+			Object.getPrototypeOf(value)?.[Symbol.toStringTag] === "Promise"
+		);
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -80,6 +102,32 @@ export function whenDeliveredFulfilled(
 	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
 }
 
+function deliver(
+	source: Promise<unknown>,
+	onRejected: () => void,
+): Promise<unknown> {
+	const delivered = source.catch((error: unknown) => {
+		onRejected();
+		throw error;
+	});
+	sources.set(delivered, source);
+	return delivered;
+}
+
+/**
+ * Returns a new Promise for the value of one that was delivered before.
+ * @internal
+ */
+export function deliverAgain(
+	delivered: unknown,
+	onRejected: () => void,
+): unknown {
+	return deliver(
+		sources.get(delivered as object) as Promise<unknown>,
+		onRejected,
+	);
+}
+
 /**
  * Returns a Promise-like service value that runs a callback before it rejects.
  *
@@ -120,10 +168,5 @@ export function observePromiseRejection<T>(
 		});
 	});
 
-	const delivered = observedPromise.catch((error: unknown) => {
-		onRejected();
-		throw error;
-	});
-	sources.set(delivered, observedPromise);
-	return delivered as ObservedFactoryValue<T>;
+	return deliver(observedPromise, onRejected) as ObservedFactoryValue<T>;
 }

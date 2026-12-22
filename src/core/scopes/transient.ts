@@ -3,6 +3,12 @@ import type {
 	DisposalMode,
 	InstanceSource,
 } from "../contracts.js";
+import { receivedTransient } from "../services/promise-value.js";
+import {
+	beginResolution,
+	endResolution,
+	resolutions,
+} from "../services/resolution-log.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
 /**
@@ -125,6 +131,10 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 			value = this.create(source, resolver);
 		}
 		source.valueCreated(resolver, value);
+		// Only a resolution around this one can fail and take the value back.
+		if (resolutions.open > 0) {
+			receivedTransient(value);
+		}
 		return value as T;
 	}
 
@@ -132,10 +142,23 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): T {
-		const args = source.factoryArguments(resolver);
-		const factory = this._factory.requireFor(args);
-		// A factory error propagates unchanged. The container wraps it once.
-		return factory(...args) as T;
+		const start = beginResolution();
+		let value: T;
+		try {
+			const args = source.factoryArguments(resolver);
+			// Resolving the arguments can close this lifecycle.
+			const factory = this._factory.require();
+			// A factory error propagates unchanged. The container wraps it once.
+			value = factory(...args) as T;
+		} catch (error) {
+			// A call can overflow the stack, a decrement cannot.
+			resolutions.open--;
+			endResolution(start, true, false);
+			throw error;
+		}
+		resolutions.open--;
+		endResolution(start, false, false);
+		return value;
 	}
 
 	/**
