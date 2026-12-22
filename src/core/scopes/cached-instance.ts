@@ -25,6 +25,7 @@ import {
 	beginResolution,
 	endResolution,
 	received,
+	resolutions,
 	type TakeBack,
 } from "../services/resolution-log.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
@@ -173,7 +174,8 @@ export class CachedInstance {
 		try {
 			source.creating(resolver, (resolved, held) => {
 				const args = source.factoryArguments(resolver);
-				const factory = this._factory.requireFor(args);
+				// Resolving the arguments can close this lifecycle.
+				const factory = this._factory.require();
 				this._creating = true;
 				try {
 					this.create(factory(...args), resolved, held);
@@ -183,6 +185,8 @@ export class CachedInstance {
 			});
 			failed = false;
 		} finally {
+			// A call can overflow the stack, a decrement cannot.
+			resolutions.open--;
 			endResolution(start, failed, true);
 		}
 		// A diagnostics listener can close the lifecycle and clear the cache

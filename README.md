@@ -1705,11 +1705,10 @@ If the last factory in a `getAll()` call closes the container, Kizuna rejects
 the whole group when it contains a cached service. An earlier member may
 already have been cleaned up.
 
-If `getAll()` throws, another lookup can still return a pending cached
-alias. Kizuna checks delivery when the Promise rejects. If any lookup
-returned it, the caller handles the rejection, regardless of which lookup
-failed first. Kizuna handles the rejection if no lookup returned it. A retry
-after rejection creates a new Promise. Kizuna handles discarded transient
+If `getAll()` throws, its members count as not received. Kizuna handles a
+pending cached `Promise` that no other lookup returned, and the next lookup
+returns a new one, as described under Promise Factory Values. A retry after
+rejection creates a new Promise. Kizuna handles discarded transient
 Promises immediately, without starting lazy thenables or cleaning up transient
 values. A failed lookup adds no dependency, even if a factory catches the error.
 
@@ -1908,12 +1907,14 @@ automatically. The stored `Promise` rethrows the original rejection. Consumers
 must handle it. An ignored rejection remains visible to the runtime.
 
 A resolution can fail after it received the `Promise` of an `async` dependency,
-for example when a later factory throws. The caller gets that error. If no other
-code holds the `Promise`, Kizuna handles it, so it does not end the process. The
-next `get()` then returns a new `Promise` for the same value, and an ignored
-rejection of it is visible. This applies to a factory that fails synchronously,
-with declared dependencies or with its own `get()` calls. A factory that throws
-after an `await` must handle what it looked up.
+for example when a later factory throws. The caller gets that error. If nothing
+received the `Promise` outside failed resolutions, Kizuna handles it, so it does
+not end the process. The next `get()` then returns a new `Promise` for the same
+value, and an ignored rejection of it is visible. Kizuna cannot see where code
+keeps a `Promise`: if a factory stores one and then throws, the stored `Promise`
+is handled and differs from the next one. This applies to a factory that throws
+synchronously, with declared dependencies or with its own `get()` calls. An
+`async` factory never does: it must handle what it looked up before it throws.
 
 A retry creates only the service that rejected. A consumer that received the
 Promise as a dependency keeps it, in the key-array form and in the constructor

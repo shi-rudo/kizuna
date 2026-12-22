@@ -1,16 +1,20 @@
 import { sharedByCopies } from "./async-dispose.js";
 
-/** Takes one delivery of a cached Promise back. */
+/** Takes one received Promise back. */
 export type TakeBack = () => void;
 
 /**
- * The cached Promises that the running resolutions received. All copies of the
+ * The Promises that the running resolutions received. All copies of the
  * package share the log: one copy can borrow a Promise of another.
  */
-const resolutions = sharedByCopies("@shirudo/kizuna.resolutions.v1", () => ({
-	open: 0,
-	received: [] as TakeBack[],
-}));
+/** @internal */
+export const resolutions = sharedByCopies(
+	"@shirudo/kizuna.resolutions.v1",
+	() => ({
+		open: 0,
+		received: [] as TakeBack[],
+	}),
+);
 
 /** Records a delivery while a resolution runs. @internal */
 export function received(takeBack: TakeBack): void {
@@ -28,6 +32,7 @@ export function beginResolution(): number {
 /**
  * A failed resolution takes back what it received. A created value that is
  * cached keeps it. A transient value passes it on to the resolution around it.
+ * The caller decrements `open` first.
  * @internal
  */
 export function endResolution(
@@ -36,13 +41,16 @@ export function endResolution(
 	keeps: boolean,
 ): void {
 	const log = resolutions.received;
-	resolutions.open--;
 	if (failed) {
 		for (const takeBack of log.splice(start)) {
 			takeBack();
 		}
-	} else if ((keeps || resolutions.open === 0) && log.length > start) {
-		// Writing the length costs time, also when nothing changes.
+	} else if (keeps && log.length > start) {
 		log.length = start;
+	}
+	// Outside every resolution nothing needs the log. Writing the length costs
+	// time, also when nothing changes.
+	if (resolutions.open === 0 && log.length > 0) {
+		log.length = 0;
 	}
 }

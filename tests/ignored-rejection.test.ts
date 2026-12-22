@@ -426,3 +426,42 @@ describe("a cached Promise that a failed factory looked up", () => {
 		expect(unhandled).toEqual([]);
 	});
 });
+
+describe("a transient Promise of a failed resolution", () => {
+	const boom = (): never => {
+		throw new Error("config");
+	};
+
+	it("is not unhandled when a factory looked it up", async () => {
+		const container = new ContainerBuilder()
+			.registerTransientFactory("db", failing)
+			.registerSingletonFactory("repo", (p) => [p.get("db"), boom()])
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("repo")).toThrow();
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("stays unhandled inside an array service of a failed group", async () => {
+		let reject = () => {};
+		const jobs = [
+			new Promise<never>((_, fail) => {
+				reject = () => fail(failure);
+			}),
+		];
+		const container = new ContainerBuilder()
+			.addTransientFactory("jobs", () => jobs)
+			.addTransientFactory("jobs", boom as () => typeof jobs)
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.getAll("jobs")).toThrow();
+			reject();
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+});

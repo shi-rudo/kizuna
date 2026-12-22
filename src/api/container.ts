@@ -30,13 +30,11 @@ import {
 	isStartingCleanup,
 	watchAbort,
 } from "../core/services/disposal-order.js";
-import {
-	observeDiscardedArguments,
-	observeDiscardedPromise,
-} from "../core/services/promise-value.js";
+import { observeDiscardedPromise } from "../core/services/promise-value.js";
 import {
 	beginResolution,
 	endResolution,
+	resolutions,
 } from "../core/services/resolution-log.js";
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
@@ -388,17 +386,12 @@ export class Container<TRegistry extends ServiceRegistry>
 		container: Container<ServiceRegistry>,
 	): unknown[] {
 		const values = new Array<unknown>(group.length);
-		try {
-			for (let index = 0; index < group.length; index++) {
-				const service = group[index];
-				values[index] =
-					container.owner || service.getLifetime() !== "singleton"
-						? service.resolve(container)
-						: Container.resolveSingletonMember(service, container.singletons);
-			}
-		} catch (error) {
-			observeDiscardedArguments(values);
-			throw error;
+		for (let index = 0; index < group.length; index++) {
+			const service = group[index];
+			values[index] =
+				container.owner || service.getLifetime() !== "singleton"
+					? service.resolve(container)
+					: Container.resolveSingletonMember(service, container.singletons);
 		}
 		return values;
 	}
@@ -806,12 +799,13 @@ export class Container<TRegistry extends ServiceRegistry>
 				(this.isDisposed &&
 					group.some((service) => service.getLifetime() !== "transient"))
 			) {
-				observeDiscardedArguments(values);
 				throw new ContainerDisposedError();
 			}
 			failed = false;
 			return values;
 		} finally {
+			// A call can overflow the stack, a decrement cannot.
+			resolutions.open--;
 			endResolution(start, failed, false);
 		}
 	}

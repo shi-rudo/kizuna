@@ -8,7 +8,6 @@ import type {
 } from "../contracts.js";
 import type { DiagnosticsReporter } from "../diagnostics.js";
 import { ContainerDisposedError, type DisposalOperation } from "../errors.js";
-import { observeDiscardedArguments } from "./promise-value.js";
 
 /**
  * Resolves one declared constructor dependency. A key with multiple
@@ -83,7 +82,6 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	created = 0;
 	/** The keys that the creation of the cached value resolved. */
 	lookups: ReadonlySet<string> | undefined;
-	/** Shared by all scopes that use the same cached group member. */
 
 	constructor(
 		name: string,
@@ -144,18 +142,9 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		if (!this._injects) {
 			return [container];
 		}
-		const values: unknown[] = [];
-		try {
-			for (const dependency of this._dependencies) {
-				values.push(container[resolveDependency](dependency));
-			}
-		} catch (error) {
-			// The factory never receives these values, so no code can handle a
-			// rejection of theirs.
-			observeDiscardedArguments(values);
-			throw error;
-		}
-		return values;
+		return this._dependencies.map((dependency) =>
+			container[resolveDependency](dependency),
+		);
 	}
 
 	/** Reports a value that the lifecycle created to the resolving container. */

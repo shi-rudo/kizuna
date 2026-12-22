@@ -4,17 +4,23 @@ import {
 	isConstructed,
 	sharedByCopies,
 } from "./async-dispose.js";
+import { received } from "./resolution-log.js";
 
 /**
- * Observes transient arguments that no factory receives. A cached Promise is
- * taken back by its resolution. An array holds the services of one key.
+ * Records a transient Promise, so that a failed resolution observes it. A
+ * cached Promise that a transient passes on is recorded as such already.
  * @internal
  */
-export function observeDiscardedArguments(args: readonly unknown[]): void {
-	for (const value of args.flat()) {
-		if (!sources.has(value as object)) {
-			observeDiscardedPromise(value);
-		}
+export function receivedTransient(value: unknown): void {
+	if (typeof value !== "object" || value === null || sources.has(value)) {
+		return;
+	}
+	// A Promise of another realm fails instanceof.
+	if (
+		value instanceof Promise ||
+		Object.getPrototypeOf(value)?.[Symbol.toStringTag] === "Promise"
+	) {
+		received(() => observeDiscardedPromise(value));
 	}
 }
 

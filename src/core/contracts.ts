@@ -45,7 +45,6 @@ export type CreateInstance = (
  * no request object.
  */
 export interface InstanceSource<TResolver> {
-	/** Whether a group lookup returned this cached creation to a caller. */
 	/**
 	 * Runs the creation of a cached value. The resolver records each key that
 	 * `create` resolves as a dependency of this source (ADR-011).
