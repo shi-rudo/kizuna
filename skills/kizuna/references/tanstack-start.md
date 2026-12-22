@@ -54,14 +54,17 @@ export const withScope = createMiddleware().server(async ({ next }) => {
     // Runs after next() has finished. Awaits cleanup (e.g. transaction
     // rollback/commit) before the request resolves. Use `scope.dispose()`
     // only if every cleanup hook of the scope is synchronous.
-    await scope.disposeAsync();
+    // A failed cleanup must not replace the result of the work.
+    await scope.disposeAsync().catch((err: unknown) => {
+      console.error('Async scope disposal failed:', err);
+    });
   }
 });
 ```
 
 ## Loaders
 
-Attach the middleware to route loaders. All loaders in the same request share the same scope via middleware context.
+Attach the middleware to route loaders. Each call of a server function runs the middleware and gets its own scope, also when several loaders of one request run in parallel.
 
 ```typescript
 // app/routes/users.$id.tsx
@@ -114,7 +117,10 @@ const getUser = createServerFn({ method: 'GET' })
       // `return await`: without it, the scope is disposed before the work finishes.
       return await userService.findById(data.id);
     } finally {
-      await scope.disposeAsync();
+      // A failed cleanup must not replace the result of the work.
+      await scope.disposeAsync().catch((err: unknown) => {
+        console.error('Async scope disposal failed:', err);
+      });
     }
   });
 ```

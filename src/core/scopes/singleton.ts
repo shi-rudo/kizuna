@@ -12,14 +12,14 @@ import type { ValueFactory } from "./lifecycle-factory.js";
  *
  * This lifecycle strategy creates a single instance on the first request and reuses that same
  * instance for all subsequent requests throughout the application's lifetime. The instance is
- * shared across all scopes and is never disposed until the application terminates.
+ * shared across all scopes and is disposed with the root container.
  *
  * **Characteristics:**
  * - **Instance Creation**: Lazy (created on first access)
  * - **Instance Sharing**: Shared across all scopes and contexts
  * - **Memory Usage**: Low (only one instance exists)
  * - **Thread Safety**: Implementation is not thread-safe (JavaScript is single-threaded)
- * - **Disposal**: Instance is never disposed during normal operation
+ * - **Disposal**: With the root container
  *
  * **Use Cases:**
  * - Expensive-to-create services (database connections, configuration)
@@ -95,19 +95,6 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 * @throws {Error} If the lifecycle has been disposed
 	 * @throws {Error} If no factory has been registered
 	 * @throws {Error} If the factory function throws an error during instance creation
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new SingletonLifecycle();
-	 * lifecycle.setFactory((config) => new DatabaseService(config));
-	 *
-	 * // First call - resolves the arguments and creates the instance
-	 * const db1 = lifecycle.getInstance(requestWith('connection-string'));
-	 *
-	 * // Subsequent calls - return the same instance without resolving arguments
-	 * const db2 = lifecycle.getInstance(requestWith('different-string'));
-	 * console.log(db1 === db2); // true
-	 * ```
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,

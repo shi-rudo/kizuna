@@ -171,6 +171,14 @@ function withScope(handler: (req: Request, res: Response) => Promise<void>) {
   };
 }
 
+// Multi-registration: run all middleware handlers. Register this before the
+// routes: a middleware after a route that answers never runs.
+app.use((req, res, next) => {
+  const handlers = container.getAll('middleware');
+  handlers.forEach(h => h.run());
+  next();
+});
+
 app.get('/users/:id', withScope(async (req, res) => {
   const userRepo = req.scope.get('userRepository');
   const audit = req.scope.get('auditTrail');
@@ -181,13 +189,6 @@ app.get('/users/:id', withScope(async (req, res) => {
 
   res.json(user);
 }));
-
-// Multi-registration: run all middleware handlers
-app.use((req, res, next) => {
-  const handlers = container.getAll('middleware');
-  handlers.forEach(h => h.run());
-  next();
-});
 
 // Graceful shutdown: stop accepting requests, wait for the running requests
 // and their scope disposals, then dispose the root. Once the root starts its
@@ -241,13 +242,26 @@ app.use('*', async (c, next) => {
     // Running both, or the wrong one, will either double-dispose or add
     // latency to every response.
 
+    // Log a failed cleanup: the handler has done its work, so it must not
+    // turn the response into an error.
+    const report = (err: unknown) =>
+      console.error('Async scope disposal failed:', err);
+
     // [Node / Bun / Deno] — await cleanup before the request resolves:
-    await scope.disposeAsync();
+    await scope.disposeAsync().catch(report);
 
     // [Workers / Vercel Edge] — fire-and-forget via executionCtx so
     // cleanup runs after the response is sent, without adding latency:
-    //   c.executionCtx.waitUntil(scope.disposeAsync());
+    //   c.executionCtx.waitUntil(scope.disposeAsync().catch(report));
   }
+});
+
+// Multi-registration in middleware. Register this before the routes: a
+// middleware after a route that answers never runs.
+app.use('*', async (c, next) => {
+  const handlers = container.getAll('middleware');
+  handlers.forEach(h => h.run());
+  await next();
 });
 
 app.get('/users/:id', (c) => {
@@ -260,13 +274,6 @@ app.get('/users/:id', (c) => {
   audit.record(`user.read:${c.req.param('id')} [${requestId}]`);
 
   return c.json(user);
-});
-
-// Multi-registration in middleware
-app.use('*', async (c, next) => {
-  const handlers = container.getAll('middleware');
-  handlers.forEach(h => h.run());
-  await next();
 });
 
 export default app;
@@ -638,6 +645,8 @@ For per-request values, use scoped factories:
 .registerScopedFactory('requestId', () => crypto.randomUUID())
 ```
 
-## Performance: startScope() is O(n)
+## Performance of startScope()
 
-Every `startScope()` allocates a new container, a new record object, and a new `ServiceWrapper` for every registered service — including singletons. With many services and high request throughput, this creates allocation pressure. There is no scope pooling or `reset()` method.
+`startScope()` takes about the same time for every number of registrations. A
+scope creates its own values on the first lookup of each key, and it uses the
+singletons of the root.

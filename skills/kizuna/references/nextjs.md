@@ -25,7 +25,7 @@ In Express, you wrap each route handler and dispose the scope after the handler 
 
 **Key insight:** In Next.js, every entry point gets its own scope. There is no way to share a scope across server components in the same render.
 
-**Sync vs async disposal:** the examples below use `await scope.disposeAsync()` in `finally`, after the work has finished. It waits for async cleanup, such as `dispose()` that returns a Promise or `[Symbol.asyncDispose]`. If it rejects, Next.js receives the `DisposalError` like any other error of the handler. Use `scope.dispose()` only for a scope whose cleanup hooks are all synchronous. With an async hook, sync `dispose()` cannot wait for the cleanup and throws a `DisposalError`. Common services that need async disposal: DB connection pools, file handles, network sockets, queue producers.
+**Sync vs async disposal:** the examples below use `await scope.disposeAsync()` in `finally`, after the work has finished. It waits for async cleanup, such as `dispose()` that returns a Promise or `[Symbol.asyncDispose]`. Log its rejection: the work is done, so a failed cleanup must not turn the response into an error. Use `scope.dispose()` only for a scope whose cleanup hooks are all synchronous. With an async hook, sync `dispose()` cannot wait for the cleanup and throws a `DisposalError`. Common services that need async disposal: DB connection pools, file handles, network sockets, queue producers.
 
 ## Route handlers
 
@@ -46,7 +46,10 @@ export async function GET(
     const user = userService.findById(id);
     return Response.json(user);
   } finally {
-    await scope.disposeAsync();
+    // A failed cleanup must not replace the result of the work.
+    await scope.disposeAsync().catch((err: unknown) => {
+      console.error('Async scope disposal failed:', err);
+    });
   }
 }
 ```
@@ -71,7 +74,10 @@ export default async function UserPage({
     const user = userService.findById(id);
     return <div>{user.name}</div>;
   } finally {
-    await scope.disposeAsync();
+    // A failed cleanup must not replace the result of the work.
+    await scope.disposeAsync().catch((err: unknown) => {
+      console.error('Async scope disposal failed:', err);
+    });
   }
 }
 ```
@@ -96,7 +102,10 @@ export async function createUser(formData: FormData) {
     // `return await`: without it, the scope is disposed before the work finishes.
     return await userService.create({ name });
   } finally {
-    await scope.disposeAsync();
+    // A failed cleanup must not replace the result of the work.
+    await scope.disposeAsync().catch((err: unknown) => {
+      console.error('Async scope disposal failed:', err);
+    });
   }
 }
 ```
@@ -119,7 +128,10 @@ export async function withScope<T>(
     // Awaits cleanup for DB pools, transactions, etc. so callers don't
     // return before resources settle. Use `scope.dispose()` only if every
     // cleanup hook of the scope is synchronous.
-    await scope.disposeAsync();
+    // A failed cleanup must not replace the result of the work.
+    await scope.disposeAsync().catch((err: unknown) => {
+      console.error('Async scope disposal failed:', err);
+    });
   }
 }
 ```

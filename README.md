@@ -341,7 +341,26 @@ const container = new ContainerBuilder()
 ```
 
 A singleton that needs a scoped value for one operation starts a scope for
-that operation, or it receives the value as a method parameter.
+that operation, or it receives the value as a method parameter. A lookup through
+such a scope is not a dependency of the singleton, so it raises no
+`CaptiveDependencyError`. This is the way to write, for example, a job runner.
+
+#### Optional services
+
+A registry is one chain of calls, so an `if` cannot wrap one registration.
+Register the service always, and let its factory return `undefined` when the
+feature is off. `undefined` is a valid value and dependency, and the type of the
+key is `Mailer | undefined`, so each consumer handles both cases.
+
+```typescript
+const container = new ContainerBuilder()
+  .registerSingletonFactory('Mailer', () =>
+    process.env.SMTP_URL ? new Mailer(process.env.SMTP_URL) : undefined,
+  )
+  .build();
+
+container.get('Mailer')?.send(message);
+```
 
 ### 🔄 **All Lifecycles Supported**
 
@@ -801,12 +820,13 @@ async function withTransaction<T>(work: (scope: TransactionScope) => Promise<T>)
     await connection.commit();
     return result;
   } catch (error) {
-    await connection.rollback();
+    // A failed rollback or release must not replace the outcome of the work.
+    await connection.rollback().catch(console.error);
     throw error;
   } finally {
     // Await async cleanup so the connection's dispose (e.g. pool.release())
     // settles before this function resolves.
-    await transactionScope.disposeAsync();
+    await transactionScope.disposeAsync().catch(console.error);
   }
 }
 
@@ -934,7 +954,8 @@ value that was created last first.
 By default, every independent asynchronous cleanup hook starts at once. To run
 at most a fixed number at once, also in scopes, set a limit, for example
 `build({ maxAsyncDisposalConcurrency: 4 })` to stay below the connection limit
-of a database. The value must be a positive integer. The other hooks wait in
+of a database. The limit applies to each disposal call, so two disposals that
+run at the same time can each use it. The value must be a positive integer. The other hooks wait in
 the order in which their services become ready for cleanup. A dependency still
 starts its cleanup only after its consumers. A low limit makes shutdown take
 longer when many hooks are slow, so keep it within the time that your platform
@@ -1919,6 +1940,10 @@ to a factory that throws synchronously, with declared dependencies or with its
 own `get()` calls. An `async` factory never does: it must handle what it looked
 up before it throws.
 
+While an `async` dependency is pending, each failed resolution that received it
+and each later lookup of it add one `Promise`. Kizuna releases them when the
+dependency settles.
+
 A retry creates only the service that rejected. A consumer that received the
 Promise as a dependency keeps it, in the key-array form and in the constructor
 form. A singleton consumer holds the rejected Promise until the application
@@ -2022,7 +2047,7 @@ The Vite gate is a consumer build, not a browser-runtime test.
 The package build target is `esnext`. A consumer must transform this output for
 an older JavaScript target.
 
-The root entry with all exports is about 8 KiB after minification and gzip. CI
+The root entry with all exports is about 14 KiB after minification and gzip. CI
 fails when the package exceeds one of its
 [size budgets](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md#package-size).
 
