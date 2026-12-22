@@ -133,8 +133,7 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 		resolver: TResolver,
 	): T {
 		const args = source.factoryArguments(resolver);
-		// Resolving the arguments can close this lifecycle.
-		const factory = this._factory.require();
+		const factory = this._factory.requireFor(args);
 		// A factory error propagates unchanged. The container wraps it once.
 		return factory(...args) as T;
 	}

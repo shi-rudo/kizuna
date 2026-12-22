@@ -1944,7 +1944,9 @@ restarts, also when a later `get()` of the dependency succeeds. A scoped
 consumer holds it until its scope ends.
 
 Make the consumer of an `async` dependency an `async` factory that awaits the
-dependency. A failed creation then rejects the consumer too, and the next
+dependency. For several dependencies, await them together with `Promise.all()`:
+if you await them one after the other, a later one can reject before the factory
+handles it, and that rejection is unhandled. A failed creation then rejects the consumer too, and the next
 `get()` of the consumer retries the whole creation:
 
 ```typescript

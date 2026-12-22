@@ -8,7 +8,7 @@ import type {
 } from "../contracts.js";
 import type { DiagnosticsReporter } from "../diagnostics.js";
 import { ContainerDisposedError, type DisposalOperation } from "../errors.js";
-import { observeDiscardedPromise } from "./promise-value.js";
+import { observeDiscardedArguments } from "./promise-value.js";
 
 /**
  * Resolves one declared constructor dependency. A key with multiple
@@ -154,8 +154,8 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 			}
 		} catch (error) {
 			// The factory never receives these values, so no code can handle a
-			// rejection of theirs. An array holds the services of one key.
-			values.flat().forEach(observeDiscardedPromise);
+			// rejection of theirs.
+			observeDiscardedArguments(values);
 			throw error;
 		}
 		return values;
