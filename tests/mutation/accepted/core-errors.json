@@ -68,7 +68,7 @@
 			"context": [
 				") {",
 				"const subject = registrationKind === \"multi\" ? \"multi-service\" : \"service\";",
-				"super("
+				"super(`Failed to resolve ${subject} ${key}: ${messageOf(cause)}`, {"
 			],
 			"kind": "message",
 			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
@@ -80,7 +80,7 @@
 			"context": [
 				") {",
 				"const subject = registrationKind === \"multi\" ? \"multi-service\" : \"service\";",
-				"super("
+				"super(`Failed to resolve ${subject} ${key}: ${messageOf(cause)}`, {"
 			],
 			"kind": "message",
 			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
@@ -92,7 +92,7 @@
 			"context": [
 				") {",
 				"const subject = registrationKind === \"multi\" ? \"multi-service\" : \"service\";",
-				"super("
+				"super(`Failed to resolve ${subject} ${key}: ${messageOf(cause)}`, {"
 			],
 			"kind": "message",
 			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
