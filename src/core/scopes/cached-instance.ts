@@ -19,6 +19,7 @@ import {
 	observeDiscardedPromise,
 	observePromiseRejection,
 	whenDeliveredFulfilled,
+	whenDependencyFulfilled,
 	whenFulfilled,
 } from "../services/promise-value.js";
 import {
@@ -220,7 +221,7 @@ export class CachedInstance {
 			const settledValues = new Set<unknown>();
 			for (const candidate of resolved) {
 				if (isPromiseLike(candidate)) {
-					whenDeliveredFulfilled(candidate, (settled) =>
+					whenDependencyFulfilled(candidate, (settled) =>
 						settledValues.add(settled),
 					);
 				}

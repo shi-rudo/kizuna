@@ -57,27 +57,21 @@ export function observeDiscardedPromise(value: unknown): void {
 
 /**
  * Runs `onFulfilled` with what `value` settles to and ignores a rejection.
- * It never throws: a real Promise whose own `then` throws is observed through
- * the intrinsic then, and a value that neither then accepts stays unobserved.
+ * It reads the value with `await`, as the cleanup does, so both see the same
+ * value, also when a Promise has its own `then`.
  * @internal
  */
-export function whenFulfilled(
+export async function whenFulfilled(
 	value: unknown,
 	onFulfilled: (settled: unknown) => unknown,
 ): Promise<unknown> {
+	let settled: unknown;
 	try {
-		return Promise.resolve(value).then(onFulfilled, ignoreUnawaitedFailure);
+		settled = await value;
 	} catch {
-		try {
-			return Promise.prototype.then.call(
-				value,
-				onFulfilled,
-				ignoreUnawaitedFailure,
-			);
-		} catch {
-			return Promise.resolve(undefined);
-		}
+		return;
 	}
+	return onFulfilled(settled);
 }
 
 /**
@@ -100,6 +94,31 @@ export function whenDeliveredFulfilled(
 	onFulfilled: (settled: unknown) => unknown,
 ): void {
 	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
+}
+
+/**
+ * Runs `onFulfilled` with each value that a consumer can read from a
+ * dependency. `await` skips the own `then` of a Promise, but returning the
+ * Promise from an async function or `Promise.all()` calls it.
+ * @internal
+ */
+export function whenDependencyFulfilled(
+	value: unknown,
+	onFulfilled: (settled: unknown) => unknown,
+): void {
+	whenDeliveredFulfilled(value, onFulfilled);
+	try {
+		if (
+			// await calls the own then of a subclass, and of any other thenable.
+			(value as Promise<unknown>).constructor === Promise &&
+			!sources.has(value as object) &&
+			(value as Promise<unknown>).then !== Promise.prototype.then
+		) {
+			(value as Promise<unknown>).then(onFulfilled, ignoreUnawaitedFailure);
+		}
+	} catch {
+		// A then that throws gives consumers no value.
+	}
 }
 
 function deliver(

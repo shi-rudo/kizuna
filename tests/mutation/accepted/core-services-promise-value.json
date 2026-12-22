@@ -184,6 +184,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "Every copy of the package uses the same key, so the copies still share one map; only the name of the global registry key changes."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "(value as Promise<unknown>).then !== Promise.prototype.then",
+			"replacement": "true",
+			"context": [
+				"!sources.has(value as object) &&",
+				"(value as Promise<unknown>).then !== Promise.prototype.then",
+				") {"
+			],
+			"kind": "performance",
+			"reason": "For a Promise without its own then, the call adds a second reaction that records the same value. The check only saves that reaction."
 		}
 	]
 }
