@@ -111,6 +111,29 @@ describe("a rejected Promise of a resolution that failed", () => {
 		expect(unhandled).toEqual([]);
 	});
 
+	it("is not unhandled for a cached dependency of a closed scope", async () => {
+		let close = () => {};
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerTransientFactory("closer", () => {
+				close();
+				return 1;
+			})
+			.registerScopedFactory("repository", ["db", "closer"], (db) => ({ db }))
+			.build({ validation: "deferred" });
+		const child = root.startScope();
+		close = () => {
+			void child.disposeAsync();
+		};
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => child.get("repository")).toThrow(ContainerDisposedError);
+		});
+
+		expect(unhandled).toEqual([]);
+		await root.disposeAsync().catch(() => {});
+	});
+
 	it("is not unhandled for the services of a multi-registration argument", async () => {
 		const container = new ContainerBuilder()
 			.addSingletonFactory("sources", failing)

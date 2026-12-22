@@ -148,7 +148,8 @@ each value, including a borrowed singleton.
 - A consumer that receives the Promise of an `async` dependency keeps that
   Promise, also a rejected one, while the dependency recovers on retry. Make
   the consumer an `async` factory that awaits the dependency, so a failed
-  creation is retried as a whole.
+  creation is retried as a whole. Await several dependencies with
+  `Promise.all()`, or a later rejection can be unhandled.
 - In an `async` factory, Kizuna does not detect a cycle through lookups after
   an `await`: both Promises stay pending forever. Declare the dependency keys,
   preferably in the key-array form, so `build()` checks them. Give

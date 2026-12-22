@@ -7,7 +7,8 @@ import {
 
 /**
  * Observes arguments that no factory receives. An array holds the services of
- * one key.
+ * one key. A cached Promise is observed too: the caller already gets an error,
+ * and the alternative is a process that ends for a Promise nobody received.
  * @internal
  */
 export function observeDiscardedArguments(args: readonly unknown[]): void {
