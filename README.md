@@ -1908,13 +1908,16 @@ must handle it. An ignored rejection remains visible to the runtime.
 
 A resolution can fail after it received the `Promise` of an `async` dependency,
 for example when a later factory throws. The caller gets that error. If nothing
-received the `Promise` outside failed resolutions, Kizuna handles it, so it does
-not end the process. The next `get()` then returns a new `Promise` for the same
-value, and an ignored rejection of it is visible. Kizuna cannot see where code
-keeps a `Promise`: if a factory stores one and then throws, the stored `Promise`
-is handled and differs from the next one. This applies to a factory that throws
-synchronously, with declared dependencies or with its own `get()` calls. An
-`async` factory never does: it must handle what it looked up before it throws.
+received the `Promise` outside failed resolutions, Kizuna handles it, so it
+does not end the process. The next `get()` then returns a new `Promise` for the
+same value, and an ignored rejection of it is visible. Kizuna cannot see where
+code keeps a `Promise`: if a factory stores one and then throws, the stored
+`Promise` is handled and differs from the next one. A transient factory that
+returns a shared `Promise` gets the same treatment. Kizuna does not look into a
+value: a `Promise` inside an array or an object stays yours. All this applies
+to a factory that throws synchronously, with declared dependencies or with its
+own `get()` calls. An `async` factory never does: it must handle what it looked
+up before it throws.
 
 A retry creates only the service that rejected. A consumer that received the
 Promise as a dependency keeps it, in the key-array form and in the constructor
