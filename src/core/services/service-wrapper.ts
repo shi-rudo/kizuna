@@ -8,6 +8,7 @@ import type {
 } from "../contracts.js";
 import type { DiagnosticsReporter } from "../diagnostics.js";
 import { ContainerDisposedError, type DisposalOperation } from "../errors.js";
+import { observeDiscardedPromise } from "./promise-value.js";
 
 /**
  * Resolves one declared constructor dependency. A key with multiple
@@ -146,9 +147,18 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		if (!this._injects) {
 			return [container];
 		}
-		return this._dependencies.map((dependency) =>
-			container[resolveDependency](dependency),
-		);
+		const values: unknown[] = [];
+		try {
+			for (const dependency of this._dependencies) {
+				values.push(container[resolveDependency](dependency));
+			}
+		} catch (error) {
+			// The factory never receives these values, so no code can handle a
+			// rejection of theirs. An array holds the services of one key.
+			values.flat().forEach(observeDiscardedPromise);
+			throw error;
+		}
+		return values;
 	}
 
 	/** Reports a value that the lifecycle created to the resolving container. */

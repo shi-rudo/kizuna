@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ContainerBuilder } from "../src";
 import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
@@ -59,4 +59,59 @@ describe("an ignored rejection of a cached factory Promise", () => {
 
 		expect(unhandled).toEqual([failure]);
 	});
+});
+
+/** No caller and no factory receives these Promises, so nobody can handle them. */
+describe("a rejected Promise of a resolution that failed", () => {
+	const broken = () => {
+		throw new Error("invalid config");
+	};
+
+	it.each([
+		["registerSingletonFactory"],
+		["registerTransientFactory"],
+	] as const)("is not unhandled after %s misses a later argument", async (register) => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", failing)
+			.registerSingletonFactory("config", broken)
+			[register]("service", ["db", "config"], () => ({}))
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("service")).toThrow("invalid config");
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+
+	it("is not unhandled for the services of a multi-registration argument", async () => {
+		const container = new ContainerBuilder()
+			.addSingletonFactory("sources", failing)
+			.registerSingletonFactory("config", broken)
+			.registerSingletonFactory("service", ["sources", "config"], () => ({}))
+			.build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			expect(() => container.get("service")).toThrow("invalid config");
+		});
+
+		expect(unhandled).toEqual([]);
+	});
+});
+
+it("stays unhandled when another copy of the package borrows the singleton", async () => {
+	vi.resetModules();
+	const copy = await import("../src");
+	const owner = new ContainerBuilder()
+		.registerSingletonFactory("db", failing)
+		.build();
+	const borrower = new copy.ContainerBuilder()
+		.borrowSingletonFrom(owner, "db")
+		.build();
+
+	const unhandled = await unhandledRejectionsOf(() => {
+		borrower.get("db");
+	});
+
+	expect(unhandled).toEqual([failure]);
 });

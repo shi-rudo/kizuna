@@ -322,6 +322,8 @@ export class CachedInstance {
 					this._reportUnawaitedFailure,
 				);
 			} else {
+				// The caller gets the error, so no code receives this value.
+				observeDiscardedPromise(value);
 				this._lateValue = { value };
 			}
 			return this._factory.disposedError();

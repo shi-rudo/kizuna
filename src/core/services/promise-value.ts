@@ -1,5 +1,9 @@
 import type { ObservedFactoryValue } from "../../api/contracts/types.js";
-import { ignoreUnawaitedFailure, isConstructed } from "./async-dispose.js";
+import {
+	ignoreUnawaitedFailure,
+	isConstructed,
+	sharedByCopies,
+} from "./async-dispose.js";
 
 /**
  * A failed resolution leaves no caller to handle this Promise. Observe it
@@ -44,8 +48,14 @@ export function whenFulfilled(
 	}
 }
 
-/** The internal Promise behind each Promise that Kizuna delivered. */
-const sources = new WeakMap<object, Promise<unknown>>();
+/**
+ * The internal Promise behind each Promise that Kizuna delivered. All copies of
+ * the package share the map: one copy can borrow a Promise of another.
+ */
+const sources = sharedByCopies(
+	"@shirudo/kizuna.deliveries.v1",
+	() => new WeakMap<object, Promise<unknown>>(),
+);
 
 /**
  * Runs `onFulfilled` with what `value` settles to, as `whenFulfilled()` does.
