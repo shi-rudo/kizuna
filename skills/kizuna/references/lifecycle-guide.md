@@ -23,9 +23,9 @@ new ContainerBuilder()
 
 - Created on first `get()`, cached forever.
 - Shared across all scopes — `container.get('logger') === scope.get('logger')`.
-- When the **root container** is disposed, `SingletonLifecycle.dispose()` calls `instance.dispose()` if the instance has that method. The singleton is then permanently marked as disposed.
+- The disposal of the **root container** runs one cleanup hook of each singleton that it created. `disposeAsync()` takes the first of `[Symbol.asyncDispose]`, `[Symbol.dispose]` and `dispose()`. `dispose()` takes `[Symbol.dispose]`, then `dispose()`, then `[Symbol.asyncDispose]`.
 - **Child scope disposal does NOT dispose singletons** — a scope uses the service wrapper of the root for a singleton and does not record it for disposal, so `dispose()` and `disposeAsync()` of a scope cannot clean up a singleton.
-- After disposal, `get()` throws `"Cannot resolve from a disposed singleton lifecycle"`.
+- After disposal, `get()` throws a `ContainerDisposedError`.
 
 ```typescript
 const container = builder.build();
@@ -53,8 +53,8 @@ new ContainerBuilder()
   scoped service, and for a `getAll()` key with a scoped registration.
   `build({ rootScopedServices: 'allow' })` lets the root keep one value until
   the root is disposed. Every caller of the root shares that value.
-- `dispose()` calls `instance.dispose()` if the instance has that method (scoped.ts:233-249). Always dispose scopes when done.
-- After disposal, `get()` throws `"Cannot resolve from a disposed scoped lifecycle"`.
+- The disposal of a scope runs one cleanup hook of each value that the scope created, chosen as for a singleton. Always dispose scopes when done.
+- After disposal, `get()` throws a `ContainerDisposedError`.
 
 ## Transient
 
@@ -302,9 +302,7 @@ The container clears its internal maps before it reports errors. Later calls to
 `get()`, `getAll()`, or `startScope()` throw
 `"Cannot access services from a disposed container"`.
 
-## startScope() allocates O(n) objects
+## Cost of startScope()
 
-Every `startScope()` call creates a new container, new maps, and one new
-`ServiceWrapper` for each registration. Singleton wrappers still share their
-lifecycle. Large containers can create allocation pressure at high request
-rates.
+`startScope()` takes about the same time for every number of registrations. A
+scope creates its own values on the first lookup of each key.

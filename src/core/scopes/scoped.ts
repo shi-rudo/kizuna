@@ -104,24 +104,6 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 * @returns {T} The scoped instance
 	 * @throws {Error} If no factory has been registered
 	 * @throws {Error} If the factory function throws an error during instance creation
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new ScopedLifecycle();
-	 * lifecycle.setFactory((userId) => new UserContext(userId));
-	 *
-	 * // First call in this scope - resolves the arguments and creates the instance
-	 * const ctx1 = lifecycle.getInstance(requestWith('user123'));
-	 *
-	 * // Subsequent calls in same scope - return the same instance without resolving arguments
-	 * const ctx2 = lifecycle.getInstance(requestWith('different-user'));
-	 * console.log(ctx1 === ctx2); // true
-	 *
-	 * // New scope would create a new instance
-	 * const newScope = lifecycle.createScope();
-	 * const ctx3 = newScope.getInstance(requestWith('user456'));
-	 * console.log(ctx1 === ctx3); // false
-	 * ```
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,

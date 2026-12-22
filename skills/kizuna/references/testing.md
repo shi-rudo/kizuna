@@ -324,7 +324,10 @@ describe('Validation', () => {
 
     const issues = builder.validate();
     expect(issues).toHaveLength(1);
-    expect(issues[0]).toContain('database');
+    expect(issues[0]).toMatchObject({
+      code: 'MISSING_DEPENDENCY',
+      dependencyKey: 'database',
+    });
   });
 
   it('catches circular dependencies', () => {
@@ -333,7 +336,7 @@ describe('Validation', () => {
       .registerSingleton('b', ServiceB, 'a');
 
     const issues = builder.validate();
-    expect(issues.some(i => i.toLowerCase().includes('circular'))).toBe(true);
+    expect(issues.some(i => i.code === 'CIRCULAR_DEPENDENCY')).toBe(true);
   });
 
   it('validates multi-registration dependencies too', () => {
@@ -341,7 +344,7 @@ describe('Validation', () => {
       .addSingleton('handlers', HandlerA, 'missingDep');
 
     const issues = builder.validate();
-    expect(issues.some(i => i.includes('missingDep'))).toBe(true);
+    expect(issues.some(i => i.dependencyKey === 'missingDep')).toBe(true);
   });
 });
 ```
