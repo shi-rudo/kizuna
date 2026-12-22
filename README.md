@@ -1921,6 +1921,11 @@ The types cannot show one case. A factory that returns such a registered
 thenable instance is typed `Promise`, but `get()` returns the instance. `await`
 and `then()` work; `catch()`, `finally()`, and `instanceof Promise` do not.
 
+Kizuna treats every other factory result with a `then` method as a Promise. A
+`then` method that is not the one of a `PromiseLike` keeps the type of the
+result, although `get()` returns a `Promise`. Do not give a service that a
+factory returns a method with this name.
+
 `get()` does not await the `Promise`. Each consumer must await the returned
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then
 cleans the resolved value with the standard cleanup-hook priority.
