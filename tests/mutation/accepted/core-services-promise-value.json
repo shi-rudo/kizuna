@@ -187,11 +187,11 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "value.then !== Promise.prototype.then",
+			"original": "(value as Promise<unknown>).then !== Promise.prototype.then",
 			"replacement": "true",
 			"context": [
-				"!sources.has(value) &&",
-				"value.then !== Promise.prototype.then",
+				"!sources.has(value as object) &&",
+				"(value as Promise<unknown>).then !== Promise.prototype.then",
 				") {"
 			],
 			"kind": "performance",

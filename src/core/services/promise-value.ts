@@ -109,11 +109,12 @@ export function whenDependencyFulfilled(
 	whenDeliveredFulfilled(value, onFulfilled);
 	try {
 		if (
-			value instanceof Promise &&
-			!sources.has(value) &&
-			value.then !== Promise.prototype.then
+			// await calls the own then of a subclass, and of any other thenable.
+			(value as Promise<unknown>).constructor === Promise &&
+			!sources.has(value as object) &&
+			(value as Promise<unknown>).then !== Promise.prototype.then
 		) {
-			value.then(onFulfilled, ignoreUnawaitedFailure);
+			(value as Promise<unknown>).then(onFulfilled, ignoreUnawaitedFailure);
 		}
 	} catch {
 		// A then that throws gives consumers no value.
