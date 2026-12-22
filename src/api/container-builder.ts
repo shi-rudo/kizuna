@@ -53,7 +53,8 @@ type MatchingSeenSignature<TSeen, TSignature> = TSeen extends unknown
 
 /** Rotates the final visible overload until the inferred signature repeats. */
 type InternalConstructorSignatures<TCtor, TSeen = never> = TCtor extends new (
-	...args: infer TParameters
+	// The constraint also infers a readonly rest parameter.
+	...args: infer TParameters extends readonly unknown[]
 ) => infer TResult
 	? true extends MatchingSeenSignature<
 			TSeen,
@@ -75,8 +76,11 @@ type InternalConstructorSignatures<TCtor, TSeen = never> = TCtor extends new (
 /** Converts public constructor overloads to a union without a library-defined limit. */
 type ConstructorOverloads<TCtor> = InternalConstructorSignatures<TCtor>;
 
-type ParametersOf<TCtor> = TCtor extends ServiceConstructor
-	? ConstructorParameters<TCtor>
+/** As `ConstructorParameters`, which is `never` for a readonly rest parameter. */
+type ParametersOf<TCtor> = TCtor extends new (
+	...args: infer TParameters extends readonly unknown[]
+) => unknown
+	? TParameters
 	: never;
 
 type InstanceOf<TCtor> = TCtor extends ServiceConstructor
@@ -126,7 +130,8 @@ type DependencyKeys<
  * the type error. It stays inline, so that the error shows its text.
  */
 type KeysFor<TRegistry, TParameters extends readonly unknown[]> = {
-	[I in keyof TParameters]:
+	// A readonly rest parameter must give a mutable array of keys.
+	-readonly [I in keyof TParameters]:
 		| MatchingDependencyKey<TRegistry, TParameters[I]>
 		| (string & {
 				readonly [K in `Constructor ${I extends string ? `parameter ${I}` : "rest parameter"} needs a key registered above this registration with a matching type`]: never;
