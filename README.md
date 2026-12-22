@@ -756,7 +756,6 @@ process.once('SIGTERM', async () => {
   try {
     server.close();                 // 1. Stop accepting new connections.
     await drain(controller.signal); // 2. Wait for the running requests.
-    server.closeIdleConnections();  // Close keep-alive connections that are idle now.
     await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
   } catch (error) {
     console.error('Shutdown failed', error); // The timeout or a DisposalError
@@ -768,7 +767,7 @@ process.once('SIGTERM', async () => {
 });
 ```
 
-The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit cuts them, also with exit code 0. To avoid this, take the instance out of the load balancer before the shutdown, or put a proxy in front that buffers requests and responses.
+The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit can cut them, also with exit code 0. Node.js closes a connection as soon as its response has ended, also when bytes are still queued, so `server.close()` can cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish, or put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
 
 All steps share one deadline. If the deadline passes while requests still
 run, the process exits with code 1 and does not dispose the root: the running

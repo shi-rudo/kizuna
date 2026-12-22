@@ -10,6 +10,23 @@ const skill = readFileSync(
 );
 
 describe("the shutdown recipes", () => {
+	it("drains before it disposes the root, and closes no socket then", () => {
+		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const recipes = [
+			...`${readme}${skill}`.matchAll(/```typescript\s*\n([\s\S]*?)```/g),
+		]
+			.map((match) => match[1] ?? "")
+			.filter((block) => /server\.close\(|fastify\.close\(/.test(block));
+
+		expect(recipes).toHaveLength(3);
+		for (const recipe of recipes) {
+			const drain = recipe.indexOf("await drain(");
+			expect(drain).toBeGreaterThan(-1);
+			expect(recipe.indexOf("disposeAsync(", drain)).toBeGreaterThan(drain);
+			expect(recipe).not.toContain("closeIdleConnections()");
+		}
+	});
+
 	it("starts the NestJS deadline at the signal", () => {
 		const bootstrap = [...skill.matchAll(/```typescript\s*\n([\s\S]*?)```/g)]
 			.map((match) => match[1] ?? "")

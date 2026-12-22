@@ -133,7 +133,7 @@ export async function withDeadline(
 
 `withDeadline()` uses `setTimeout()` because an `AbortSignal.timeout()` timer does not keep the process alive, so a stuck cleanup can end the process before the deadline without an error. If the deadline passes while requests still run, `drain()` rejects and the root container stays undisposed: the running handlers can still use its singletons. Exit with a failure code in that case.
 
-The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit cuts them, also with exit code 0. To avoid this, take the instance out of the load balancer before the shutdown, or put a proxy in front that buffers requests and responses.
+The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit can cut them, also with exit code 0. Node.js closes a connection as soon as its response has ended, also when bytes are still queued, so `server.close()` can cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish, or put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts. NestJS differs: it waits for every connection before its shutdown hook, so a slow upload runs into the deadline there.
 
 ## Express
 
@@ -198,7 +198,6 @@ process.once('SIGTERM', async () => {
     await withDeadline(5000, async (signal) => {
       server.close(); // Stop accepting new connections.
       await drain(signal); // Wait for running handlers and their scope disposals.
-      server.closeIdleConnections(); // Close keep-alive connections that are idle now.
       await container.disposeAsync({ signal }); // Awaits async singleton cleanup (DB pools).
     });
     process.exit(0);
@@ -349,7 +348,7 @@ declare module 'fastify' {
 }
 ```
 
-**Fastify note:** Fastify does not run `onResponse` for a request that the client aborts, so do not dispose a request scope there. Create the scope in the handler, or use a per-route wrapper such as `withScope()`. Do not drain or dispose the root in an `onClose` hook either: Fastify runs `onClose` only after all connections have closed, and an idle keep-alive connection can delay that until `keepAliveTimeout` (72 seconds by default). Run the drain and the root disposal in the `SIGTERM` handler, under a deadline that starts before `fastify.close()`.
+**Fastify note:** Fastify does not run `onResponse` for a request that the client aborts, so do not dispose a request scope there. Create the scope in the handler, or use a per-route wrapper such as `withScope()`. Do not drain or dispose the root in an `onClose` hook either: Fastify runs `onClose` only after all connections have closed, and an idle keep-alive connection can delay that until `keepAliveTimeout` (72 seconds by default). Run the drain and the root disposal in the `SIGTERM` handler, under a deadline that starts before `fastify.close()`. The process can exit before `onClose` hooks have run, so do not rely on them for cleanup that must happen: register that resource in the container, and the root disposal releases it.
 
 ## NestJS (hybrid: Kizuna next to the NestJS container)
 
