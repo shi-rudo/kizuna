@@ -60,6 +60,130 @@
 			],
 			"kind": "equivalent",
 			"reason": "After a throwing then getter, then stays undefined, and the typeof check right below returns the value unchanged."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "typeof value !== \"object\"",
+			"replacement": "false",
+			"context": [
+				"if (",
+				"typeof value !== \"object\" ||",
+				"value === null ||"
+			],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "typeof value !== \"object\" || value === null",
+			"replacement": "false",
+			"context": [
+				"if (",
+				"typeof value !== \"object\" ||",
+				"value === null ||"
+			],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "typeof value !== \"object\" || value === null",
+			"replacement": "typeof value !== \"object\" && value === null",
+			"context": [
+				"if (",
+				"typeof value !== \"object\" ||",
+				"value === null ||"
+			],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "typeof value !== \"object\" || value === null || isConstructed(value)",
+			"replacement": "false",
+			"context": [
+				"if (",
+				"typeof value !== \"object\" ||",
+				"value === null ||"
+			],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "typeof value !== \"object\" || value === null || isConstructed(value)",
+			"replacement": "(typeof value !== \"object\" || value === null) && isConstructed(value)",
+			"context": [
+				"if (",
+				"typeof value !== \"object\" ||",
+				"value === null ||"
+			],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "value === null",
+			"replacement": "false",
+			"context": [
+				"typeof value !== \"object\" ||",
+				"value === null ||",
+				"isConstructed(value) ||"
+			],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "value instanceof Promise || Object.getPrototypeOf(value)?.[Symbol.toStringTag] === \"Promise\"",
+			"replacement": "true",
+			"context": [
+				"return (",
+				"value instanceof Promise ||",
+				"Object.getPrototypeOf(value)?.[Symbol.toStringTag] === \"Promise\""
+			],
+			"kind": "performance",
+			"reason": "Recording a value that is not a Promise has no effect: observeDiscardedPromise() does nothing for it."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "Object.getPrototypeOf(value)?.[Symbol.toStringTag]",
+			"replacement": "Object.getPrototypeOf(value)[Symbol.toStringTag]",
+			"context": [
+				"value instanceof Promise ||",
+				"Object.getPrototypeOf(value)?.[Symbol.toStringTag] === \"Promise\"",
+				");"
+			],
+			"kind": "equivalent",
+			"reason": "Without the optional access, an object without a prototype throws, and the catch returns false, as the comparison would."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ return false; }",
+			"replacement": "{}",
+			"context": [");", "} catch {", "return false;"],
+			"kind": "performance",
+			"reason": "The catch result only decides whether the value is recorded. observeDiscardedPromise() does nothing for a value that is not a Promise."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": ["} catch {", "return false;", "}"],
+			"kind": "performance",
+			"reason": "The catch result only decides whether the value is recorded. observeDiscardedPromise() does nothing for a value that is not a Promise."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"@shirudo/kizuna.deliveries.v1\"",
+			"replacement": "\"\"",
+			"context": [
+				"const sources = sharedByCopies(",
+				"\"@shirudo/kizuna.deliveries.v1\",",
+				"() => new WeakMap<object, Promise<unknown>>(),"
+			],
+			"kind": "equivalent",
+			"reason": "Every copy of the package uses the same key, so the copies still share one map; only the name of the global registry key changes."
 		}
 	]
 }

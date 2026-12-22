@@ -27,18 +27,6 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "this._instance === instance",
-			"replacement": "true",
-			"context": [
-				"// waits for a slot, and reports the rejection.",
-				"if (!this._factory.closedBy && this._instance === instance) {",
-				"this._instance = undefined;"
-			],
-			"kind": "equivalent",
-			"reason": "Once create() attaches this observer, it stores the value unless the lifecycle closes first: observing the value and the dependencies goes through whenFulfilled(), which never throws. Until the close, only this observer removes its own value, and a new value is created only into an empty cache. So whenever the observer runs on an open lifecycle, the cache still holds this value. The check stays as protection."
-		},
-		{
-			"mutator": "ConditionalExpression",
 			"original": "this._factory.isDisposed",
 			"replacement": "false",
 			"context": [
@@ -123,7 +111,7 @@
 		},
 		{
 			"mutator": "BlockStatement",
-			"original": "{ this._instance = undefined; this._initialized = false; this._alias = false; this._cleanup = null; this._lateValue = undefined; }",
+			"original": "{ this._instance = undefined; this._initialized = false; this._alias = false; this._cleanup = null; this._lateValue = undefined; this._takeBack = undefined; }",
 			"replacement": "{}",
 			"context": [
 				"}",

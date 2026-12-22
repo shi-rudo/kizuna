@@ -1,0 +1,53 @@
+{
+	"file": "src/core/services/resolution-log.ts",
+	"survivors": [
+		{
+			"mutator": "ConditionalExpression",
+			"original": "log.length > start",
+			"replacement": "true",
+			"context": [
+				"}",
+				"} else if (keeps && log.length > start) {",
+				"log.length = start;"
+			],
+			"kind": "performance",
+			"reason": "Writing the current length back changes nothing. The check only saves that write."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "log.length > start",
+			"replacement": "log.length >= start",
+			"context": [
+				"}",
+				"} else if (keeps && log.length > start) {",
+				"log.length = start;"
+			],
+			"kind": "performance",
+			"reason": "Writing the current length back changes nothing. The check only saves that write."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "log.length > 0",
+			"replacement": "true",
+			"context": [
+				"// time, also when nothing changes.",
+				"if (resolutions.open === 0 && log.length > 0) {",
+				"log.length = 0;"
+			],
+			"kind": "performance",
+			"reason": "Writing the current length back changes nothing. The check only saves that write."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "log.length > 0",
+			"replacement": "log.length >= 0",
+			"context": [
+				"// time, also when nothing changes.",
+				"if (resolutions.open === 0 && log.length > 0) {",
+				"log.length = 0;"
+			],
+			"kind": "performance",
+			"reason": "Writing the current length back changes nothing. The check only saves that write."
+		}
+	]
+}

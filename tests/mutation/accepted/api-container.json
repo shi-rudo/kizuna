@@ -2,18 +2,6 @@
 	"file": "src/api/container.ts",
 	"survivors": [
 		{
-			"mutator": "ArrayDeclaration",
-			"original": "new Array<unknown>(group.length)",
-			"replacement": "new Array()",
-			"context": [
-				"): unknown[] {",
-				"const values = new Array<unknown>(group.length);",
-				"try {"
-			],
-			"kind": "performance",
-			"reason": "The loop fills every index in order, so the returned array is the same dense array; on a failure the array is only read by discardGroup(), whose forEach visits the same filled indices. Only the preallocation is lost."
-		},
-		{
 			"mutator": "StringLiteral",
 			"original": "\"multi\"",
 			"replacement": "\"\"",
@@ -52,42 +40,6 @@
 			"context": ["} finally {", "this.ownership.release();", "}"],
 			"kind": "message",
 			"reason": "After dispose() every owned lifecycle is disposed and holds no value or factory, so the ownership maps keep only internal wrappers. The one visible effect: with the mutant, the catalog keeps its registrations, so a scope that resolves a constructor dependency on a multi-registration key after the root closed takes the multi path and its ServiceResolutionError says \"multi-service\" instead of \"service\"; class, code, key and cause stay the same. The async path is covered by tests/disposal-release.test.ts."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\"delivered\"",
-			"replacement": "\"\"",
-			"context": [
-				"if (service.getLifetime() !== \"transient\") {",
-				"service.groupDelivery = \"delivered\";",
-				"if (this.creating.length > 0) {"
-			],
-			"kind": "equivalent",
-			"reason": "groupDelivery is read only by `=== \"discarded\"` in CachedInstance and by `??= \"discarded\"` in discardGroup(). \"\" and \"delivered\" are both non-nullish and not \"discarded\", so both reads behave the same."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "this.creating.length > 0",
-			"replacement": "true",
-			"context": [
-				"service.groupDelivery = \"delivered\";",
-				"if (this.creating.length > 0) {",
-				"this.catalog.resolvedValue(values[index]);"
-			],
-			"kind": "performance",
-			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "this.creating.length > 0",
-			"replacement": "this.creating.length >= 0",
-			"context": [
-				"service.groupDelivery = \"delivered\";",
-				"if (this.creating.length > 0) {",
-				"this.catalog.resolvedValue(values[index]);"
-			],
-			"kind": "performance",
-			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm get()."
 		},
 		{
 			"mutator": "StringLiteral",
@@ -136,6 +88,42 @@
 			],
 			"kind": "equivalent",
 			"reason": "With a frame open, a running creation can only be one that the transient started; that creation records the key itself, so the transient already reaches it through that creation."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "new Array<unknown>(group.length)",
+			"replacement": "new Array()",
+			"context": [
+				"): unknown[] {",
+				"const values = new Array<unknown>(group.length);",
+				"for (let index = 0; index < group.length; index++) {"
+			],
+			"kind": "performance",
+			"reason": "The loop fills every index in order, so the returned array is the same dense array; a failure throws before the caller can read it. Only the preallocation is lost."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "this.creating.length > 0",
+			"replacement": "true",
+			"context": [
+				": this.trackGroup(typeName, resolvers);",
+				"if (this.creating.length > 0) {",
+				"for (let index = 0; index < resolvers.length; index++) {"
+			],
+			"kind": "performance",
+			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm getAll()."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "this.creating.length > 0",
+			"replacement": "this.creating.length >= 0",
+			"context": [
+				": this.trackGroup(typeName, resolvers);",
+				"if (this.creating.length > 0) {",
+				"for (let index = 0; index < resolvers.length; index++) {"
+			],
+			"kind": "performance",
+			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm getAll()."
 		}
 	]
 }

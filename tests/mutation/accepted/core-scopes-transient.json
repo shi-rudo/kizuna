@@ -12,6 +12,42 @@
 			],
 			"kind": "performance",
 			"reason": "A factory that receives its declared dependencies then runs in a frame and notes only those keys, which the plan already holds as declared edges."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "resolutions.open > 0",
+			"replacement": "true",
+			"context": [
+				"// Only a resolution around this one can fail and take the value back.",
+				"if (resolutions.open > 0) {",
+				"receivedTransient(value);"
+			],
+			"kind": "performance",
+			"reason": "received() records nothing while no resolution is open, so the check only saves the call and a closure on a top-level get()."
+		},
+		{
+			"mutator": "EqualityOperator",
+			"original": "resolutions.open > 0",
+			"replacement": "resolutions.open >= 0",
+			"context": [
+				"// Only a resolution around this one can fail and take the value back.",
+				"if (resolutions.open > 0) {",
+				"receivedTransient(value);"
+			],
+			"kind": "performance",
+			"reason": "received() records nothing while no resolution is open, so the check only saves the call and a closure on a top-level get()."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"resolutions.open--;",
+				"endResolution(start, true, false);",
+				"throw error;"
+			],
+			"kind": "equivalent",
+			"reason": "endResolution() reads `keeps` only when the resolution succeeded, and this call reports a failure."
 		}
 	]
 }

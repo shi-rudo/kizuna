@@ -6,12 +6,12 @@
 			"original": "\"@shirudo/kizuna.constructed.v1\"",
 			"replacement": "\"\"",
 			"context": [
-				"*/",
-				"const sharedKey = Symbol.for(\"@shirudo/kizuna.constructed.v1\");",
-				"const constructed = ((): WeakSet<object> => {"
+				"const constructed = sharedByCopies(",
+				"\"@shirudo/kizuna.constructed.v1\",",
+				"() => new WeakSet<object>(),"
 			],
 			"kind": "equivalent",
-			"reason": "Every copy of the package uses the same key, so the copies still share one set; only the name of the global registry key changes."
+			"reason": "Every copy of the package uses the same key, so the copies still share one value; only the name of the global registry key changes."
 		}
 	]
 }

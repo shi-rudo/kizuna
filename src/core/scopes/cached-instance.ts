@@ -49,7 +49,7 @@ export class CachedInstance {
 	/** How often the value was returned, less the deliveries taken back. */
 	private _deliveries = 0;
 	/** True when every delivery was taken back, so no code holds the Promise. */
-	private _unheld = false;
+	private _unheld?: boolean;
 	/** Set for a cached Promise. A failed resolution calls it. */
 	private _takeBack: TakeBack | undefined;
 	/** True when the creation resolved the value or its container holds it. */
@@ -281,12 +281,12 @@ export class CachedInstance {
 
 	/** Handles the Promise once no code holds it, so it ends no process. */
 	private takeBack(instance: unknown): void {
-		const current = this._instance === instance;
-		if (current && --this._deliveries > 0) {
-			return;
+		// Only the current value has deliveries left: renew() waits for none,
+		// and a rejection leaves the cache only after the resolution.
+		if (--this._deliveries === 0) {
+			observeDiscardedPromise(instance);
+			this._unheld = true;
 		}
-		observeDiscardedPromise(instance);
-		this._unheld = current;
 	}
 
 	/** A new Promise, so that an ignored rejection is visible again. */
@@ -296,9 +296,7 @@ export class CachedInstance {
 	): void {
 		const instance = deliverAgain(this._instance, () => this.evict(instance));
 		this.keep(instance, true);
-		if (!this._alias) {
-			source.hold(resolver, instance);
-		}
+		source.hold(resolver, instance);
 	}
 
 	/**
