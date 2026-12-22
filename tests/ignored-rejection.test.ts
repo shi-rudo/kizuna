@@ -507,3 +507,72 @@ describe("a transient value that resists inspection", () => {
 		expect(container.get("service")).toBe("ok");
 	});
 });
+
+/** The log of received Promises must be empty between resolutions. */
+describe("the resolution log", () => {
+	const log = () =>
+		(globalThis as { [key: symbol]: unknown })[
+			Symbol.for("@shirudo/kizuna.resolutions.v1")
+		] as { open: number; received: unknown[] };
+
+	it.each([
+		"a singleton",
+		"a transient",
+		"a group",
+		"a failed resolution",
+	])("holds nothing after %s", (kind) => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("db", async () => 1)
+			.registerSingletonFactory("repo", ["db"], (db) => ({ db }))
+			.registerTransientFactory("job", ["db"], (db) => ({ db }))
+			.addTransientFactory("jobs", () => Promise.resolve(1))
+			.registerTransientFactory("boom", (): never => {
+				throw new Error("config");
+			})
+			.registerSingletonFactory("broken", ["db", "boom"], () => 1)
+			.build();
+
+		if (kind === "a singleton") container.get("repo");
+		if (kind === "a transient") container.get("job");
+		if (kind === "a group") container.getAll("jobs");
+		if (kind === "a failed resolution") {
+			expect(() => container.get("broken")).toThrow();
+		}
+		container.get("db");
+
+		expect(log()).toEqual({ open: 0, received: [] });
+	});
+});
+
+describe("ownership of a renewed Promise", () => {
+	it("reports its rejection once when a factory returns it", async () => {
+		let reject = () => {};
+		let kept: Promise<unknown> | undefined;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory(
+				"db",
+				() =>
+					new Promise<never>((_, fail) => {
+						reject = () => fail(failure);
+					}),
+			)
+			.registerTransientFactory("boom", (): never => {
+				throw new Error("config");
+			})
+			.registerSingletonFactory("broken", ["db", "boom"], () => 1)
+			.registerSingletonFactory("alias", () => kept)
+			.build();
+		expect(() => container.get("broken")).toThrow();
+		kept = container.get("db");
+		void kept?.catch(() => {});
+		void (container.get("alias") as Promise<unknown>).catch(() => {});
+
+		const disposal = container.disposeAsync();
+		await Promise.resolve();
+		reject();
+
+		await expect(disposal).rejects.toMatchObject({
+			failures: [{ error: failure }],
+		});
+	});
+});
