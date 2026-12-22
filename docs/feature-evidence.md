@@ -153,7 +153,7 @@ built package in every CI run. A test fails when a value exceeds its budget.
 
 The values were measured on 2026-12-13, after the shutdown fixes for aliases and scopes.
 
-- Root entry, minified ESM, gzip: 11.66 KiB, budget 13.5 KiB
+- Root entry, minified ESM, gzip: 11.66 KiB, budget 14 KiB
 - Shipped `dist/index.mjs`, gzip: 26.6 KiB, budget 31 KiB
 - Packed tarball: 250.9 KiB, budget 320 KiB
 - Unpacked package: 1122.2 KiB, budget 1408 KiB
@@ -187,6 +187,11 @@ of transient lookups.
 On 2026-12-16, a maintainer raised it again, from 13 KiB to 13.5 KiB, for
 the last fixes before 1.0: the `UNDECLARED_DEPENDENCY` diagnostic event, and
 a scope whose lookups run opposite to those of another scope.
+
+On 2026-12-22, a maintainer raised it again, from 13.5 KiB to 14 KiB, for a
+fix from the audit of `1.0.0-rc.16`: alias detection hid an ignored rejection
+of a cached factory Promise. The fix needs about 45 bytes, and 4 bytes were
+left under Bun.
 
 On 2026-12-16, a maintainer also raised the packed tarball budget from
 288 KiB to 320 KiB, and the unpacked package budget from 1280 KiB to
