@@ -76,7 +76,9 @@ export type { DisposalFailure, DisposalOperation } from "../core/errors.js";
 export { CircularDependencyError, DisposalError } from "../core/errors.js";
 
 /** Stable identity token that resolves the current container or scope. */
-export const ServiceContainerToken: unique symbol = Symbol("ServiceContainer");
+export const ServiceContainerToken: unique symbol = Symbol.for(
+	"@shirudo/kizuna.ServiceContainer",
+);
 
 /** Resolves one service through a container. Created once, so a step allocates no closure. */
 const resolveService = (
@@ -246,11 +248,13 @@ export class Container<TRegistry extends ServiceRegistry>
 	): MultiRegistrationService<TRegistry[K]>[];
 	getAll(key: string): unknown[] {
 		this.ensureNotDisposed();
-		const typeName = String(key);
+		if (typeof key !== "string") {
+			throw new InvalidServiceKeyError(key, "Service keys must be strings");
+		}
 
 		return this.resolveMulti(
-			typeName,
-			this.groups.get(typeName) ?? this.obtainGroup(typeName),
+			key,
+			this.groups.get(key) ?? this.obtainGroup(key),
 		);
 	}
 
