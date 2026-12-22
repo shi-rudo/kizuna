@@ -208,7 +208,7 @@ function or does not return the builder that it received throws an
 If many modules add to one key, give its services one common type, such as
 `(): Handler => new AuditHandler()`. In one chain, TypeScript reports error
 TS2589, "Type instantiation is excessively deep and possibly infinite", after
-about 90 includes that each add a service type of their own to one key.
+about 45 includes (17 with TypeScript 5.2) that each add a service type of their own to one key.
 
 ## Multi-registration (add* / getAll)
 

@@ -1275,9 +1275,13 @@ annotation, for example `.include((b) => b.register...)`, the compile time can
 double with each module: TypeScript 7.0 then needs some seconds for 15 modules,
 and more for each next one.
 
-In one chain, TypeScript accepts about 90 includes that each add a service type
-of their own to one key. After that, it reports error TS2589, "Type
-instantiation is excessively deep and possibly infinite". Give the services of
+In one chain, TypeScript accepts a limited number of includes that each add a
+service type of their own to one key: about 17 with TypeScript 5.2 and about 45
+with TypeScript 5.9 to 7.0. After that, it reports error TS2589, "Type
+instantiation is excessively deep and possibly infinite". A similar limit of
+about 95 applies to one flat chain that alternates a `register*()` call and an
+`add*()` call for the same key, also with one common type; move such
+registrations into modules. Give the services of
 such a key one common type, for example
 `addSingletonFactory('handlers', (): Handler => new AuditHandler())`, so that
 the key keeps that type.
@@ -1916,6 +1920,11 @@ instance of a class that extends `Promise` keep the Promise handling.
 The types cannot show one case. A factory that returns such a registered
 thenable instance is typed `Promise`, but `get()` returns the instance. `await`
 and `then()` work; `catch()`, `finally()`, and `instanceof Promise` do not.
+
+Kizuna treats every other factory result with a `then` method as a Promise. A
+`then` method that is not the one of a `PromiseLike` keeps the type of the
+result, although `get()` returns a `Promise`. Do not give a service that a
+factory returns a method with this name.
 
 `get()` does not await the `Promise`. Each consumer must await the returned
 value. `disposeAsync()` waits for a stored singleton or scoped `Promise`. It then
