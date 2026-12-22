@@ -146,7 +146,8 @@ export class RegistrationKindError extends Error {
 /** The message of a cause. A cause that refuses it must not replace the error. */
 function messageOf(cause: unknown): string {
 	try {
-		return cause instanceof Error ? cause.message : String(cause);
+		// The message of an Error can be any value.
+		return String(cause instanceof Error ? cause.message : cause);
 	} catch {
 		return "(no message)";
 	}

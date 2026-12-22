@@ -33,15 +33,23 @@ describe("getAll() with a key that is not a string", () => {
 });
 
 describe("a factory error that cannot be converted to a string", () => {
-	it("stays the cause of the resolution error", () => {
-		const unprintable = {
-			toString(): string {
-				throw new Error("no string");
-			},
-		};
+	const unprintable = {
+		toString(): string {
+			throw new Error("no string");
+		},
+	};
+
+	it.each([
+		["the value", unprintable],
+		["its message", Object.assign(new Error(), { message: Symbol("x") })],
+		[
+			"its message object",
+			Object.assign(new Error(), { message: unprintable }),
+		],
+	])("stays the cause when %s refuses it", (_, thrown) => {
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("service", (): never => {
-				throw unprintable;
+				throw thrown;
 			})
 			.build();
 
@@ -53,6 +61,6 @@ describe("a factory error that cannot be converted to a string", () => {
 		}
 
 		expect(caught).toBeInstanceOf(ServiceResolutionError);
-		expect((caught as ServiceResolutionError).cause).toBe(unprintable);
+		expect((caught as ServiceResolutionError).cause).toBe(thrown);
 	});
 });
