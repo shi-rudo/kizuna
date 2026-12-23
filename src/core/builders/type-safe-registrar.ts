@@ -88,7 +88,8 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 	}
 
 	private validateDependencies(dependencies: readonly unknown[]): string[] {
-		return dependencies.map((dependency, index) => {
+		// map() skips a hole in the array. The copy turns it into undefined.
+		return [...dependencies].map((dependency, index) => {
 			if (typeof dependency !== "string" || dependency.trim() === "") {
 				throw new InvalidServiceKeyError(
 					dependency,
