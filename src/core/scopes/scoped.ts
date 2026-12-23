@@ -74,8 +74,7 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 * The factory will be called once per scope when the first instance is requested.
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
-	 * @throws {Error} If the scope has been disposed
-	 * @throws {Error} If factory is not a valid function
+	 * @throws {Error} If the factory is not a function
 	 *
 	 * @example
 	 * ```typescript

@@ -616,6 +616,30 @@ Resolve each scoped service from a scope that `startScope()` creates. Each
 scope keeps one value of the service and cleans it up when you dispose the
 scope. A background job or a message handler also needs its own scope.
 
+`runInScope()` starts a scope, runs your function, and disposes the scope:
+
+```typescript
+const report = await container.runInScope((scope) =>
+  scope.get('reports').create('2026-01'),
+);
+```
+
+- It waits until the work is complete, also when you forget an `await` before the
+  returned Promise.
+- It disposes the scope also when the work fails.
+- It returns the result of the work.
+
+The scope ends before you receive the result. Return data, not a scoped service or a
+stream that still reads from one.
+
+If the work fails, you get the error of the work. If the cleanup then fails too, the
+diagnostics listener receives that second error. If only the cleanup fails,
+`runInScope()` rejects with a `DisposalError`, although the work succeeded.
+
+If one function cannot hold all the work, for example in a middleware, start the
+scope with `startScope()` and end it with `disposeAsync()` in `finally`. There is no
+`stopScope()` method. To dispose a scope means to end it.
+
 Dispose a scope only when nothing can still use its services. Never dispose a
 scope from a response event while the handler can still run. Dispose it in
 `finally`, after the handler finishes its work. A handler that still awaits an
@@ -1634,6 +1658,7 @@ interface ServiceContainer<TRegistry> {
   // K: a key from add*(); TRegistry[K] is MultiRegistration<T>
   getAll<K extends keyof TRegistry>(key: K): T[];                        // Resolve all services of the key
   startScope(): ServiceContainer<TRegistry>;                  // Create new scope
+  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
   dispose(): void;                                            // Synchronous cleanup
   disposeAsync(options?: DisposeAsyncOptions): Promise<void>; // Await async cleanup; options.signal stops the wait
   [Symbol.dispose](): void;                                   // TC39 `using` syntax
@@ -1830,6 +1855,8 @@ its code. The event object itself carries the structured fields.
   - the Promise value of a factory that disposed its own container with
     `disposeAsync()`
   - an asynchronous cleanup that `dispose()` started but cannot wait for
+  - a cleanup that fails after the work of `runInScope()` failed, because the caller
+    gets the error of the work
   - a cleanup that fails after the signal of `disposeAsync()` aborts
   - a cleanup that starts after the abort, in the background
 

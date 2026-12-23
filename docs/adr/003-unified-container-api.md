@@ -18,6 +18,7 @@ Later decisions amend parts of this ADR:
   option.
 - [ADR-017](./017-class-dependency-key-array.md) defines the key array of a
   class registration.
+- [ADR-018](./018-run-work-in-a-scope.md) defines `runInScope()`.
 
 ## Context
 

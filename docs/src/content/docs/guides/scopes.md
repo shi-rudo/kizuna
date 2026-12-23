@@ -13,6 +13,48 @@ Resolve each scoped service from a scope that `startScope()` creates. Each
 scope keeps one value of the service and cleans it up when you dispose the
 scope. A background job or a message handler also needs its own scope.
 
+## Run work in a scope
+
+`runInScope()` starts a scope, runs your function, and disposes the scope:
+
+```typescript
+const report = await container.runInScope((scope) =>
+  scope.get('reports').create('2026-01'),
+);
+```
+
+- It waits until the work is complete, also when you forget an `await` before the
+  returned Promise.
+- It disposes the scope also when the work fails.
+- It returns the result of the work.
+
+The scope ends before you receive the result. Return data, not a scoped service or a
+stream that still reads from one.
+
+If the work fails, you get the error of the work. If the cleanup then fails too, the
+diagnostics listener receives that second error. If only the cleanup fails,
+`runInScope()` rejects with a `DisposalError`, although the work succeeded.
+
+## Start and end a scope yourself
+
+Sometimes one function cannot hold all the work, for example in a middleware. Then
+start the scope with `startScope()` and end it with `disposeAsync()`:
+
+```typescript
+const scope = container.startScope();
+try {
+  await scope.get('reports').create('2026-01');
+} finally {
+  await scope.disposeAsync();
+}
+```
+
+There is no `stopScope()` method. To dispose a scope means to end it. This does not
+stop running work: it closes the services that the work uses.
+
+[When to dispose](/kizuna/guides/disposal/#when-to-dispose) compares all ways to end a
+scope or a container.
+
 ## When to dispose a scope
 
 Dispose a scope only when nothing can still use its services. Never dispose a
@@ -269,6 +311,7 @@ await withTransaction(async (txScope) => {
 | Do | Don't |
 | --- | --- |
 | Start one scope for each request, job, or transaction. | Share one scope between requests. |
+| Use [`runInScope()`](#run-work-in-a-scope) when one function does all the work. | Start a scope and forget to dispose it. Its connections then stay open. |
 | Dispose the scope in [`finally`](#when-to-dispose-a-scope), after the handler finishes. | Dispose it in a [response event](#do-not-use-response-events) such as `close` or `finish`. |
 | Write `return await work(scope)` in a function that disposes the scope. | Return the Promise without `await`. The scope then ends before the work. |
 | Dispose the scope of a [streaming response](#streaming-responses) when the stream ends. | Dispose it when the handler returns the response object. |

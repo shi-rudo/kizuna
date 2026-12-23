@@ -51,6 +51,8 @@ its code. The event object itself carries the structured fields.
   - the Promise value of a factory that disposed its own container with
     `disposeAsync()`
   - an asynchronous cleanup that `dispose()` started but cannot wait for
+  - a cleanup that fails after the work of `runInScope()` failed, because the caller
+    gets the error of the work
   - a cleanup that fails after the signal of `disposeAsync()` aborts
   - a cleanup that starts after the abort, in the background
 
