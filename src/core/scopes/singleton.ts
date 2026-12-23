@@ -68,7 +68,6 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 * The factory will only be called once, on the first request for the instance.
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
-	 * @throws {Error} If factory is not a valid function
 	 * @throws {Error} If the factory is not a function
 	 *
 	 * @example

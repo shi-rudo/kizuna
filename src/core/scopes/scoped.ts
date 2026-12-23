@@ -75,7 +75,6 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
 	 * @throws {Error} If the factory is not a function
-	 * @throws {Error} If factory is not a valid function
 	 *
 	 * @example
 	 * ```typescript

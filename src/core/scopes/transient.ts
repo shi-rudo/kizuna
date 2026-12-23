@@ -74,7 +74,6 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates service instances
 	 * @throws {Error} If the factory is not a function
-	 * @throws {Error} If factory is not a valid function
 	 *
 	 * @example
 	 * ```typescript
