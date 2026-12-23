@@ -2051,9 +2051,9 @@ this repository pins.
 The edge test runs the built ESM bundle in workerd through Miniflare. It does
 not enable `nodejs_compat`.
 
-CI does not run Kizuna in a browser, Vercel Edge, Deno, a Bun version other
-than `1.4.4`, or a Node.js version before 22.12.
-The Vite gate is a consumer build, not a browser-runtime test.
+CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno, a Bun
+version other than `1.4.4`, or a Node.js version before 22.12. The Vite gate is
+a consumer build, not a browser-runtime test.
 
 The package build target is `esnext`. A consumer must transform this output for
 an older JavaScript target.
@@ -2099,6 +2099,10 @@ The workerd test covers this container and scope pattern.
 
 ### Vercel Edge integration guidance
 
+Vercel [deprecated](https://vercel.com/docs/fluid-compute) standalone functions on
+the Edge runtime and recommends the Node.js runtime. Use this pattern only for an
+existing Edge function.
+
 CI does not deploy this pattern to Vercel Edge. Run this pattern in the target
 application before production use.
 
@@ -2129,9 +2133,12 @@ If a singleton stores request data, a later request can read that data. Use a
 scoped registration for request data.
 
 **Rule of thumb:**
-- `Singleton`: stateless services, configuration, infrastructure clients with their own pooling (DB clients, KV bindings, loggers)
-- `Scoped`: anything touching the current request (`RequestContext`, per-request DB transactions, auth state)
+- `Singleton`: stateless services, configuration, loggers, KV bindings
+- `Scoped`: anything touching the current request (`RequestContext`, database clients and transactions, auth state)
 - `Transient`: per-call helpers (UUID generators, timestamps)
+
+On Cloudflare Workers, a request cannot use an I/O object that a different
+request created. Register a database client there as scoped, not as singleton.
 
 #### Deterministic graph validation
 

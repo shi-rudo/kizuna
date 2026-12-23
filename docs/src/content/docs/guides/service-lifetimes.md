@@ -61,7 +61,7 @@ needed.
 | Use case | Why |
 | --- | --- |
 | Configuration | The values do not change while the program runs. |
-| Database connection pool | All requests share its connections. With one pool for each request, the database can run out of connections. |
+| Database connection pool | All requests share its connections. With one pool for each request, the database can run out of connections. Cloudflare Workers is [an exception](#serverless-and-edge-platforms). |
 | Logger | All services write to the same output, and the logger holds no data of a request. |
 | Client for an external service, for example a payment provider | The client holds the API key of your application, but no data of a user. |
 | Cache for shared data, for example a product catalog | All users see the same data. The next request can use the cache only if the cache outlives the first request. |
@@ -154,6 +154,39 @@ anna.get('stopwatch') === anna.get('stopwatch'); // false
 The order of Anna and the order of Ben use the same connection pool, but they
 never share a transaction. If the payment of Ben fails, the shop can roll back
 that order, and the order of Anna stays.
+
+## Serverless and edge platforms
+
+A serverless platform starts and stops instances of your application when it
+needs them. Each instance has its own root container. A singleton is then one
+instance for each of them, not one for the whole application.
+
+| Platform | One singleton for each | Requests at the same time | Database access |
+| --- | --- | --- | --- |
+| Server or container | Process | Many | Pool as singleton |
+| AWS Lambda | Execution environment | One by default | Small pool as singleton |
+| Vercel Functions with Fluid compute | Function instance | Many | Pool as singleton |
+| Cloudflare Workers | Isolate | Many | Client as scoped |
+
+These rules follow:
+
+- **Keep request data out of singletons.** This also applies if an instance
+  handles only one request at a time. The next request uses the same singleton
+  and can read the old data.
+- **Do not keep global state in a singleton.** A counter, a lock, or a rate limit
+  in a singleton covers only one instance. Use a database or another shared
+  store. A cache works, but each instance fills its own.
+- **Do not rely on the cleanup of singletons.** The platform can stop an instance
+  before you dispose the root container. Save important data before the request
+  ends.
+- **Dispose the scope of each request.** On AWS Lambda, await the disposal before
+  the handler returns. On Cloudflare Workers, pass it to `ctx.waitUntil()`.
+- **On Cloudflare Workers, register a database client as scoped.** There,
+  a request cannot use an I/O object that a different request created. Examples
+  are a connection and a stream.
+
+[Runtimes and concurrency](/kizuna/guides/runtimes-and-concurrency/) shows the
+code for each platform.
 
 ## Dependencies between lifetimes
 

@@ -1,6 +1,6 @@
 ---
 title: Runtimes and concurrency
-description: The runtimes that CI tests, patterns for edge runtimes, and rules for workers and threads.
+description: The runtimes that CI tests, patterns for serverless and edge platforms, and rules for workers and threads.
 ---
 
 ## Tested runtimes
@@ -40,9 +40,9 @@ not enable `nodejs_compat`.
 
 ### Not tested
 
-CI does not run Kizuna in a browser, Vercel Edge, Deno, a Bun version other
-than `1.4.4`, or a Node.js version before 22.12.
-The Vite gate is a consumer build, not a browser-runtime test.
+CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno, a Bun
+version other than `1.4.4`, or a Node.js version before 22.12. The Vite gate is
+a consumer build, not a browser-runtime test.
 
 ### Build target and size
 
@@ -88,7 +88,59 @@ export default {
 
 The workerd test covers this container and scope pattern.
 
+`ctx.waitUntil()` gives the cleanup up to 30 seconds after the response. Workers
+then [cancels it](https://developers.cloudflare.com/workers/runtime-apis/context/).
+
+### Database clients
+
+Register a database client as scoped, not as singleton. If a request uses an I/O
+object of a different request, Workers throws
+[`Cannot perform I/O on behalf of a different request`](https://developers.cloudflare.com/workers/observability/errors/).
+Workers also allows no I/O outside a request.
+
+For PostgreSQL and MySQL, Cloudflare recommends Hyperdrive. It keeps the
+connection pool outside your Worker, so a
+[new client for each request](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/)
+is fast.
+
+## AWS Lambda
+
+CI does not run this pattern on AWS Lambda. Run it in the target application
+before production use.
+
+```typescript
+import { ContainerBuilder } from '@shirudo/kizuna';
+
+// Built once for each execution environment. Later invocations reuse it.
+const container = new ContainerBuilder()
+  .registerSingleton('Logger', Logger)
+  .registerScoped('RequestContext', RequestContext)
+  .registerScoped('OrderService', OrderService, 'Logger', 'RequestContext')
+  .build();
+
+export const handler = async (event: OrderEvent): Promise<OrderResult> => {
+  // `await using` waits for the cleanup before the handler returns
+  await using scope = container.startScope();
+  return await scope.get('OrderService').placeOrder(event);
+};
+```
+
+- **Await the cleanup.** Lambda can freeze the environment after the handler
+  returns. Unfinished work then
+  [stops until the next invocation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html),
+  or never continues.
+- **Keep connection pools small.** By default, an environment handles one
+  invocation at a time. Each environment has its own pool, so the number of
+  connections grows with the number of environments.
+- **Do not wait for a shutdown.** Lambda does not guarantee time for the disposal
+  of the root container. Do not keep data in a singleton that only its cleanup
+  hook saves.
+
 ## Vercel Edge
+
+Vercel [deprecated](https://vercel.com/docs/fluid-compute) standalone functions on
+the Edge runtime and recommends the Node.js runtime. Use this pattern only for an
+existing Edge function.
 
 CI does not deploy this pattern to Vercel Edge. Run this pattern in the target
 application before production use.
@@ -121,8 +173,8 @@ scoped registration for request data.
 
 Choose the [lifetime](/kizuna/guides/service-lifetimes/#typical-use-cases) by this rule:
 
-- `Singleton`: stateless services, configuration, infrastructure clients with their own pooling (DB clients, KV bindings, loggers)
-- `Scoped`: anything touching the current request (`RequestContext`, per-request DB transactions, auth state)
+- `Singleton`: stateless services, configuration, loggers, KV bindings
+- `Scoped`: anything touching the current request (`RequestContext`, database clients and transactions, auth state)
 - `Transient`: per-call helpers (UUID generators, timestamps)
 
 ## Validation in edge runtimes
