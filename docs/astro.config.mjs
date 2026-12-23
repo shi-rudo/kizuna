@@ -29,6 +29,7 @@ export default defineConfig({
 					items: [
 						"concepts/why-dependency-injection",
 						"concepts/service-lifetimes",
+						"concepts/anti-patterns",
 					],
 				},
 				{
