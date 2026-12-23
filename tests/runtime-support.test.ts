@@ -24,6 +24,8 @@ function compareVersions(a: Version, b: Version): number {
 }
 
 // Returns every fixed node-version value of a workflow, matrix entries included.
+const runtimesPage = "docs/src/content/docs/guides/runtimes-and-concurrency.md";
+
 function workflowNodeVersions(file: string): string[] {
 	const workflow = read(".github", "workflows", file);
 	return [...workflow.matchAll(/node-version:\s*(\[[^\]]*\]|\S+)/g)]
@@ -80,10 +82,11 @@ describe("Node.js support", () => {
 		expect(unsupported).toEqual([]);
 	});
 
-	it("names every tested Node.js version in the README and the evidence matrix", () => {
+	it("names every tested Node.js version in the README, the evidence matrix, and the site", () => {
 		const documents = {
 			"README.md": read("README.md"),
 			"docs/feature-evidence.md": read("docs", "feature-evidence.md"),
+			[runtimesPage]: read(runtimesPage),
 		};
 		const missing = Object.entries(documents).flatMap(([name, text]) =>
 			ciMatrixVersions()
@@ -130,12 +133,13 @@ describe("Bun support", () => {
 		expect(bunVersion).toBe(expected);
 	});
 
-	it("names the tested Bun version in the README and the evidence matrix", () => {
+	it("names the tested Bun version in the README, the evidence matrix, and the site", () => {
 		const version = `\`${ciBunVersion()}\``;
 		const missing = [
 			"README.md",
 			"docs/feature-evidence.md",
 			"skills/kizuna/references/edge-runtimes.md",
+			runtimesPage,
 		].filter((name) => !read(name).includes(version));
 
 		expect(missing).toEqual([]);

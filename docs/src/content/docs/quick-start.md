@@ -9,8 +9,23 @@ description: Install Kizuna, register services, and resolve them from a scope.
 npm install @shirudo/kizuna
 ```
 
-TypeScript projects must use TypeScript 5.2 or newer. A CommonJS project with
-`module: "nodenext"` needs TypeScript 5.8 or newer.
+## Configure TypeScript
+
+TypeScript projects must use TypeScript 5.2 or newer and must enable `strict`
+mode. This example fits a project with a bundler. Without a bundler, set `module`
+to `nodenext` instead and omit `moduleResolution`.
+
+```json
+{
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true
+  }
+}
+```
+
+A CommonJS project with `module: "nodenext"` needs TypeScript 5.8 or newer.
 
 If your project does not set `skipLibCheck`, `lib` in `tsconfig.json` must
 include `esnext`, or `es2022` and `esnext.disposable`.
@@ -58,12 +73,24 @@ constructor parameter, the second key provides the second one.
 
 A scoped service has one value for each scope. The root container that
 `build()` returns rejects it with a `ScopeRequiredError`. Read
-[Working with Scopes](https://github.com/shi-rudo/kizuna#-working-with-scopes)
-for details.
+[Scopes](/kizuna/guides/scopes/) for details.
 
 ## Before production
 
 Pass a diagnostics listener to `build()`. Without a listener, Kizuna drops a
 cleanup failure that no caller waits for: you get no event, no log, and no
-rejection. Read [Diagnostics](https://github.com/shi-rudo/kizuna#diagnostics)
-for details.
+rejection. Read [Diagnostics](/kizuna/reference/diagnostics/) for details.
+
+At shutdown, wait for the running requests, and then dispose the container. Read
+[Shut down a server](/kizuna/guides/scopes/#shut-down-a-server).
+
+## Next steps
+
+- [Registering services](/kizuna/guides/registering-services/): interfaces,
+  lifecycles, and several implementations under one key.
+- [Factories](/kizuna/guides/factories/): services that a function creates, also
+  asynchronously.
+- [Disposal](/kizuna/guides/disposal/): cleanup hooks and cleanup order.
+- [Testing](/kizuna/guides/testing/): typed test doubles.
+- [Examples](https://github.com/shi-rudo/kizuna/tree/main/examples): complete
+  programs in the repository.

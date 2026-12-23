@@ -489,6 +489,7 @@ Kizuna provides compile-time checks for registered keys and service values.
 
 ```typescript
 const container = new ContainerBuilder()
+  .registerSingleton('Logger', Logger)
   .registerSingleton('UserService', UserService, 'Logger')
   .build();
 
@@ -496,7 +497,7 @@ const container = new ContainerBuilder()
 const invalid = container.get('NonExistent');
 
 // Autocompletion suggests only registered services
-const service = container.get(''); // IDE suggests: 'UserService'
+const service = container.get(''); // IDE suggests: 'Logger', 'UserService'
 ```
 
 ### 🔍 **Runtime Graph Validation**
@@ -1382,7 +1383,8 @@ const container = new ContainerBuilder()
   .registerSingletonFactory('Config', () => ({
     environment: process.env.NODE_ENV || 'development',
     database: { url: process.env.DATABASE_URL },
-    redis: { url: process.env.REDIS_URL }
+    redis: { url: process.env.REDIS_URL },
+    smtp: { url: process.env.SMTP_URL }
   }))
   
   .registerSingletonFactory('EmailService', (container) => {
@@ -2161,10 +2163,9 @@ app.get('/users/:id', withScope(async (req, res, scope) => {
 
 ### Unsafe Patterns ❌
 ```typescript
-// Do not share containers across threads
+// Do not share a container across threads
 const sharedContainer = builder.build();
-worker1.postMessage({ container: sharedContainer }); // ❌ Race conditions
-worker2.postMessage({ container: sharedContainer }); // ❌ Unsafe
+worker.postMessage({ container: sharedContainer }); // ❌ Throws a DataCloneError
 ```
 
 **📖 For detailed guidance, see our [Concurrency Patterns Guide](./docs/concurrency-patterns.md)**
@@ -2172,14 +2173,15 @@ worker2.postMessage({ container: sharedContainer }); // ❌ Unsafe
 ## 📝 TypeScript
 
 Kizuna uses TypeScript registry inference. TypeScript projects must enable
-`strict` mode for the documented type checks.
+`strict` mode for the documented type checks. This example fits a project with a
+bundler. Without a bundler, set `module` to `nodenext` instead and omit
+`moduleResolution`.
 
 ```json
 {
   "compilerOptions": {
-    "moduleResolution": "node",
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
     "strict": true
   }
 }

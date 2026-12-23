@@ -22,7 +22,26 @@ export default defineConfig({
 			editLink: {
 				baseUrl: "https://github.com/shi-rudo/kizuna/edit/main/docs/",
 			},
-			sidebar: [{ label: "Start", items: ["quick-start"] }],
+			sidebar: [
+				{ label: "Start", items: ["quick-start"] },
+				{
+					label: "Guides",
+					items: [
+						"guides/registering-services",
+						"guides/factories",
+						"guides/scopes",
+						"guides/disposal",
+						"guides/validation",
+						"guides/modules-and-containers",
+						"guides/testing",
+						"guides/runtimes-and-concurrency",
+					],
+				},
+				{
+					label: "Reference",
+					items: ["reference/api", "reference/errors", "reference/diagnostics"],
+				},
+			],
 			plugins: [starlightLinksValidator()],
 		}),
 	],

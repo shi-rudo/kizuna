@@ -167,6 +167,29 @@ describe("published TypeScript examples", () => {
 		);
 	});
 
+	// Until version 1.0, the README and the site hold the same chapters.
+	it("shows every README example on the documentation site", () => {
+		const codeBlocks = (markdown: string) =>
+			[
+				...markdown.matchAll(
+					/```(?:typescript|javascript|json)\s*\n([\s\S]*?)```/g,
+				),
+			].map((match) => match[1] ?? "");
+		const siteExamples = new Set(
+			markdownFiles(join(repositoryRoot, "docs/src/content/docs")).flatMap(
+				(path) => codeBlocks(readFileSync(path, "utf8")),
+			),
+		);
+		const readmeExamples = codeBlocks(
+			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
+		);
+
+		expect(readmeExamples.length).toBeGreaterThan(0);
+		expect(
+			readmeExamples.filter((example) => !siteExamples.has(example)),
+		).toEqual([]);
+	});
+
 	it("states that constructor dependency keys are positional", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 
