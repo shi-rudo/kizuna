@@ -19,15 +19,18 @@ export default defineConfig({
 				"src/api/contracts/types.ts",
 				"src/api/literal-service-key.ts",
 			],
-			// docs/feature-evidence.md lists the same thresholds and the measured values.
+			// The thresholds follow the risk of each part. The thresholds of a pattern
+			// apply to all files of the pattern together.
 			thresholds: {
 				statements: 96,
 				branches: 90,
 				functions: 99,
 				lines: 96,
-				// Lifecycles decide when a value is created, cached, closed, and disposed.
+				// Lifecycles decide when a value is created, cached, closed, and disposed,
+				// so each line and branch stays covered.
 				"src/core/scopes/**": { 100: true },
-				// Disposal order, ownership, and cleanup hooks.
+				// Disposal order, ownership, and cleanup hooks. The function threshold for
+				// all files applies here too.
 				"src/core/services/**": { statements: 95, branches: 85, lines: 95 },
 			},
 		},

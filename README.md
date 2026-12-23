@@ -1,14 +1,12 @@
 # Kizuna 絆
 
 > **Release Candidate**
-> Kizuna is a pre-1.0 release candidate. Each pull request runs the documented
-> quality gates. These gates do not certify an application for production use.
+> Kizuna is a pre-1.0 release candidate. Each pull request runs these
+> [checks](https://github.com/shi-rudo/kizuna/blob/main/tests/README.md). They do not
+> certify an application for production use.
 
 Kizuna is a dependency injection container for TypeScript and JavaScript. Its
 builder infers service keys and values across the registration chain.
-
-[Feature claims and evidence](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
-lists the automated evidence and the exact limit for each retained claim.
 
 ## ✨ Features
 
@@ -232,6 +230,10 @@ parameter type does not compile. A multi-registration key gives an array of
 its services. A Promise factory dependency gives its Promise. A consumer that
 keeps this Promise does not see a later retry. Read
 [Promise Factory Values](#promise-factory-values).
+
+If a parameter type does not fit its key, the TypeScript message can be misleading. It
+then says that the key array is not a factory that receives the container. The key
+array is correct in this case. Compare the type of each parameter with its key.
 
 Keep the key array a tuple, for example an inline array or an `as const` array.
 If the array has no fixed length, such as `string[]`, each value can be
@@ -542,7 +544,9 @@ Three rules also hold during resolution, in both validation modes and for
 lookups that a factory does not declare:
 
 - A singleton cannot resolve a scoped service. The resolution throws a
-  `CaptiveDependencyError`.
+  `CaptiveDependencyError`. This rule covers lookups through a Kizuna container. If
+  a singleton keeps a scoped value from a variable or a method parameter, Kizuna
+  does not see it.
 - By default, the root container cannot resolve a scoped service, also not
   through a transient service or `getAll()`. The resolution throws a
   `ScopeRequiredError`. Resolve the service from a scope.
@@ -604,6 +608,11 @@ builder.registerScoped('brokenEmailService', EmailService, ['mailer', 'logger'])
 This check applies to `registerSingleton`, `registerScoped`,
 `registerTransient`, and the constructor-based `add*` methods.
 
+TypeScript compares the members of two types, not their names. If two services have
+the same members, TypeScript accepts both keys at both positions, also in the wrong
+order. A class with a `private` member does not have this problem, because no unrelated
+class fits its type.
+
 Runtime validation uses only the declared dependency keys. Kizuna does not
 read constructor source code or parameter names. This behavior is the same in
 Node.js, browsers, and edge runtimes.
@@ -635,6 +644,9 @@ stream that still reads from one.
 If the work fails, you get the error of the work. If the cleanup then fails too, the
 diagnostics listener receives that second error. If only the cleanup fails,
 `runInScope()` rejects with a `DisposalError`, although the work succeeded.
+
+`runInScope()` has no time limit for the cleanup. If you need one, use `startScope()`
+and pass a signal to `disposeAsync()`.
 
 If one function cannot hold all the work, for example in a middleware, start the
 scope with `startScope()` and end it with `disposeAsync()` in `finally`. There is no
@@ -2099,10 +2111,6 @@ a consumer build, not a browser-runtime test.
 
 The package build target is `esnext`. A consumer must transform this output for
 an older JavaScript target.
-
-Read the
-[feature evidence matrix](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
-for the complete test boundary.
 
 ### 🌐 Cloudflare Workers pattern
 

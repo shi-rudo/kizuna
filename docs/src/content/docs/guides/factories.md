@@ -64,6 +64,10 @@ its services. A Promise factory dependency gives its Promise. A consumer that
 keeps this Promise does not see a later retry. Read
 [Promise values](/kizuna/guides/factories/#promise-values).
 
+If a parameter type does not fit its key, the TypeScript message can be misleading. It
+then says that the key array is not a factory that receives the container. The key
+array is correct in this case. Compare the type of each parameter with its key.
+
 Keep the key array a tuple. A tuple is an array for which TypeScript knows each
 entry. Write the array directly in the call, or add `as const` to it.
 If the array has no fixed length, such as `string[]`, each value can be

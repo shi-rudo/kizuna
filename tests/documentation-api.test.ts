@@ -998,38 +998,15 @@ ${example}
 	});
 });
 
-describe("published feature evidence", () => {
-	it("documents the coverage thresholds that CI enforces", () => {
-		const evidence = readFileSync(
-			join(repositoryRoot, "docs", "feature-evidence.md"),
-			"utf8",
-		);
+describe("published claims", () => {
+	it("runs the suite with coverage thresholds in CI", () => {
 		const ci = readFileSync(
 			join(repositoryRoot, ".github", "workflows", "ci.yml"),
 			"utf8",
 		);
-		const thresholds = (vitestConfig.test?.coverage?.thresholds ??
-			{}) as Record<string, unknown>;
-		const metrics = ["statements", "branches", "functions", "lines"];
-		const row = (label: string, values: Record<string, unknown>): string => {
-			const parts = metrics.flatMap((metric) => {
-				const value = values[100] === true ? 100 : values[metric];
-				return typeof value === "number" ? [`${value} % ${metric}`] : [];
-			});
-			return `- ${label}: ${parts.join(", ")}`;
-		};
-		const globs = Object.entries(thresholds).filter(
-			(entry): entry is [string, Record<string, unknown>] =>
-				typeof entry[1] === "object" && entry[1] !== null,
-		);
 
-		expect(globs.length).toBeGreaterThan(0);
+		expect(vitestConfig.test?.coverage?.thresholds).toBeDefined();
 		expect(ci).toContain("run: pnpm coverage");
-		expect(evidence).toContain("`pnpm coverage`");
-		expect(evidence).toContain(row("All runtime code", thresholds));
-		for (const [glob, values] of globs) {
-			expect(evidence).toContain(row(`\`${glob}\``, values));
-		}
 	});
 
 	it("documents every stable public export", () => {
@@ -1137,43 +1114,11 @@ describe("published feature evidence", () => {
 		expect(strictTypeErrors(example, "type-safe-mocks")).toEqual([]);
 	});
 
-	it("maps each retained feature claim to evidence and an exact limit", () => {
-		const evidencePath = join(repositoryRoot, "docs", "feature-evidence.md");
-
-		expect(existsSync(evidencePath)).toBe(true);
-		if (!existsSync(evidencePath)) {
-			return;
-		}
-
-		const evidence = readFileSync(evidencePath, "utf8");
-		const rows = evidence
-			.split("\n")
-			.filter((line) => /^\| .+ \|$/.test(line))
-			.slice(2);
-
-		expect(rows.length).toBeGreaterThanOrEqual(12);
-		for (const row of rows) {
-			const cells = row
-				.split("|")
-				.slice(1, -1)
-				.map((cell) => cell.trim());
-			expect(cells).toHaveLength(3);
-			expect(cells[1]).toMatch(/\[[^\]]+\]\([^)]+\)/);
-			expect(cells[2]?.length).toBeGreaterThan(0);
-		}
-
-		for (const match of evidence.matchAll(
-			/\[[^\]]+\]\(([^)#]+)(?:#[^)]+)?\)/g,
-		)) {
-			const target = match[1];
-			if (target && !/^[a-z]+:/i.test(target)) {
-				expect(existsSync(join(repositoryRoot, "docs", target))).toBe(true);
-			}
-		}
-
+	it("has no runtime dependencies", () => {
 		const packageJson = JSON.parse(
 			readFileSync(join(repositoryRoot, "package.json"), "utf8"),
 		) as { dependencies?: Record<string, string> };
+
 		expect(packageJson.dependencies ?? {}).toEqual({});
 	});
 
@@ -1213,14 +1158,10 @@ describe("published feature evidence", () => {
 
 	it("limits release-candidate claims to completed quality gates", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
-		const evidence = existsSync(
-			join(repositoryRoot, "docs", "feature-evidence.md"),
-		)
-			? readFileSync(
-					join(repositoryRoot, "docs", "feature-evidence.md"),
-					"utf8",
-				)
-			: "";
+		const checks = readFileSync(
+			join(repositoryRoot, "tests", "README.md"),
+			"utf8",
+		);
 		const ci = readFileSync(
 			join(repositoryRoot, ".github", "workflows", "ci.yml"),
 			"utf8",
@@ -1236,10 +1177,9 @@ describe("published feature evidence", () => {
 
 		expect(readme).not.toContain("production use is encouraged");
 		expect(readme).not.toContain("The API surface is finalized");
-		expect(readme).toContain("[Feature claims and evidence]");
+		expect(readme).toContain("blob/main/tests/README.md");
 		for (const version of ["22.12.x", "24.x", "26.x"]) {
 			expect(ci).toContain(version);
-			expect(evidence).toContain(`\`${version}\``);
 		}
 		for (const command of [
 			"pnpm build",
@@ -1248,7 +1188,7 @@ describe("published feature evidence", () => {
 			"pnpm test:examples",
 		]) {
 			expect(ci).toContain(command);
-			expect(evidence).toContain(`\`${command}\``);
+			expect(checks).toContain(`\`${command}\``);
 		}
 		expect(e2e).toContain("pnpm pack --json");
 		expect(e2e).toContain("pnpm run build");
@@ -1263,8 +1203,10 @@ describe("published feature evidence", () => {
 		expect(packedValidation).toContain(
 			"error instanceof CircularDependencyError",
 		);
-		expect(evidence).toContain(
-			"These quality gates do not certify an application for production use.",
-		);
+		for (const text of [readme, checks]) {
+			expect(text.replace(/\s+(?:> )?/g, " ")).toContain(
+				"do not certify an application for production use",
+			);
+		}
 	});
 });

@@ -72,3 +72,9 @@ then fits only that mutant. Copy `mutator`, `original`,
 | `equivalent` | No caller can observe a difference. The reason says why. |
 | `message` | Only the text of an error or diagnostic message changes. |
 | `performance` | Only the speed changes, not the result. |
+
+## Last full run
+
+The run of December 18, 2026, over commit `f371ac5` changed the code in 2,532
+places. The tests caught 2,305 of these changes, and the other 227 have an entry. An
+entry is not a proof: a reviewer reads each reason.
