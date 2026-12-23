@@ -73,13 +73,16 @@ scope.dispose();
 The array after the class contains the dependency keys. The first key provides
 the first constructor parameter, the second key provides the second one.
 
-A scoped service has one value for each scope. The root container that
-`build()` returns rejects it with a `ScopeRequiredError`. Read
+A scope stands for one unit of work, for example one request. A scoped service has
+one value for each scope. The root container is the container that `build()`
+returns. It rejects a scoped service with a `ScopeRequiredError`. Read
 [Scopes](/kizuna/guides/scopes/) for details.
 
 ## Before production
 
-Pass a diagnostics listener to `build()`, and dispose the container at shutdown:
+Pass a diagnostics listener to `build()`. It is a function that receives events, for
+example about a failed cleanup. Also dispose the container at shutdown, so that
+Kizuna closes your resources:
 
 ```typescript
 const container = new ContainerBuilder()
@@ -114,9 +117,11 @@ shows the complete code.
 
 ## Next steps
 
+- [Why dependency injection?](/kizuna/concepts/why-dependency-injection/): what
+  it solves, and when you do not need it.
 - [Service registration](/kizuna/guides/service-registration/): classes and
   interfaces.
-- [Service lifetimes](/kizuna/guides/service-lifetimes/): singleton, scoped, or
+- [Service lifetimes](/kizuna/concepts/service-lifetimes/): singleton, scoped, or
   transient.
 - [Factories](/kizuna/guides/factories/): services that a function creates, also
   asynchronously.

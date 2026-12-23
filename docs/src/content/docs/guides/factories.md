@@ -64,14 +64,16 @@ its services. A Promise factory dependency gives its Promise. A consumer that
 keeps this Promise does not see a later retry. Read
 [Promise values](/kizuna/guides/factories/#promise-values).
 
-Keep the key array a tuple, for example an inline array or an `as const` array.
+Keep the key array a tuple. A tuple is an array for which TypeScript knows each
+entry. Write the array directly in the call, or add `as const` to it.
 If the array has no fixed length, such as `string[]`, each value can be
 `undefined`. The reason is that the array can have fewer keys than the factory
 has parameters.
 
 The keys are declared dependencies, the same as constructor dependencies.
 `validate()` and `build()` report a missing key, a cycle, and a captive
-dependency. Cleanup order also uses the keys. The form works for every
+dependency. In a cycle, services need each other. A captive dependency is a scoped
+service that a singleton holds. Cleanup order also uses the keys. The form works for every
 `register*Factory()` and `add*Factory()` method.
 
 ### Look up dependencies in the container
@@ -108,7 +110,9 @@ holds. Examples are `registerScopedFactory('db', ['pool'], (pool) => pool)`, a
 factory that returns `container.get('pool')`, and an `async` factory that
 returns it after an `await`. Such a value is an alias: the registration that
 holds it owns it and cleans it up, and the alias cleans up nothing. A scope
-therefore never closes a singleton that the root owns, also not a borrowed one.
+therefore never closes a singleton that the root owns. The same is true for a
+[borrowed](/kizuna/guides/modules-and-containers/#several-containers) singleton,
+which belongs to another container.
 
 Kizuna compares the returned object with the values that the singleton,
 scoped, and borrowed services of the resolving container hold. A scope also
@@ -222,9 +226,10 @@ All consumers share the stored `Promise`. It has the same result or rejection as
 the factory `Promise`, but it can have a different object identity.
 
 For singleton and scoped factories, TypeScript normalizes a `PromiseLike<T>`
-result to `Promise<Awaited<T>>`. Custom properties from a Promise subclass or
-thenable are not available on the stored Promise. Transient factories return
-their exact factory value.
+result to `Promise<Awaited<T>>`. Custom properties from a Promise subclass or a
+thenable are not available on the stored Promise. A thenable is an object
+with a `then` method that is not a Promise. Transient factories return their exact
+factory value.
 
 ### Values with a `then` method
 

@@ -12,6 +12,7 @@ export default defineConfig({
 			title: "Kizuna 絆",
 			description:
 				"A dependency injection container for TypeScript and JavaScript.",
+			customCss: ["./src/styles/custom.css"],
 			social: [
 				{
 					icon: "github",
@@ -23,12 +24,19 @@ export default defineConfig({
 				baseUrl: "https://github.com/shi-rudo/kizuna/edit/main/docs/",
 			},
 			sidebar: [
-				{ label: "Start", items: ["why-dependency-injection", "quick-start"] },
+				{ label: "Start", items: ["quick-start"] },
+				{
+					label: "Concepts",
+					items: [
+						"concepts/why-dependency-injection",
+						"concepts/service-lifetimes",
+						"concepts/anti-patterns",
+					],
+				},
 				{
 					label: "Guides",
 					items: [
 						"guides/service-registration",
-						"guides/service-lifetimes",
 						"guides/factories",
 						"guides/scopes",
 						"guides/disposal",
@@ -36,7 +44,8 @@ export default defineConfig({
 						"guides/multiple-implementations",
 						"guides/modules-and-containers",
 						"guides/testing",
-						"guides/runtimes-and-concurrency",
+						"guides/concurrency",
+						"guides/runtimes",
 					],
 				},
 				{

@@ -1,6 +1,6 @@
 ---
-title: Runtimes and concurrency
-description: The runtimes that CI tests, patterns for serverless and edge platforms, and rules for workers and threads.
+title: Runtimes
+description: The runtimes that CI tests, and patterns for serverless and edge platforms.
 ---
 
 ## Tested runtimes
@@ -19,7 +19,7 @@ A test keeps `engines` and the CI matrix in sync.
 
 ### Bun
 
-A second CI job runs the test suite on Bun `1.4.4`, on Linux amd64 and Linux
+Bun is a JavaScript runtime like Node.js. A second CI job runs the test suite on Bun `1.4.4`, on Linux amd64 and Linux
 arm64. Vitest runs its workers on Bun, so the code under test runs on Bun.
 The job also runs the built package on Bun. It builds a container, resolves
 services, uses scopes, and disposes values with sync and async cleanup hooks.
@@ -35,10 +35,16 @@ this repository pins.
 
 ### Edge runtimes
 
-The edge test runs the built ESM bundle in workerd through Miniflare. It does
-not enable `nodejs_compat`.
+An edge runtime is a small JavaScript runtime without most Node.js functions. Hosting
+platforms use it to run code near the users.
+
+The edge test runs the built package in workerd, the runtime of Cloudflare Workers.
+It does not enable `nodejs_compat`, the option that adds Node.js functions.
 
 ### Not tested
+
+Deno is another JavaScript runtime like Node.js. Kizuna uses no Node.js functions, but
+no automated test covers Deno. Run your own tests there before production use.
 
 CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno, a Bun
 version other than `1.4.4`, or a Node.js version before 22.12. The Vite gate is
@@ -138,7 +144,8 @@ export const handler = async (event: OrderEvent): Promise<OrderResult> => {
 - **Do not let a cleanup error replace the result.** If the handler rejects,
   Lambda can send the same event again, for example for a queue. The shop then
   gets the same order twice.
-- **Keep connection pools small.** By default, an environment handles one
+- **Keep connection pools small.** A pool is a set of open database connections. By
+  default, an environment handles one
   invocation at a time. Each environment has its own pool, so the number of
   connections grows with the number of environments.
 - **Do not wait for a shutdown.** Lambda does not guarantee time for the disposal
@@ -174,13 +181,14 @@ export default async function handler(req: Request): Promise<Response> {
 
 ## Keep request state out of singletons
 
-An edge runtime can reuse one isolate across requests. A `Singleton` lasts for
-the isolate lifetime and can serve multiple users.
+An edge runtime runs your code in isolates. An isolate is a small JavaScript
+environment with its own memory. One isolate can handle many requests, and a
+`Singleton` lives as long as the isolate. It can therefore serve several users.
 
 If a singleton stores request data, a later request can read that data. Use a
 scoped registration for request data.
 
-Choose the [lifetime](/kizuna/guides/service-lifetimes/#typical-use-cases) by this rule:
+Choose the [lifetime](/kizuna/concepts/service-lifetimes/#typical-use-cases) by this rule:
 
 - `Singleton`: stateless services, configuration, loggers, KV bindings
 - `Scoped`: anything touching the current request (`RequestContext`, database clients and transactions, auth state)
@@ -194,34 +202,5 @@ or environment variables. Minification does not change validation results.
 Factory locator calls are dynamic. Declare fixed factory dependencies that
 affect validation or cleanup order.
 
-## Concurrency
-
-Kizuna does not provide thread-safe lifecycle implementations. The application
-owns concurrency and shared-state rules.
-
-### One container per worker, one scope per request
-
-```typescript
-// Container-per-worker (recommended)
-const worker = new Worker('worker.js');
-// Each worker creates its own container
-
-// Request-scoped isolation (web servers): one scope per request.
-// withScope disposes the scope after the handler has finished.
-app.get('/users/:id', withScope(async (req, res, scope) => {
-    res.json(await scope.get('UserService').getUser(req.params.id));
-}));
-```
-
-[HTTP requests](/kizuna/guides/scopes/#http-requests) defines `withScope`.
-
-### Do not share a container across threads
-
-```typescript
-// Do not share a container across threads
-const sharedContainer = builder.build();
-worker.postMessage({ container: sharedContainer }); // ❌ Throws a DataCloneError
-```
-
-The [concurrency patterns](https://github.com/shi-rudo/kizuna/blob/main/docs/concurrency-patterns.md) show worker
-pools, locks, and further examples.
+For workers, threads, and parallel requests, read
+[Concurrency](/kizuna/guides/concurrency/).

@@ -3,7 +3,15 @@ title: Validation
 description: What TypeScript checks, what build() checks, and what Kizuna checks during resolution.
 ---
 
-Kizuna checks a dependency graph at three points: TypeScript checks it while you
+The dependency graph is the list of all services and the services that each of them
+needs. Kizuna looks for three errors in it:
+
+- **A missing dependency:** a service needs a key that nobody registered.
+- **A cycle:** two or more services need each other, so none of them can be first.
+- **A captive dependency:** a singleton holds a scoped service. The singleton then
+  uses the data of one request for all later requests.
+
+Kizuna checks the graph at three points: TypeScript checks it while you
 write the code, `build()` checks it before the first resolution, and the
 container checks a few rules during each resolution.
 
@@ -77,14 +85,15 @@ const issues = builder.validate();
 builder.build(); // Throws ContainerValidationError.
 ```
 
-`ValidationIssue` is a discriminated union. The `code` property selects the
-fields for one error type. Dependency errors have a required `dependencyKey`.
+Each `ValidationIssue` has a `code`. If you compare the `code`, TypeScript knows
+which other fields the issue has. Dependency errors have a required `dependencyKey`.
 Kizuna derives `path` from `pathSegments`.
 
 ### Deferred validation
 
-Use `build({ validation: 'deferred' })` only for a dynamic graph. This option
-disables build-time graph validation. Actual lookup failures then occur during
+Use `build({ validation: 'deferred' })` only if `build()` cannot know the graph, for
+example when a plugin decides at runtime which keys it needs. This option disables
+the validation at build time. Actual lookup failures then occur during
 resolution.
 
 ## Rules during resolution

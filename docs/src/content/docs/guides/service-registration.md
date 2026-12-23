@@ -3,14 +3,15 @@ title: Service registration
 description: Register classes and interfaces under typed keys.
 ---
 
-One builder registers classes, interfaces, and factories. Each call adds its key
-and its service type to the registry, and the next call can depend on it. For
+One builder registers classes, interfaces, and factories. The registry is the list
+of all keys and their service types. TypeScript knows this list. Each call adds its
+key and its service type, and the next call can depend on it. For
 services that need a function to create them, read
 [Factories](/kizuna/guides/factories/).
 
 The method name also sets how long an instance lives, for example
 `registerSingleton`, `registerScoped`, or `registerTransient`. Read
-[Service lifetimes](/kizuna/guides/service-lifetimes/) to choose one.
+[Service lifetimes](/kizuna/concepts/service-lifetimes/) to choose one.
 
 ## Classes
 
@@ -27,13 +28,20 @@ the compilation fails. An example of the message is
 The message counts parameters from 0. A key array of a factory gets the message
 `Key "database" is not registered above this registration`.
 
-Each registration key must be one fixed string literal. Broad strings, unions, and open template patterns fail compilation.
+Each registration key must be one fixed string, for example `'logger'`. TypeScript
+must know its exact text. These types therefore do not compile as a key:
 
-A root builder starts with an empty registry. Do not supply a populated registry type to its constructor.
+- `string`, because it can be any text
+- a union such as `'logger' | 'mailer'`, because it can be one of two keys
+- a pattern such as `` `user-${string}` ``, because it stands for many keys
 
-Kizuna checks each public constructor overload. Kizuna does not set a fixed overload count. TypeScript compiler limits still apply.
+A new builder starts with an empty registry. Do not pass a registry type to its
+constructor, because the builder then claims keys that nobody registered.
 
-Any declared parameter tuple is valid. Different overload result types produce a union.
+A class can have several constructor signatures, which TypeScript calls overloads.
+The key array must fit one of them. If they create different types, the service has
+a union of these types. Only the limits of the TypeScript compiler restrict the
+number of overloads.
 
 ```typescript
 const container = new ContainerBuilder()
@@ -119,8 +127,8 @@ container.get(EmailService); // IEmailService
 ```
 
 The two calls in `interfaceToken<IEmailService>()('EmailService')` let TypeScript
-keep both the explicit interface type and the inferred literal key. Broad strings,
-unions, and open template-literal patterns are not valid token keys.
+keep both the interface type and the exact key. The key of a token must be one fixed
+string, as for [classes](#classes).
 
 For more information, read the [typed interface dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-interface-dependencies.md).
 

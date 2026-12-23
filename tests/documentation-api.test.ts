@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { ContainerBuilder } from "../src";
 import vitestConfig from "../vitest.config";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -262,7 +263,10 @@ describe("published TypeScript examples", () => {
 
 	it("keeps the container example of the introduction type-safe", () => {
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/why-dependency-injection.md"),
+			join(
+				repositoryRoot,
+				"docs/src/content/docs/concepts/why-dependency-injection.md",
+			),
 			"utf8",
 		);
 		const source = `
@@ -305,7 +309,10 @@ export const service: SignupService = container
 
 	it("keeps the shop example of the lifetimes guide type-safe", () => {
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
+			join(
+				repositoryRoot,
+				"docs/src/content/docs/concepts/service-lifetimes.md",
+			),
 			"utf8",
 		);
 		const source = `
@@ -323,8 +330,8 @@ declare class PaymentClient {
 	constructor(config: Config);
 	charge(amount: number): Promise<void>;
 }
-declare class CurrentUser {
-	readonly id: string;
+declare class Notifications {
+	add(message: string): void;
 }
 declare class Transaction {
 	constructor(pool: DatabasePool);
@@ -339,7 +346,7 @@ declare class Stopwatch {
 }
 declare class CheckoutService {
 	constructor(
-		currentUser: CurrentUser,
+		notifications: Notifications,
 		orders: OrderRepository,
 		payments: PaymentClient,
 		stopwatch: Stopwatch,
@@ -353,6 +360,40 @@ export const checkout: CheckoutService = container.startScope().get("checkout");
 `;
 
 		expect(strictTypeErrors(source, "shop")).toEqual([]);
+	});
+
+	it("keeps every example of the anti-patterns page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/concepts/anti-patterns.md"),
+			"utf8",
+		);
+		const examples = [...page.matchAll(/```typescript\s*\n([\s\S]*?)```/g)].map(
+			(match) => match[1] ?? "",
+		);
+		// A namespace for each example lets two examples use the same names.
+		const source = `
+import { ContainerBuilder, interfaceToken, type ServiceContainer } from "../src";
+
+declare class TaxTable { readonly taxes: number }
+declare class DiscountList { readonly discounts: number }
+declare class CurrencyConverter { readonly currencies: number }
+declare class OrderRepository { readonly orders: number }
+declare class Mailer { readonly mails: number }
+declare class PaymentClient {
+	charge(amount: number): Promise<void>;
+}
+type Services = { payments: PaymentClient };
+
+${examples.map((example, index) => `namespace Example${index} {\n${example}}`).join("\n")}
+export const used = [ContainerBuilder, interfaceToken];
+export type Used = ServiceContainer<Services>;
+`;
+
+		// Each of the five anti-patterns has a wrong and a better example.
+		expect(examples).toHaveLength(10);
+		expect(page.match(/^:::danger\[Wrong\]/gm)).toHaveLength(5);
+		expect(page.match(/^:::tip\[Better\]/gm)).toHaveLength(5);
+		expect(strictTypeErrors(source, "anti-patterns")).toEqual([]);
 	});
 
 	it("states that constructor dependency keys are positional", () => {
@@ -433,61 +474,68 @@ export const checkout: CheckoutService = container.startScope().get("checkout");
 		expect(violations).toEqual([]);
 	});
 
-	it("keeps the advanced request-scope example type-safe", () => {
-		const markdown = readFileSync(
-			join(repositoryRoot, "docs", "concurrency-patterns.md"),
+	it("keeps the examples of the concurrency page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/concurrency.md"),
 			"utf8",
 		);
-		const example = codeBlockAfter(
-			markdown,
-			"### Advanced Request Scope Pattern:",
+		const examples = [...page.matchAll(/```typescript\s*\n([\s\S]*?)```/g)].map(
+			(match) => match[1] ?? "",
 		);
+		const only = (text: string): string => {
+			const found = examples.filter((example) => example.includes(text));
+			expect(found, text).toHaveLength(1);
+			// The imports stand once at the top of the source.
+			return (found[0] ?? "").replace(/^import .*\n/gm, "");
+		};
+		const stock = examples.filter((example) => example.includes("class Stock"));
+		expect(stock).toHaveLength(2);
 		const source = `
+/// <reference types="node" />
+import { parentPort, Worker } from "node:worker_threads";
 import { ContainerBuilder } from "../src";
 
-class Logger {}
-class Database {
-    constructor(readonly logger: Logger) {}
+declare class Logger { log(message: string): void }
+declare class ReportService {
+	constructor(logger: Logger);
+	create(month: string): Promise<{ total: number }>;
 }
-class UserService {
-    constructor(
-        readonly database: Database,
-        readonly logger: Logger,
-    ) {}
+declare class Importer {
+	run(file: string): Promise<void>;
 }
 
-const rootContainer = new ContainerBuilder()
-    .registerSingleton("Logger", Logger)
-    .registerSingleton("Database", Database, ["Logger"])
-    .registerScoped("UserService", UserService, ["Database", "Logger"])
-    .build();
-
-interface RequestContext {
-    requestId: string;
-    userId: string | undefined;
-    requestTime: number;
+${only("// container.ts")}
+export namespace WorkerFile {
+${only("// worker.ts")}
 }
-interface ExampleRequest {
-    headers: Record<string, string | string[] | undefined>;
-    requestContext: RequestContext;
-    services: ReturnType<typeof rootContainer.startScope>;
+export namespace MainFile {
+${only("// main.ts").replaceAll("import.meta.url", '"file:///main.js"')}
 }
-interface ExampleResponse {
-    once(event: "close", callback: () => void): void;
+export namespace Jobs {
+	declare const files: string[];
+	const container = new ContainerBuilder()
+		.registerScoped("importer", Importer)
+		.build();
+	export async function run(): Promise<void> {
+${only("Promise.all(files")}
+	}
 }
-declare const app: {
-    use(callback: (
-        request: ExampleRequest,
-        response: ExampleResponse,
-        next: () => void,
-    ) => void): void;
-};
-declare function generateId(): string;
-
-${example}
+${stock.map((example, index) => `export namespace Stock${index} {\nexport ${example}}`).join("\n")}
 `;
 
-		expect(strictTypeErrors(source, "advanced-request-scope")).toEqual([]);
+		expect(strictTypeErrors(source, "concurrency-page")).toEqual([]);
+	});
+
+	it("cannot copy a container or a scope to another thread", () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("value", () => ({ id: 1 }))
+			.build();
+
+		for (const shared of [container, container.startScope()]) {
+			expect(() => structuredClone(shared)).toThrow(
+				expect.objectContaining({ name: "DataCloneError" }),
+			);
+		}
 	});
 
 	it("keeps the multiple-container README example type-safe", () => {

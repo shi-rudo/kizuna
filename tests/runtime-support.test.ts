@@ -24,7 +24,7 @@ function compareVersions(a: Version, b: Version): number {
 }
 
 // Returns every fixed node-version value of a workflow, matrix entries included.
-const runtimesPage = "docs/src/content/docs/guides/runtimes-and-concurrency.md";
+const runtimesPage = "docs/src/content/docs/guides/runtimes.md";
 
 function workflowNodeVersions(file: string): string[] {
 	const workflow = read(".github", "workflows", file);

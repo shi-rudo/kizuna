@@ -68,7 +68,9 @@ lifetimes. Then the code must also answer these questions:
 - Does a shared object hold an object of a request that already ended?
 
 A container answers them from a list of registrations. In this example,
-`SignupService` also stores the user in a transaction of the request:
+`SignupService` also stores the user in a transaction of the request. A transaction
+is a group of database changes that succeed or fail together. It uses a connection
+from a pool, which keeps a few open database connections for all requests:
 
 ```typescript
 const container = new ContainerBuilder()
@@ -83,12 +85,13 @@ const container = new ContainerBuilder()
 Kizuna uses this list for four tasks:
 
 - It creates each service when a consumer first needs it. The
-  [lifetime](/kizuna/guides/service-lifetimes/) decides how long Kizuna shares it.
+  [lifetime](/kizuna/concepts/service-lifetimes/) decides how long Kizuna shares it.
 - It gives each request its own [scope](/kizuna/guides/scopes/).
 - It [cleans up](/kizuna/guides/disposal/) consumers before their dependencies.
   For this, a service such as `DatabasePool` needs a `dispose()` method.
 - It [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
-  singleton that holds a scoped service.
+  shared service that holds a service of one request. In a cycle, two services need
+  each other, so Kizuna can create neither of them.
 
 Your classes do not change. They have normal constructors and no decorators, and
 they do not import Kizuna. You can still create them by hand, for example in a
@@ -131,11 +134,17 @@ becomes hard to maintain.
 - **Lookups at runtime.** Kizuna cannot validate a lookup inside a factory that
   you do not [declare](/kizuna/guides/factories/#dependencies).
 
-## One rule to keep
+## Is dependency injection an anti-pattern?
 
-Resolve services at the edge of the application, for example in a request handler
-or at startup. Do not pass the container into your services so that they can look
-up what they need. That hides the dependencies again, and a test must then build
-a whole container.
+No. A class that receives its dependencies as constructor parameters is normal
+code. But some ways to use a container are anti-patterns, and most of the
+criticism is about them. The most important one is a container that your services
+use to look up what they need. Read
+[Anti-patterns](/kizuna/concepts/anti-patterns/) for the list.
 
-Continue with the [Quick Start](/kizuna/quick-start/).
+One part of the criticism is true for each container: it adds indirection and new
+rules. If these [costs](#what-it-costs) are higher than the benefit, connect the
+objects by hand.
+
+To try Kizuna, use the [Quick Start](/kizuna/quick-start/). To choose how long a
+service lives, read [Service lifetimes](/kizuna/concepts/service-lifetimes/).

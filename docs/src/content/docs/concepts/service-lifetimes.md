@@ -13,7 +13,8 @@ who cleans them up. You choose it with the name of the registration method.
 The container creates one instance, and the whole application shares it. All
 scopes get this same instance.
 
-The instance lives until you dispose the root container. Kizuna then cleans it
+The instance lives until you dispose the root container. That is the container that
+`build()` returns. Kizuna then cleans it
 up. Many requests use it at the same time, so it must not hold the data of one
 request.
 
@@ -61,7 +62,7 @@ needed.
 | Use case | Why |
 | --- | --- |
 | Configuration | The values do not change while the program runs. |
-| Database connection pool | All requests share its connections. With one pool for each request, the database can run out of connections. Cloudflare Workers is [an exception](#serverless-and-edge-platforms). |
+| Database connection pool | A pool keeps a few open connections and lends them to the requests, because a new connection takes time. All requests share them. With one pool for each request, the database can run out of connections. Cloudflare Workers is [an exception](#serverless-and-edge-platforms). |
 | Logger | All services write to the same output, and the logger holds no data of a request. |
 | Client for an external service, for example a payment provider | The client holds the API key of your application, but no data of a user. |
 | Cache for shared data, for example a product catalog | All users see the same data. The next request can use the cache only if the cache outlives the first request. |
@@ -72,7 +73,8 @@ needed.
 | Use case | Why |
 | --- | --- |
 | Current user or request context | Each request can come from another user. In a singleton, one user can see the data of another user. |
-| Database transaction | All changes of one request succeed or fail together. Two requests must not share a transaction. |
+| Service that collects data during a request, for example messages for an email | The data belongs to one request. In a singleton, one request can send the messages of another request. |
+| Database transaction | It groups the changes of one request, so that all of them succeed or all of them fail. Two requests must not share a transaction. |
 | Repository that uses the transaction | It must write through the transaction of its own request. |
 | Service that handles a request, for example a checkout | It often has no data of its own, but it uses scoped services. |
 | Logger that adds the request ID | The ID belongs to one request. This logger can use the singleton logger for the output. |
@@ -119,17 +121,14 @@ const container = new ContainerBuilder()
   // Transient: each consumer measures its own time
   .registerTransient('stopwatch', Stopwatch)
 
-  // Scoped: each request has its own user and its own transaction
-  .registerScoped('currentUser', CurrentUser)
+  // Scoped: each request has its own transaction and its own messages
   .registerScoped('transaction', Transaction, ['pool'])
   .registerScoped('orders', OrderRepository, ['transaction'])
+  .registerScoped('notifications', Notifications)
   .registerScoped(
     'checkout',
     CheckoutService,
-    ['currentUser',
-    'orders',
-    'payments',
-    'stopwatch'],
+    ['notifications', 'orders', 'payments', 'stopwatch'],
   )
   .build();
 ```
@@ -163,8 +162,14 @@ that order, and the order of Anna stays.
 ## Serverless and edge platforms
 
 A serverless platform starts and stops instances of your application when it
-needs them. Each instance has its own root container. A singleton is then one
-instance for each of them, not one for the whole application.
+needs them. An instance is one running copy of your code with its own memory. Each
+instance has its own root container. A singleton is then one object for each
+instance, not one for the whole application.
+
+An edge platform is a serverless platform that runs your code in many places, near
+the users. The platforms use different names for an instance. Lambda calls it an
+execution environment. Cloudflare Workers calls it an isolate, a small separate
+JavaScript environment. Many isolates run in one process.
 
 | Platform | One singleton for each | Requests at the same time | Database access |
 | --- | --- | --- | --- |
@@ -187,10 +192,10 @@ These rules follow:
 - **Dispose the scope of each request.** On AWS Lambda, await the disposal before
   the handler returns. On Cloudflare Workers, pass it to `ctx.waitUntil()`.
 - **On Cloudflare Workers, register a database client as scoped.** There,
-  a request cannot use an I/O object that a different request created. Examples
-  are a connection and a stream.
+  a request cannot use an I/O object that a different request created. An I/O object
+  reads or writes data outside your code, for example a connection or a stream.
 
-[Runtimes and concurrency](/kizuna/guides/runtimes-and-concurrency/) shows the
+[Runtimes](/kizuna/guides/runtimes/) shows the
 code for each platform.
 
 ## Dependencies between lifetimes

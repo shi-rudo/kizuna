@@ -1,0 +1,18 @@
+/* The boxes for a wrong example (danger) and a better example (tip). */
+.starlight-aside--danger {
+	background-color: color-mix(
+		in srgb,
+		var(--sl-color-red-low) 40%,
+		transparent
+	);
+}
+
+.starlight-aside--tip {
+	--sl-color-asides-text-accent: var(--sl-color-green-high);
+	--sl-color-asides-border: var(--sl-color-green);
+	background-color: color-mix(
+		in srgb,
+		var(--sl-color-green-low) 40%,
+		transparent
+	);
+}
