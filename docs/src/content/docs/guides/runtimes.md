@@ -78,14 +78,10 @@ CI does not run Kizuna in these environments:
 
 If you use one of them, run your own tests there before production use.
 
-### Build target and size
+### Build target
 
 The package build target is `esnext`. A consumer must transform this output for
 an older JavaScript target.
-
-The root entry with all exports is about 14 KiB after minification and gzip. CI
-fails when the package exceeds one of its
-[size budgets](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md#package-size).
 
 Read the
 [feature evidence matrix](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)

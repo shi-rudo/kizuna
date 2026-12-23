@@ -37,7 +37,6 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | CI covers Node.js, Bun, Deno, a packed Vite consumer build, and workerd through Miniflare. | [CI workflow](../.github/workflows/ci.yml), [package E2E workflow](../.github/workflows/e2e.yml), [built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), and [workerd tests](../tests/edge-compat.test.ts) | CI does not run a browser, Vercel Edge, Deno Deploy, a Bun version other than `1.5.0`, a Deno version other than `2.9.8`, or Node.js before 22.12. The Bun and Deno jobs run on Linux only. |
 | An optional listener receives typed diagnostic events, including cleanup failures that no caller waits for. | [Diagnostics tests](../tests/diagnostics.test.ts) and [diagnostics type tests](../tests/diagnostics.test-d.ts) | Events carry no durations, a cache hit produces no event, `DISPOSABLE_TRANSIENT` does not wait for a Promise value, `UNDECLARED_DEPENDENCY` counts only the lookups until a factory returns, and Kizuna never writes events to the console. |
 | A consumer bundle that imports only `interfaceToken` keeps none of the container, resolution, diagnostics, validation, or borrowing code. | [Tree-shaking test](../tests/tree-shaking.test.ts), [package E2E workflow](../.github/workflows/e2e.yml), and [tree-shaking check](../tests/fixtures/check-tree-shaking.mjs) | The test uses the Vite version that the repository pins, and the E2E workflow uses the current Vite release. Both build one partial import. Another bundler or another import can keep more code. |
-| The package stays within the [size budgets](#package-size). | [Package contents tests](../tests/package-contents.test.ts) | The budgets measure the Kizuna package. A consumer bundle also contains application code, and the tarball size can vary with the npm version. |
 | Pull-request workflows run the listed gates for release-candidate changes. | [CI workflow](../.github/workflows/ci.yml) and [E2E workflow](../.github/workflows/e2e.yml) | The gates do not prove application fitness, load capacity, security, or production readiness. |
 
 ## Quality gates
@@ -156,75 +155,3 @@ The values were measured on 2026-12-08:
 - `src/core/scopes/**`: 100 % for each measure
 - `src/core/services/**`: 97.1 % statements, 87.2 % branches, 100 %
   functions, 96.9 % lines
-
-## Package size
-
-The [package contents tests](../tests/package-contents.test.ts) measure the
-built package in every CI run. A test fails when a value exceeds its budget.
-
-The values were measured on 2026-12-13, after the shutdown fixes for aliases and scopes.
-
-- Root entry, minified ESM, gzip: 11.66 KiB, budget 14 KiB
-- Shipped `dist/index.mjs`, gzip: 26.6 KiB, budget 32 KiB
-- Packed tarball: 250.9 KiB, budget 320 KiB
-- Unpacked package: 1122.2 KiB, budget 1408 KiB
-
-Only the minified root entry has a strict budget. This value is the code that
-a consumer bundle receives, and it matters most in edge runtimes. A raise of
-this budget needs the approval of a maintainer, in a change of its own. A
-feature change does not raise it.
-
-On 2026-12-08, a maintainer raised this budget from 10 KiB to 11 KiB. The
-fixes for disposal order, factory dependencies, and shutdown after
-`1.0.0-rc.12` need more code than the 26 bytes that were left.
-
-On 2026-12-13, a maintainer raised it again, from 11 KiB to 12 KiB. The
-release-gate audit found two release blockers and two more bugs in disposal
-and in the injected factory form. Their fixes need more code than the bytes
-that were left.
-
-On 2026-12-16, a maintainer raised it again, from 12 KiB to 12.5 KiB. The
-follow-up audit for 1.0 found three more bugs: the root shared scoped values,
-a value that a factory returned after an `await` was cleaned up by the wrong
-owner, and the lookups of a transient service did not order cleanup. Their
-fixes need about 340 bytes, and Bun compresses the bundle about 110 bytes
-larger than Node.js.
-
-On 2026-12-16, a maintainer raised it again, from 12.5 KiB to 13 KiB, for the
-remaining fixes of the follow-up audit: the cleanup of what an aborted
-disposal leaves behind, instances of thenable classes, and the cleanup order
-of transient lookups.
-
-On 2026-12-16, a maintainer raised it again, from 13 KiB to 13.5 KiB, for
-the last fixes before 1.0: the `UNDECLARED_DEPENDENCY` diagnostic event, and
-a scope whose lookups run opposite to those of another scope.
-
-On 2026-12-22, a maintainer raised it again, from 13.5 KiB to 14 KiB, for a
-fix from the audit of `1.0.0-rc.16`: alias detection hid an ignored rejection
-of a cached factory Promise. The fix needs about 45 bytes, and 4 bytes were
-left under Bun.
-
-On 2026-12-16, a maintainer also raised the packed tarball budget from
-288 KiB to 320 KiB, and the unpacked package budget from 1280 KiB to
-1408 KiB, for the code, the declarations, and the documentation of the last
-fixes before 1.0. The source maps contain the source twice, so each line of
-source counts more than once.
-
-On 2026-12-17, a maintainer raised the shipped bundle budget from 30 KiB to
-31 KiB, for builder modules (`include()`). The shipped bundle keeps the
-declaration comments, which are about a third of its size, and it had 121
-bytes left.
-
-On 2026-12-22, a maintainer raised it to 32 KiB, for the delivery tracking of
-cached Promises after a failed resolution.
-
-The other three budgets are 25 % above the values of 2026-11-16. Most of these
-values are source maps, comments, the README, and the agent skill. These
-budgets catch an unexpected jump, for example a file that the package includes
-by mistake. The tests for the published file list also protect against such
-files.
-
-The minified value comes from an esbuild build of the root entry with all
-exports. A consumer bundle that uses fewer exports can be smaller. The unpacked
-package also contains the source maps, the type declarations, the README, and
-the agent skill.
