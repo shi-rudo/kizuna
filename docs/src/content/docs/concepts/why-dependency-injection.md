@@ -131,12 +131,59 @@ becomes hard to maintain.
 - **Lookups at runtime.** Kizuna cannot validate a lookup inside a factory that
   you do not [declare](/kizuna/guides/factories/#dependencies).
 
-## One rule to keep
+## Is dependency injection an anti-pattern?
 
-Resolve services at the edge of the application, for example in a request handler
-or at startup. Do not pass the container into your services so that they can look
-up what they need. That hides the dependencies again, and a test must then build
-a whole container.
+No. A class that receives its dependencies as constructor parameters is normal
+code. But some ways to use a container are anti-patterns, and most of the
+criticism is about them.
+
+### The container as a service locator
+
+This class receives the container and looks up what it needs:
+
+```typescript
+class CheckoutService {
+  constructor(private readonly container: ServiceContainer<Services>) {}
+
+  async placeOrder(amount: number): Promise<void> {
+    await this.container.get('payments').charge(amount);
+  }
+}
+```
+
+The constructor hides the dependency. A reader must search the methods for it,
+and a test must build a whole container. `build()` cannot check the lookup. A
+global container that each file imports has the same problems.
+
+Ask for the dependency itself:
+
+```typescript
+class CheckoutService {
+  constructor(private readonly payments: PaymentClient) {}
+
+  async placeOrder(amount: number): Promise<void> {
+    await this.payments.charge(amount);
+  }
+}
+```
+
+Call `get()` only at the edge of the application, for example in a request
+handler or at startup. A [factory](/kizuna/guides/factories/#dependencies) can
+also receive the container. Use that form only if the factory chooses a key at
+runtime.
+
+### Other anti-patterns
+
+| Anti-pattern | Problem | Instead |
+| --- | --- | --- |
+| An interface for each class | With one implementation, it is only one more name to read. | Register the class. Add an interface when a second implementation needs it. |
+| A class with many dependencies | The class does too much. Dependency injection makes this visible, but it is not the cause. | Split the class. Do not hide the dependencies in a container or in one large object. |
+| Everything in the container | Pure functions and simple data objects get keys and lifetimes that they do not need. | Import the function, or create the object with `new`. |
+| Request data in a singleton | One user can see the data of another user. | Use a [scoped service](/kizuna/concepts/service-lifetimes/#scoped). |
+
+One part of the criticism is true for each container: it adds indirection and new
+rules. If these [costs](#what-it-costs) are higher than the benefit, connect the
+objects by hand.
 
 To try Kizuna, use the [Quick Start](/kizuna/quick-start/). To choose how long a
 service lives, read [Service lifetimes](/kizuna/concepts/service-lifetimes/).
