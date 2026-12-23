@@ -1548,22 +1548,25 @@ extended. Do not create two variants from one builder. Read
 
 #### Constructor Registration Methods
 
+The class and interface methods take the dependency keys as one array after the
+class, for example `registerScoped('userService', UserService, ['db', 'logger'])`.
+
 ```typescript
 // Singleton lifetime
 .registerSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
-.registerSingletonInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, [implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.registerSingletonInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
 .registerSingletonFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerSingletonFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 
 // Scoped lifetime (one instance per scope)
-.registerScoped<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
-.registerScopedInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, [implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.registerScoped<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerScopedInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
 .registerScopedFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerScopedFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 
 // Transient lifetime (new instance every time)
-.registerTransient<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
-.registerTransientInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, [implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.registerTransient<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerTransientInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
 .registerTransientFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerTransientFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 ```
@@ -1575,8 +1578,8 @@ extended. Do not create two variants from one builder. Read
 ```typescript
 // Append services under a shared key (resolved via getAll())
 .addSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
-.addScoped<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
-.addTransient<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.addScoped<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
+.addTransient<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
 .addSingletonFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .addSingletonFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 .addScopedFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
