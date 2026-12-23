@@ -499,6 +499,33 @@ export class Container<TRegistry extends ServiceRegistry>
 		return scope;
 	}
 
+	async runInScope<T>(
+		work: (scope: ServiceContainer<TRegistry>) => T,
+	): Promise<Awaited<T>> {
+		const scope = this.startScope();
+		let result: Awaited<T>;
+		try {
+			result = await work(scope);
+		} catch (error) {
+			// The caller gets the error of the work, so only the listener can
+			// report a cleanup that fails too.
+			await scope.disposeAsync().catch(({ failures }: DisposalError) => {
+				for (const failure of failures) {
+					this.diagnostics.unawaitedFailureSink(
+						{
+							getName: () => failure.serviceKey,
+							getLifetime: () => failure.lifetime,
+						},
+						failure.operation,
+					)(failure.error);
+				}
+			});
+			throw error;
+		}
+		await scope.disposeAsync();
+		return result;
+	}
+
 	/**
 	 * Creates a restricted resolver for one directly owned root singleton.
 	 * @internal

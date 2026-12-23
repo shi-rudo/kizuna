@@ -77,6 +77,24 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	startScope(): ServiceContainer<TRegistry>;
 
 	/**
+	 * Runs `work` in a new scope and disposes the scope when the work is
+	 * complete, also when it fails.
+	 *
+	 * The scope ends before the returned Promise settles. Do not return a scoped
+	 * service, or a stream that still reads from one.
+	 *
+	 * If the work fails, the Promise rejects with the error of the work. A
+	 * cleanup that also fails then goes to `UNAWAITED_CLEANUP_FAILED`. If only
+	 * the cleanup fails, the Promise rejects with a `DisposalError`.
+	 *
+	 * @param work - Receives the scope. It can be sync or async.
+	 * @returns The awaited result of the work
+	 */
+	runInScope<T>(
+		work: (scope: ServiceContainer<TRegistry>) => T,
+	): Promise<Awaited<T>>;
+
+	/**
 	 * Disposes of all services and cleans up resources.
 	 *
 	 * The container invokes consumer cleanup before dependency cleanup.

@@ -124,6 +124,7 @@ interface ServiceContainer<TRegistry> {
   // K: a key from add*(); TRegistry[K] is MultiRegistration<T>
   getAll<K extends keyof TRegistry>(key: K): T[];                        // Resolve all services of the key
   startScope(): ServiceContainer<TRegistry>;                  // Create new scope
+  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
   dispose(): void;                                            // Synchronous cleanup
   disposeAsync(options?: DisposeAsyncOptions): Promise<void>; // Await async cleanup; options.signal stops the wait
   [Symbol.dispose](): void;                                   // TC39 `using` syntax

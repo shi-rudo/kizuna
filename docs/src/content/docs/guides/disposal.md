@@ -15,6 +15,38 @@ A container can [borrow](/kizuna/guides/modules-and-containers/#several-containe
 singleton from another container. This page calls the first one the borrower and the
 second one the source. Only the source cleans the borrowed singleton.
 
+## When to dispose
+
+You dispose a scope or a container, never a single service from it. Other services can
+still use that service.
+
+- **Dispose a scope** when its work is complete. This closes the scoped services of
+  this scope. The singletons stay open.
+- **Dispose the root container** once, when the application stops. This closes the
+  singletons.
+
+The situation decides which way is the best:
+
+| Situation | Use |
+| --- | --- |
+| One function does all the work, for example a job, a message, or a script. | [`runInScope()`](/kizuna/guides/scopes/#run-work-in-a-scope) |
+| A block of code needs a scope, and you do not want an extra function. | [`await using`](#await-using) |
+| A request handler or a middleware needs its own handling of cleanup errors. | [`disposeAsync()` in `finally`](/kizuna/guides/scopes/#http-requests) |
+| A response is a stream. | [`disposeAsync()` in `finally` of the stream](/kizuna/guides/scopes/#streaming-responses) |
+| The application stops. | [`disposeAsync()` on the root container](/kizuna/guides/scopes/#shut-down-a-server), after all scopes |
+| All cleanup hooks are synchronous, and the code cannot wait. | [`dispose()`](#choose-the-disposal-api) |
+| A test is complete. | `disposeAsync()` in `afterEach` |
+
+A short script also needs the disposal of its root container. An open database
+connection can keep the process alive, and data in a buffer can get lost.
+
+You dispose nothing in these cases:
+
+- **Transient services:** the container does not track them. The code that gets the
+  service closes it.
+- **[Borrowed singletons](/kizuna/guides/modules-and-containers/#several-containers):**
+  only the container that owns the singleton closes it.
+
 ## Transient values
 
 If a resolution fails, Kizuna does not clean up the transient values that it

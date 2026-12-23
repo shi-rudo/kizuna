@@ -117,12 +117,9 @@ the customer import finishes first and commits, it saves half of the products.
 Each import has its own scope, and therefore its own transaction.
 
 ```typescript
-async function importFile(file: string): Promise<void> {
-  await using scope = container.startScope();
-  await scope.get('importer').run(file);
-}
-
-await Promise.all(files.map((file) => importFile(file)));
+await Promise.all(
+  files.map((file) => container.runInScope((scope) => scope.get('importer').run(file))),
+);
 ```
 :::
 
@@ -214,8 +211,7 @@ import { buildContainer } from './container.js';
 const container = buildContainer();
 
 parentPort?.on('message', async (month: string) => {
-  await using scope = container.startScope();
-  const report = await scope.get('reports').create(month);
+  const report = await container.runInScope((scope) => scope.get('reports').create(month));
   parentPort?.postMessage(report);
 });
 ```

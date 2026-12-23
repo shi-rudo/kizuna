@@ -10,6 +10,14 @@ Request scoping creates a fresh set of scoped service instances per request whil
 2. Use `scope.get()` / `scope.getAll()` to resolve services within the request.
 3. Call `await scope.disposeAsync()` in `finally`, after the work of the handler has finished.
 
+When one function does all the work, for example a job or a queue message, `runInScope()` does these steps. It awaits the work and always disposes the scope:
+
+```typescript
+await container.runInScope((scope) => scope.get('importer').run(file));
+```
+
+Do not return a scoped service or a stream from it, because the scope ends before the Promise settles. If the work and the cleanup both fail, the Promise rejects with the error of the work, and the diagnostics listener receives the cleanup failure as `UNAWAITED_CLEANUP_FAILED`.
+
 Scoped services share one instance within the scope. Different scopes get different instances. Singletons are shared across all scopes.
 
 Resolve scoped services only from a scope. By default, the root container throws a `ScopeRequiredError` (`code: 'SCOPE_REQUIRED'`) when it resolves a scoped service, also through a transient service or `getAll()`. Code outside a request, such as a background job, a queue consumer, or a script, starts its own scope too. `build({ rootScopedServices: 'allow' })` lets the root keep one value of each scoped service until the root is disposed. Every caller of the root shares that value.

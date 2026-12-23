@@ -517,16 +517,43 @@ export namespace Jobs {
 		.registerScoped("importer", Importer)
 		.build();
 	export async function shared(): Promise<void> {
-${only("=> scope.get('importer')")}
+${only("await using scope")}
 	}
 	export async function separate(): Promise<void> {
-${only("=> importFile(file)")}
+${only("container.runInScope((scope) => scope.get('importer')")}
 	}
 }
 ${stock.map((example, index) => `export namespace Stock${index} {\nexport ${example}}`).join("\n")}
 `;
 
 		expect(strictTypeErrors(source, "concurrency-page")).toEqual([]);
+	});
+
+	it("keeps the scope examples of the scopes page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/scopes.md"),
+			"utf8",
+		);
+		const source = `
+import { ContainerBuilder } from "../src";
+
+declare class ReportService {
+	create(month: string): Promise<{ total: number }>;
+}
+const container = new ContainerBuilder()
+	.registerScoped("reports", ReportService)
+	.build();
+
+export async function run(): Promise<number> {
+${codeBlockAfter(page, "## Run work in a scope")}
+	return report.total;
+}
+export async function manual(): Promise<void> {
+${codeBlockAfter(page, "## Start and end a scope yourself")}
+}
+`;
+
+		expect(strictTypeErrors(source, "scopes-page")).toEqual([]);
 	});
 
 	it("cannot copy a container or a scope to another thread", () => {
