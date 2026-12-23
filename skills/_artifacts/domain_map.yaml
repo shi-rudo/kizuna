@@ -108,12 +108,12 @@ skills:
           disables this fail-fast contract and leaves errors to resolution.
         wrong_pattern: |
           const container = new ContainerBuilder()
-            .registerSingleton('UserService', UserService, 'Database')
+            .registerSingleton('UserService', UserService, ['Database'])
             .build({ validation: 'deferred' });
         correct_pattern: |
           const container = new ContainerBuilder()
             .registerSingleton('Database', Database)
-            .registerSingleton('UserService', UserService, 'Database')
+            .registerSingleton('UserService', UserService, ['Database'])
             .build();
         source: 'container-builder.ts build()'
         priority: 'CRITICAL'
@@ -128,13 +128,13 @@ skills:
         wrong_pattern: |
           new ContainerBuilder()
             .registerScoped('requestContext', RequestContext)
-            .registerSingleton('userService', UserService, 'requestContext')
+            .registerSingleton('userService', UserService, ['requestContext'])
             .build();
           // userService holds the FIRST request's context forever
         correct_pattern: |
           new ContainerBuilder()
             .registerScoped('requestContext', RequestContext)
-            .registerScoped('userService', UserService, 'requestContext')
+            .registerScoped('userService', UserService, ['requestContext'])
             .build();
           // Both are scoped — each request gets fresh instances
         source: 'maintainer interview'
@@ -155,7 +155,7 @@ skills:
             return new UserService(db, logger);
           })
         correct_pattern: |
-          .registerSingleton('UserService', UserService, 'Database', 'Logger')
+          .registerSingleton('UserService', UserService, ['Database', 'Logger'])
         source: 'maintainer interview'
         priority: 'HIGH'
         status: 'active'
@@ -206,7 +206,7 @@ skills:
           }
 
           new ContainerBuilder()
-            .registerSingleton('UserService', UserService, 'Database')
+            .registerSingleton('UserService', UserService, ['Database'])
             .build();
         source: 'maintainer interview'
         priority: 'HIGH'
@@ -272,7 +272,7 @@ skills:
         correct_pattern: |
           const Database = interfaceToken<IDatabase>()('IDatabase')
           new ContainerBuilder()
-            .registerSingletonInterface(Database, PostgreSQLDatabase, 'Logger')
+            .registerSingletonInterface(Database, PostgreSQLDatabase, ['Logger'])
             .registerSingletonFactory('Config', (provider) => ({ ... }))
           // registerInstance() and reset() do not exist on scopes
           // For request-specific data, register a scoped factory instead

@@ -72,7 +72,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)              // Shared across all requests
   .registerScoped('RequestContext', RequestContext) // Unique per request
-  .registerScoped('UserService', UserService, 'Logger', 'RequestContext')
+  .registerScoped('UserService', UserService, ['Logger', 'RequestContext'])
   .build();
 
 type RequestScope = ReturnType<typeof container.startScope>;
@@ -220,8 +220,8 @@ const container = new ContainerBuilder()
     const config = container.get('Config');
     return createConnection(config.databaseUrl);
   }, 'Config')
-  .registerScoped('UserRepository', UserRepository, 'Connection')
-  .registerScoped('OrderRepository', OrderRepository, 'Connection')
+  .registerScoped('UserRepository', UserRepository, ['Connection'])
+  .registerScoped('OrderRepository', OrderRepository, ['Connection'])
   .build();
 
 type TransactionScope = ReturnType<typeof container.startScope>;

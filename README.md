@@ -58,8 +58,8 @@ class UserService {
 // Register services with inferred registry types
 const container = new ContainerBuilder()
   .registerSingleton('logger', Logger)                      // Type: Logger ✨
-  .registerSingleton('db', DatabaseService, 'logger')       // Typed dependency key
-  .registerScoped('userService', UserService, 'db', 'logger')
+  .registerSingleton('db', DatabaseService, ['logger'])     // Typed dependency key
+  .registerScoped('userService', UserService, ['db', 'logger'])
   .build();
 
 // Resolve a scoped service from a scope, for example one scope per request
@@ -86,6 +86,9 @@ inference continues across the builder chain.
 
 For services with constructor dependencies:
 
+Pass the dependency keys as one array after the class. Omit the array when the
+constructor needs no argument.
+
 Dependency keys are positional. The first key provides the first constructor
 parameter. The second key provides the second constructor parameter.
 
@@ -107,8 +110,8 @@ Any declared parameter tuple is valid. Different overload result types produce a
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('Config', ConfigService)
-  .registerScoped('UserService', UserService, 'Config')      // 'Config' must provide the first parameter type
-  .registerTransient('EmailService', EmailService, 'Config')
+  .registerScoped('UserService', UserService, ['Config']) // 'Config' must provide the first parameter type
+  .registerTransient('EmailService', EmailService, ['Config'])
   .build();
 
 // IDE suggests: 'Config', 'UserService', 'EmailService'
@@ -116,7 +119,7 @@ const scope = container.startScope();
 const userService = scope.get('UserService'); // Type: UserService ✨
 ```
 
-If an existing registration fails compilation, read the [typed constructor dependency migration](./docs/migrations/typed-constructor-dependencies.md).
+If an existing registration fails compilation, read the [key array migration](./docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](./docs/migrations/typed-constructor-dependencies.md).
 
 ### 🎯 **Interface Registration** (For Abstractions)
 
@@ -160,8 +163,8 @@ const Cache = interfaceToken<ICache>()('Cache');
 
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingletonInterface(EmailService, SMTPEmailService, 'Logger')
-  .registerScopedInterface(Cache, RedisCache, 'Logger')
+  .registerSingletonInterface(EmailService, SMTPEmailService, ['Logger'])
+  .registerScopedInterface(Cache, RedisCache, ['Logger'])
   .build();
 
 const emailService = container.get(EmailService); // Type: IEmailService ✨
@@ -381,12 +384,12 @@ const container = new ContainerBuilder()
   .registerSingletonFactory('Database', () => createConnection())
   
   // Scoped services (shared within scope, new per scope)
-  .registerScoped('RequestContext', RequestContext, LoggerService)
-  .registerScopedInterface(Cache, MemoryCache, LoggerService)
+  .registerScoped('RequestContext', RequestContext, [LoggerService])
+  .registerScopedInterface(Cache, MemoryCache, [LoggerService])
   .registerScopedFactory('RequestId', () => crypto.randomUUID())
   
   // Transient services (new instance every time)
-  .registerTransient('EmailService', EmailService, LoggerService)
+  .registerTransient('EmailService', EmailService, [LoggerService])
   .registerTransientInterface(Validator, DefaultValidator)
   .registerTransientFactory('Timestamp', () => Date.now())
   
@@ -401,7 +404,7 @@ const EmailService = interfaceToken<IEmailService>()('EmailService');
 
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingletonInterface(EmailService, SMTPEmailService, 'Logger')
+  .registerSingletonInterface(EmailService, SMTPEmailService, ['Logger'])
   .build();
 
 container.get(EmailService); // IEmailService
@@ -437,7 +440,7 @@ const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
 
   // Constructor-based multi-registration with dependencies
-  .addSingleton('middleware', AuthMiddleware, 'Logger')
+  .addSingleton('middleware', AuthMiddleware, ['Logger'])
   .addSingleton('middleware', LoggingMiddleware)
 
   // Factory-based multi-registration
@@ -467,7 +470,7 @@ class EventBus {
 const container = new ContainerBuilder()
   .addSingleton('handlers', HandlerA)
   .addSingleton('handlers', HandlerB)
-  .registerSingleton('bus', EventBus, 'handlers') // receives [HandlerA, HandlerB]
+  .registerSingleton('bus', EventBus, ['handlers']) // receives [HandlerA, HandlerB]
   .registerSingletonFactory('count', ['handlers'], (handlers) => handlers.length)
   .build();
 ```
@@ -490,7 +493,7 @@ Kizuna provides compile-time checks for registered keys and service values.
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingleton('UserService', UserService, 'Logger')
+  .registerSingleton('UserService', UserService, ['Logger'])
   .build();
 
 // ❌ TypeScript Error: 'NonExistent' doesn't exist in registry
@@ -512,7 +515,7 @@ other values.
 
 ```javascript
 const builder = new ContainerBuilder()
-  .registerSingleton('Service', SomeService, 'MissingDependency');
+  .registerSingleton('Service', SomeService, ['MissingDependency']);
 
 const issues = builder.validate();
 // [{
@@ -592,10 +595,10 @@ class EmailService {
 const builder = new ContainerBuilder()
   .registerSingleton('logger', Logger)
   .registerSingleton('mailer', MailService)
-  .registerScoped('emailService', EmailService, 'logger', 'mailer');
+  .registerScoped('emailService', EmailService, ['logger', 'mailer']);
 
 // TypeScript error: 'mailer' does not provide the Logger parameter.
-builder.registerScoped('brokenEmailService', EmailService, 'mailer', 'logger');
+builder.registerScoped('brokenEmailService', EmailService, ['mailer', 'logger']);
 ```
 
 This check applies to `registerSingleton`, `registerScoped`,
@@ -667,7 +670,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)              // Shared across all requests
   .registerScoped('RequestContext', RequestContext) // Unique per request
-  .registerScoped('UserService', UserService, 'Logger', 'RequestContext')
+  .registerScoped('UserService', UserService, ['Logger', 'RequestContext'])
   .build();
 
 type RequestScope = ReturnType<typeof container.startScope>;
@@ -807,8 +810,8 @@ const container = new ContainerBuilder()
     const config = container.get('Config');
     return createConnection(config.databaseUrl);
   }, 'Config')
-  .registerScoped('UserRepository', UserRepository, 'Connection')
-  .registerScoped('OrderRepository', OrderRepository, 'Connection')
+  .registerScoped('UserRepository', UserRepository, ['Connection'])
+  .registerScoped('OrderRepository', OrderRepository, ['Connection'])
   .build();
 
 type TransactionScope = ReturnType<typeof container.startScope>;
@@ -1184,7 +1187,7 @@ const Config = interfaceToken<IConfig>()('Config');
 
 const sharedContainer = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingleton('EmailService', EmailService, 'Logger')
+  .registerSingleton('EmailService', EmailService, ['Logger'])
   .registerSingletonInterface(Config, DatabaseConfig)
   .build();
 
@@ -1192,15 +1195,15 @@ const sharedContainer = new ContainerBuilder()
 const userContainer = new ContainerBuilder()
   .borrowSingletonFrom(sharedContainer, 'Logger')
   .borrowSingletonFrom(sharedContainer, 'EmailService')
-  .registerScoped('UserService', UserService, 'Logger')
-  .registerScoped('UserNotificationService', UserNotificationService, 'EmailService')
+  .registerScoped('UserService', UserService, ['Logger'])
+  .registerScoped('UserNotificationService', UserNotificationService, ['EmailService'])
   .build();
 
 // Order domain container
 const orderContainer = new ContainerBuilder()
   .borrowSingletonFrom(sharedContainer, 'Logger')
-  .registerScoped('OrderService', OrderService, 'Logger')
-  .registerScoped('PaymentService', PaymentService, 'Logger')
+  .registerScoped('OrderService', OrderService, ['Logger'])
+  .registerScoped('PaymentService', PaymentService, ['Logger'])
   .build();
 
 const userScope = userContainer.startScope();
@@ -1240,8 +1243,8 @@ const bookingModule = (
   builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
 ) =>
   builder
-    .registerSingleton('bookingRepository', BookingRepository, 'logger')
-    .registerScoped('bookingService', BookingService, 'bookingRepository', 'clock');
+    .registerSingleton('bookingRepository', BookingRepository, ['logger'])
+    .registerScoped('bookingService', BookingService, ['bookingRepository', 'clock']);
 
 const container = new ContainerBuilder()
   .registerSingleton('logger', ConsoleLogger)
@@ -1347,7 +1350,7 @@ function createTestContainer() {
   return new ContainerBuilder()
     .registerSingleton('Logger', MockLogger)
     .registerSingleton('Database', MockDatabase)
-    .registerScoped('UserService', UserService, 'Database', 'Logger')
+    .registerScoped('UserService', UserService, ['Database', 'Logger'])
     .build();
 }
 
@@ -1547,33 +1550,33 @@ extended. Do not create two variants from one builder. Read
 
 ```typescript
 // Singleton lifetime
-.registerSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
-.registerSingletonInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerSingletonInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, [implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
 .registerSingletonFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerSingletonFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 
 // Scoped lifetime (one instance per scope)
-.registerScoped<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
-.registerScopedInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerScoped<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.registerScopedInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, [implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
 .registerScopedFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerScopedFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 
 // Transient lifetime (new instance every time)
-.registerTransient<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
-.registerTransientInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.registerTransient<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.registerTransientInterface<TToken extends InterfaceToken<unknown, string>, TCtor extends ServiceConstructor>(token: TToken, [implementationType: InterfaceImplementationConstructor<InterfaceTokenService<TToken>, TCtor>, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
 .registerTransientFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .registerTransientFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 ```
 
-`LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, `DependencyKeys`, and `InjectedValues` are internal types. The builder infers them from each call. `InjectedValues` maps each key in `TKeys` to the value that a constructor dependency on that key receives. For a rest element or a key array without a fixed length, the value type also includes `undefined`.
+`LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, `DependencyArguments`, and `InjectedValues` are internal types. The builder infers them from each call. `DependencyArguments` is one array of keys, or no argument when the constructor needs none. `InjectedValues` maps each key in `TKeys` to the value that a constructor dependency on that key receives. For a rest element or a key array without a fixed length, the value type also includes `undefined`.
 
 #### Multi-Registration Methods
 
 ```typescript
 // Append services under a shared key (resolved via getAll())
-.addSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
-.addScoped<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
-.addTransient<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyKeys<TRegistry, ConstructorParameterTuples<TCtor>>)
+.addSingleton<K, TCtor>(key: LiteralServiceKey<K>, serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>)
+.addScoped<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
+.addTransient<K, TCtor>(key: LiteralServiceKey<K>, [serviceType: TCtor, ...dependencies: DependencyArguments<TRegistry, ConstructorParameterTuples<TCtor>>])
 .addSingletonFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
 .addSingletonFactory<K, T>(key: LiteralServiceKey<K>, factory: (container: ServiceContainer<TRegistry>) => T, ...dependencies: Array<keyof TRegistry & string>)
 .addScopedFactory<K, const TKeys, T>(key: LiteralServiceKey<K>, dependencies: TKeys, factory: (...values: InjectedValues<TRegistry, TKeys>) => T)
@@ -1690,7 +1693,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — | code registers a service or calls `build()` again after `build()` |
 | `InvalidServiceKeyError` | `INVALID_SERVICE_KEY` | `key` | a registration, dependency, or resolution key is not a valid string. Extends `TypeError` |
 | `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `diagnostics.listener` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` |
-| `InvalidRegistrationError` | `INVALID_REGISTRATION` | `key` | a factory registration has no factory function, or a constructor registration has no class. Or a call has more arguments after its key array than the factory. Extends `TypeError` |
+| `InvalidRegistrationError` | `INVALID_REGISTRATION` | `key` | a factory registration has no factory function, or a constructor registration has no class. Or the dependency keys of a class are not in one array, or a call has more arguments after its key array than the factory. Extends `TypeError` |
 | `InvalidModuleError` | `INVALID_MODULE` | — | `include()` receives a module that is not a function, or a module that does not return the builder that it received. Extends `TypeError` |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `key`, `reason` | `borrowSingletonFrom()` cannot borrow the singleton |
 
@@ -1980,7 +1983,7 @@ class Repository {
 }
 
 .registerSingletonFactory('db', async () => connect())
-.registerSingleton('repository', Repository, 'db')
+.registerSingleton('repository', Repository, ['db'])
 ```
 
 ```typescript
@@ -2079,7 +2082,7 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
   .registerScoped('RequestContext', RequestContext)
-  .registerScoped('UserService', UserService, 'Logger', 'RequestContext')
+  .registerScoped('UserService', UserService, ['Logger', 'RequestContext'])
   .build();
 
 export default {

@@ -30,13 +30,14 @@ const builder = new ContainerBuilder()
   .registerScoped('service', Service, 'config', 'logger');
 ```
 
-Use keys that match the constructor parameter order:
+Use keys that match the constructor parameter order. The keys are now in
+[one array](./class-dependency-key-array.md):
 
 ```typescript
 const builder = new ContainerBuilder()
   .registerSingleton('logger', Logger)
   .registerSingleton('config', Config)
-  .registerScoped('service', Service, 'logger', 'config');
+  .registerScoped('service', Service, ['logger', 'config']);
 ```
 
 If TypeScript reports an error, make these changes:

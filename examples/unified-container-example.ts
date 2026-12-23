@@ -109,9 +109,9 @@ const rootContainer = new ContainerBuilder()
 	.registerSingleton("Logger", Logger)
 
 	// 🎯 Interface-based registration
-	.registerSingletonInterface(Database, PostgreSQLDatabase, "Logger")
-	.registerScopedInterface(Cache, RedisCache, "Logger")
-	.registerScoped("UserService", UserService, Database, Cache, "Logger")
+	.registerSingletonInterface(Database, PostgreSQLDatabase, ["Logger"])
+	.registerScopedInterface(Cache, RedisCache, ["Logger"])
+	.registerScoped("UserService", UserService, [Database, Cache, "Logger"])
 
 	// 🏭 Factory-based registration
 	.registerSingletonFactory(

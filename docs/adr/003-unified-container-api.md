@@ -16,6 +16,8 @@ Later decisions amend parts of this ADR:
 - [ADR-012](./012-disposal-error-aggregation.md) defines cleanup errors.
 - [ADR-013](./013-diagnostic-events.md) defines the `diagnostics` build
   option.
+- [ADR-017](./017-class-dependency-key-array.md) defines the key array of a
+  class registration.
 
 ## Context
 
@@ -34,9 +36,9 @@ const cache = interfaceToken<ICache>()('cache');
 
 const container = new ContainerBuilder()
   .registerSingleton('logger', ConsoleLogger)
-  .registerSingletonInterface(database, PostgreSQLDatabase, 'logger')
-  .registerScopedInterface(cache, RedisCache, 'logger')
-  .registerScoped('userService', UserService, database, 'logger')
+  .registerSingletonInterface(database, PostgreSQLDatabase, ['logger'])
+  .registerScopedInterface(cache, RedisCache, ['logger'])
+  .registerScoped('userService', UserService, [database, 'logger'])
   .registerSingletonFactory('config', (container) => {
     const logger = container.get('logger');
     return createConfiguration(logger);
@@ -64,7 +66,8 @@ registry.
 
 ### Constructor registrations
 
-Constructor registrations accept a concrete class and its dependency keys.
+Constructor registrations accept a concrete class and an array of its
+dependency keys (ADR-017).
 TypeScript compares each key type with the constructor parameter at the same
 position. It also checks the dependency count.
 

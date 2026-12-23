@@ -108,11 +108,12 @@ type MatchingDependencyKey<TRegistry, TParameter> = {
 }[Extract<keyof TRegistry, string>];
 
 /**
- * The keys for the rest parameter of a constructor registration. The `infer`
- * shows TypeScript before 5.4 that the keys are an array, so the declarations
- * check without `skipLibCheck` from TypeScript 5.2 on.
+ * The arguments after the class of a constructor registration: one array of
+ * keys. The array is optional when the constructor needs no argument. The
+ * `infer` shows TypeScript before 5.4 that the keys are an array, so the
+ * declarations check without `skipLibCheck` from TypeScript 5.2 on.
  */
-type DependencyKeys<
+type DependencyArguments<
 	TRegistry,
 	TParameters extends readonly unknown[],
 > = TParameters extends unknown
@@ -120,7 +121,9 @@ type DependencyKeys<
 			| string
 			| undefined
 		)[]
-		? TKeys
+		? [] extends TKeys
+			? [dependencies?: readonly [...TKeys]]
+			: [dependencies: readonly [...TKeys]]
 		: never
 	: never;
 
@@ -308,11 +311,11 @@ type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
  * const container = new ContainerBuilder()
  *   // Constructor-based registration
  *   .registerSingleton('Logger', ConsoleLogger)
- *   .registerScoped('UserService', UserService, 'Logger')
+ *   .registerScoped('UserService', UserService, ['Logger'])
  *
  *   // Interface-based registration
- *   .registerSingletonInterface(Database, DatabaseService, 'Logger')
- *   .registerScopedInterface(Cache, RedisCache, 'Logger')
+ *   .registerSingletonInterface(Database, DatabaseService, ['Logger'])
+ *   .registerScopedInterface(Cache, RedisCache, ['Logger'])
  *
  *   // Factory-based registration
  *   .registerSingletonFactory('Config', ['Logger'], (logger) => {
@@ -424,14 +427,14 @@ export class ContainerBuilder<
 	 * @template TCtor - The service constructor type
 	 * @param key - One fixed string key that identifies the service
 	 * @param serviceType - The service constructor
-	 * @param dependencies - Keys that match the constructor parameters by type and position
+	 * @param dependencies - An array of keys that match the constructor parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	registerSingleton<K extends string, TCtor extends ServiceConstructor>(
 		key: LiteralServiceKey<K>,
 		serviceType: TCtor,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -451,14 +454,14 @@ export class ContainerBuilder<
 	 * @template TCtor - The service constructor type
 	 * @param key - One fixed string key that identifies the service
 	 * @param serviceType - The service constructor
-	 * @param dependencies - Keys that match the constructor parameters by type and position
+	 * @param dependencies - An array of keys that match the constructor parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	registerScoped<K extends string, TCtor extends ServiceConstructor>(
 		key: LiteralServiceKey<K>,
 		serviceType: TCtor,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -478,14 +481,14 @@ export class ContainerBuilder<
 	 * @template TCtor - The service constructor type
 	 * @param key - One fixed string key that identifies the service
 	 * @param serviceType - The service constructor
-	 * @param dependencies - Keys that match the constructor parameters by type and position
+	 * @param dependencies - An array of keys that match the constructor parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	registerTransient<K extends string, TCtor extends ServiceConstructor>(
 		key: LiteralServiceKey<K>,
 		serviceType: TCtor,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -509,7 +512,7 @@ export class ContainerBuilder<
 	 * @template TCtor - The implementation constructor type
 	 * @param token - The token that defines the interface type and service key
 	 * @param implementationType - The concrete implementation constructor
-	 * @param dependencies - Keys that match the implementation parameters by type and position
+	 * @param dependencies - An array of keys that match the implementation parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerSingletonInterface<
@@ -521,7 +524,7 @@ export class ContainerBuilder<
 			InterfaceTokenService<TToken>,
 			TCtor
 		>,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -550,7 +553,7 @@ export class ContainerBuilder<
 	 * @template TCtor - The implementation constructor type
 	 * @param token - The token that defines the interface type and service key
 	 * @param implementationType - The concrete implementation constructor
-	 * @param dependencies - Keys that match the implementation parameters by type and position
+	 * @param dependencies - An array of keys that match the implementation parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerScopedInterface<
@@ -562,7 +565,7 @@ export class ContainerBuilder<
 			InterfaceTokenService<TToken>,
 			TCtor
 		>,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -591,7 +594,7 @@ export class ContainerBuilder<
 	 * @template TCtor - The implementation constructor type
 	 * @param token - The token that defines the interface type and service key
 	 * @param implementationType - The concrete implementation constructor
-	 * @param dependencies - Keys that match the implementation parameters by type and position
+	 * @param dependencies - An array of keys that match the implementation parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
 	registerTransientInterface<
@@ -603,7 +606,7 @@ export class ContainerBuilder<
 			InterfaceTokenService<TToken>,
 			TCtor
 		>,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -795,14 +798,14 @@ export class ContainerBuilder<
 	 * @template TCtor - The service constructor type
 	 * @param key - One fixed string key for this group of services
 	 * @param serviceType - The service constructor
-	 * @param dependencies - Keys that match the constructor parameters by type and position
+	 * @param dependencies - An array of keys that match the constructor parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	addSingleton<K extends string, TCtor extends ServiceConstructor>(
 		key: LiteralServiceKey<K>,
 		serviceType: TCtor,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -824,14 +827,14 @@ export class ContainerBuilder<
 	 * @template TCtor - The service constructor type
 	 * @param key - One fixed string key for this group of services
 	 * @param serviceType - The service constructor
-	 * @param dependencies - Keys that match the constructor parameters by type and position
+	 * @param dependencies - An array of keys that match the constructor parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	addScoped<K extends string, TCtor extends ServiceConstructor>(
 		key: LiteralServiceKey<K>,
 		serviceType: TCtor,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -853,14 +856,14 @@ export class ContainerBuilder<
 	 * @template TCtor - The service constructor type
 	 * @param key - One fixed string key for this group of services
 	 * @param serviceType - The service constructor
-	 * @param dependencies - Keys that match the constructor parameters by type and position
+	 * @param dependencies - An array of keys that match the constructor parameters by type and position
 	 * @returns This builder, not a copy, with the updated registry type
 	 * @remarks Register each dependency before you use its key in this method.
 	 */
 	addTransient<K extends string, TCtor extends ServiceConstructor>(
 		key: LiteralServiceKey<K>,
 		serviceType: TCtor,
-		...dependencies: DependencyKeys<
+		...dependencies: DependencyArguments<
 			TRegistry,
 			ConstructorParameterTuples<TCtor>
 		>
@@ -1064,7 +1067,7 @@ export class ContainerBuilder<
 	 * ```typescript
 	 * const bookingModule = (
 	 *   builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
-	 * ) => builder.registerSingleton('booking', Booking, 'logger', 'clock');
+	 * ) => builder.registerSingleton('booking', Booking, ['logger', 'clock']);
 	 *
 	 * const container = new ContainerBuilder()
 	 *   .registerSingleton('logger', Logger)
@@ -1186,7 +1189,7 @@ export class ContainerBuilder<
 	private addTypeSafe<K extends string, T>(
 		key: K,
 		serviceType: new (...args: any[]) => T,
-		dependencies: string[],
+		dependencies: unknown[],
 		lifecycle: ConfigurableServiceLifecycle,
 	): ContainerBuilder<AddToRegistry<TRegistry, K, T>> {
 		this.ensureNotBuilt();

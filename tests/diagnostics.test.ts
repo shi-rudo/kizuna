@@ -482,7 +482,7 @@ describe("UNDECLARED_DEPENDENCY", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
-			.registerSingleton("constructed", Consumer, "logger")
+			.registerSingleton("constructed", Consumer, ["logger"])
 			.registerSingletonFactory(
 				"injected",
 				["logger"],
@@ -559,7 +559,7 @@ describe("UNDECLARED_DEPENDENCY", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
-			.registerTransient("handler", Consumer, "logger")
+			.registerTransient("handler", Consumer, ["logger"])
 			.registerSingletonFactory("owner", (current) => current.get("handler"))
 			.build({ diagnostics: { listener } });
 
@@ -578,7 +578,7 @@ describe("UNDECLARED_DEPENDENCY", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
-			.registerTransient("handler", Consumer, "logger")
+			.registerTransient("handler", Consumer, ["logger"])
 			[method]("owner", (current) => current.get("handler"))
 			.build({ diagnostics: { listener } });
 
@@ -594,7 +594,7 @@ describe("UNDECLARED_DEPENDENCY", () => {
 		let direct = false;
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
-			.registerTransient("handler", Consumer, "logger")
+			.registerTransient("handler", Consumer, ["logger"])
 			.registerScopedFactory("owner", (current) =>
 				direct ? current.get("logger") : current.get("handler"),
 			)
@@ -750,7 +750,7 @@ describe("DISPOSABLE_TRANSIENT", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()
 			.registerTransient("connection", Connection)
-			.registerSingleton("repository", Repository, "connection")
+			.registerSingleton("repository", Repository, ["connection"])
 			.build({ diagnostics: { listener, level: "warn" } });
 
 		container.get("repository");
@@ -1040,7 +1040,7 @@ describe("debug events", () => {
 		const { events, listener } = recorder();
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
-			.registerSingleton("consumer", Consumer, "logger")
+			.registerSingleton("consumer", Consumer, ["logger"])
 			.build({ diagnostics: { listener, level: "debug" } });
 
 		container.get("consumer");

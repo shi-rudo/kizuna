@@ -18,8 +18,8 @@ const bookingModule = (
   builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
 ) =>
   builder
-    .registerSingleton('bookingRepository', BookingRepository, 'logger')
-    .registerScoped('bookingService', BookingService, 'bookingRepository', 'clock');
+    .registerSingleton('bookingRepository', BookingRepository, ['logger'])
+    .registerScoped('bookingService', BookingService, ['bookingRepository', 'clock']);
 
 const container = new ContainerBuilder()
   .registerSingleton('logger', ConsoleLogger)
@@ -168,7 +168,7 @@ const Config = interfaceToken<IConfig>()('Config');
 
 const sharedContainer = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingleton('EmailService', EmailService, 'Logger')
+  .registerSingleton('EmailService', EmailService, ['Logger'])
   .registerSingletonInterface(Config, DatabaseConfig)
   .build();
 
@@ -176,15 +176,15 @@ const sharedContainer = new ContainerBuilder()
 const userContainer = new ContainerBuilder()
   .borrowSingletonFrom(sharedContainer, 'Logger')
   .borrowSingletonFrom(sharedContainer, 'EmailService')
-  .registerScoped('UserService', UserService, 'Logger')
-  .registerScoped('UserNotificationService', UserNotificationService, 'EmailService')
+  .registerScoped('UserService', UserService, ['Logger'])
+  .registerScoped('UserNotificationService', UserNotificationService, ['EmailService'])
   .build();
 
 // Order domain container
 const orderContainer = new ContainerBuilder()
   .borrowSingletonFrom(sharedContainer, 'Logger')
-  .registerScoped('OrderService', OrderService, 'Logger')
-  .registerScoped('PaymentService', PaymentService, 'Logger')
+  .registerScoped('OrderService', OrderService, ['Logger'])
+  .registerScoped('PaymentService', PaymentService, ['Logger'])
   .build();
 
 const userScope = userContainer.startScope();

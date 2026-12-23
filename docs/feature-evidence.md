@@ -11,7 +11,7 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | Claim | Automated evidence | Exact limit |
 | --- | --- | --- |
 | The builder infers fixed registry keys and the value type for `get()`. | [Public type tests](../tests/public-api-hardening.test-d.ts) | JavaScript and unsafe casts bypass compile-time checks. |
-| Constructor dependencies use compile-time count, type, and position checks. | [Constructor dependency type tests](../tests/constructor-dependencies.test-d.ts) | Structural typing cannot distinguish keys that provide the same structural type. |
+| Constructor dependencies use compile-time count, type, and position checks. | [Constructor dependency type tests](../tests/constructor-dependencies.test-d.ts), [key array tests](../tests/class-key-array.test.ts), and [key array type tests](../tests/class-key-array.test-d.ts) | Structural typing cannot distinguish keys that provide the same structural type. |
 | Interface tokens connect one fixed string key with an interface type. | [Interface token type tests](../tests/interface-token.test-d.ts) | Interface conformance uses TypeScript structural typing. |
 | One builder supports constructor, interface, and factory registrations. | [Container builder tests](../tests/container-builder.test.ts) | Only declared factory keys create validation edges. Cleanup order also uses the lookups that a creation makes before it returns. |
 | Singleton, scoped, and transient lifecycles have distinct cache behavior. | [Lifecycle tests](../tests/container-builder.test.ts) | Kizuna does not export a custom lifecycle extension point. |

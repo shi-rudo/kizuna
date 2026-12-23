@@ -25,7 +25,7 @@ class Booking {
 
 const bookingModule = (
 	builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
-) => builder.registerSingleton("booking", Booking, "logger", "clock");
+) => builder.registerSingleton("booking", Booking, ["logger", "clock"]);
 
 describe("include()", () => {
 	it("registers the services of a module and keeps the services above it", () => {

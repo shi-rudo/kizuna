@@ -13,7 +13,7 @@ class UserService {
 
 const validateMissingDependency = () =>
 	new ContainerBuilder()
-		.registerSingleton("UserService", UserService, "Logger" as never)
+		.registerSingleton("UserService", UserService, ["Logger" as never])
 		.validate();
 
 describe("deterministic graph validation", () => {
@@ -48,7 +48,7 @@ describe("deterministic graph validation", () => {
 	it("does not infer dependency keys from parameter names", () => {
 		const issues = new ContainerBuilder()
 			.registerSingleton("DifferentKey", Logger)
-			.registerSingleton("UserService", UserService, "DifferentKey")
+			.registerSingleton("UserService", UserService, ["DifferentKey"])
 			.validate();
 
 		expect(issues).toEqual([]);
@@ -65,8 +65,8 @@ describe("deterministic graph validation", () => {
 		vi.stubGlobal("process", undefined);
 
 		const issues = new ContainerBuilder()
-			.registerSingleton("A", A, "B" as never)
-			.registerSingleton("B", B, "A")
+			.registerSingleton("A", A, ["B" as never])
+			.registerSingleton("B", B, ["A"])
 			.validate();
 
 		expect(issues).toContainEqual(

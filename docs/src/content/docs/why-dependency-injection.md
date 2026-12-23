@@ -74,9 +74,9 @@ A container answers them from a list of registrations. In this example,
 const container = new ContainerBuilder()
   .registerSingletonFactory('pool', () => new DatabasePool(databaseUrl))
   .registerSingletonFactory('mailer', () => new SmtpMailer(smtpUrl))
-  .registerScoped('transaction', Transaction, 'pool')
-  .registerScoped('users', UserRepository, 'transaction')
-  .registerScoped('signupService', SignupService, 'users', 'mailer')
+  .registerScoped('transaction', Transaction, ['pool'])
+  .registerScoped('users', UserRepository, ['transaction'])
+  .registerScoped('signupService', SignupService, ['users', 'mailer'])
   .build();
 ```
 

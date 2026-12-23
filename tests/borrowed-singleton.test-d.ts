@@ -18,7 +18,7 @@ test("borrowSingletonFrom preserves string-key service types", () => {
 		.build();
 	const borrower = new ContainerBuilder()
 		.borrowSingletonFrom(source, "Logger")
-		.registerScoped("Consumer", Consumer, "Logger")
+		.registerScoped("Consumer", Consumer, ["Logger"])
 		.build();
 	const sourceScope = source.startScope();
 

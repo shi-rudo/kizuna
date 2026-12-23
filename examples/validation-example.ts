@@ -36,8 +36,8 @@ console.log("=== VALIDATION EXAMPLE ===\n");
 console.log("1. Testing valid configuration:");
 const validBuilder = new ContainerBuilder()
 	.registerSingleton("logger", Logger)
-	.registerSingleton("db", DatabaseService, "logger")
-	.registerScoped("userService", UserService, "db", "logger");
+	.registerSingleton("db", DatabaseService, ["logger"])
+	.registerScoped("userService", UserService, ["db", "logger"]);
 
 const validationIssues = validBuilder.validate();
 console.log(
@@ -49,14 +49,12 @@ console.log("\n2. Testing invalid configuration with missing dependencies:");
 // These directives keep the runtime validation example explicit. The typed API rejects both dependencies.
 const invalidBuilder = new ContainerBuilder()
 	// @ts-expect-error -- MissingLogger is not registered.
-	.registerSingleton("DatabaseService", DatabaseService, "MissingLogger") // Missing Logger
-	.registerScoped(
-		"UserService",
-		UserService,
+	.registerSingleton("DatabaseService", DatabaseService, ["MissingLogger"]) // Missing Logger
+	.registerScoped("UserService", UserService, [
 		"DatabaseService",
 		// @ts-expect-error -- AnotherMissingLogger is not registered.
 		"AnotherMissingLogger",
-	); // Missing Logger
+	]); // Missing Logger
 
 const invalidationIssues = invalidBuilder.validate();
 console.log(`Validation issues found: ${invalidationIssues.length}`);

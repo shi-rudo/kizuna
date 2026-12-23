@@ -35,7 +35,7 @@ const bookingModule = (
 	}>,
 ) =>
 	builder
-		.registerSingleton("booking", Booking, "logger", "clock")
+		.registerSingleton("booking", Booking, ["logger", "clock"])
 		.registerSingletonFactory(
 			"injected",
 			["logger", "clock"],

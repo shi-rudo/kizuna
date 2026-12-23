@@ -63,7 +63,7 @@ describe("Scope independence", () => {
 	it("rejects the first resolution of a scoped service as soon as root disposeAsync() starts", async () => {
 		const container = new ContainerBuilder()
 			.registerScoped("request", RequestContext)
-			.registerScoped("consumer", RequestConsumer, "request")
+			.registerScoped("consumer", RequestConsumer, ["request"])
 			.build();
 		const scope = container.startScope();
 		const disposal = container.disposeAsync();

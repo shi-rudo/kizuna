@@ -174,7 +174,7 @@ describe("disposal errors", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.registerSingleton("consumer", Consumer, "dependency")
+			.registerSingleton("consumer", Consumer, ["dependency"])
 			.build();
 
 		container.get("consumer");

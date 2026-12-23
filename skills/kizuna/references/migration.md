@@ -47,10 +47,10 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 const builder = new ContainerBuilder()
   .registerSingleton('logger', Logger)
   .registerSingleton('config', AppConfig)
-  .registerSingleton('database', DatabaseConnection, 'config')
-  .registerScoped('userRepo', UserRepository, 'database', 'logger')
-  .registerScoped('orderRepo', OrderRepository, 'database', 'logger')
-  .registerScoped('userService', UserService, 'userRepo', 'orderRepo', 'logger');
+  .registerSingleton('database', DatabaseConnection, ['config'])
+  .registerScoped('userRepo', UserRepository, ['database', 'logger'])
+  .registerScoped('orderRepo', OrderRepository, ['database', 'logger'])
+  .registerScoped('userService', UserService, ['userRepo', 'orderRepo', 'logger']);
 
 const issues = builder.validate();
 if (issues.length > 0) throw new ContainerValidationError(issues);
@@ -61,7 +61,7 @@ const container = builder.build();
 
 1. Identify all classes that are instantiated with `new` and passed as dependencies.
 2. Register each class with a string key. Choose singleton for shared state, scoped for per-request state, transient for stateless.
-3. Pass dependency keys in the same order as the constructor parameters.
+3. Pass the dependency keys as one array in the same order as the constructor parameters.
 4. Call `validate()` to inspect the dependency graph before the build.
 5. Replace `new` chains with `get()` calls. Resolve singleton and transient
    services from the root container. Resolve scoped services from a scope that
@@ -105,7 +105,7 @@ const Logger = interfaceToken<ILogger>()('logger');
 const container = new ContainerBuilder()
   .registerSingletonInterface(Database, PostgresDatabase)
   .registerSingletonInterface(Logger, ConsoleLogger)
-  .registerSingleton('userService', UserService, Database, Logger)
+  .registerSingleton('userService', UserService, [Database, Logger])
   .build();
 
 const userService = container.get('userService');
@@ -166,7 +166,7 @@ const Logger = interfaceToken<ILogger>()('logger');
 const container = new ContainerBuilder()
   .registerSingletonInterface(Database, PostgresDatabase)
   .registerSingletonInterface(Logger, ConsoleLogger)
-  .registerScoped('userService', UserService, Database, Logger)
+  .registerScoped('userService', UserService, [Database, Logger])
   .build();
 ```
 
@@ -217,7 +217,7 @@ const Database = interfaceToken<IDatabase>()('db');
 
 const container = new ContainerBuilder()
   .registerSingletonInterface(Database, PostgresDatabase)
-  .registerScoped('userService', UserService, Database)
+  .registerScoped('userService', UserService, [Database])
   .build();
 ```
 

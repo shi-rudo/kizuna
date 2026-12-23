@@ -77,11 +77,9 @@ describe("ContainerBuilder Validation", () => {
 		});
 
 		it("should detect missing dependencies in constructor registration", () => {
-			builder.registerSingleton(
-				"ServiceWithMissingDep",
-				ServiceWithOneDep,
+			builder.registerSingleton("ServiceWithMissingDep", ServiceWithOneDep, [
 				"MissingService",
-			);
+			]);
 
 			const issues = builder.validate();
 			expect(issues.length).toBeGreaterThan(0);
@@ -92,28 +90,22 @@ describe("ContainerBuilder Validation", () => {
 		it("should validate complete dependency chains", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerSingleton(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				)
-				.registerSingleton(
-					"ServiceWithTwoDeps",
-					ServiceWithTwoDeps,
+				])
+				.registerSingleton("ServiceWithTwoDeps", ServiceWithTwoDeps, [
 					"serviceWithNoDeps",
 					"serviceWithOneDep",
-				);
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toEqual([]);
 		});
 
 		it("should detect missing dependencies in interface registration", () => {
-			builder.registerSingletonInterface(
-				TestServiceToken,
-				TestServiceImpl,
+			builder.registerSingletonInterface(TestServiceToken, TestServiceImpl, [
 				"serviceWithNoDeps",
-			);
+			]);
 
 			const issues = builder.validate();
 			expect(issues.length).toBeGreaterThan(0);
@@ -149,8 +141,8 @@ describe("ContainerBuilder Validation", () => {
 		it("should detect direct circular dependency (A -> B -> A)", () => {
 			// ServiceA depends on ServiceB, ServiceB depends on ServiceA
 			builder
-				.registerSingleton("ServiceA", ServiceA, "ServiceB")
-				.registerSingleton("ServiceB", ServiceB, "ServiceA");
+				.registerSingleton("ServiceA", ServiceA, ["ServiceB"])
+				.registerSingleton("ServiceB", ServiceB, ["ServiceA"]);
 
 			const issues = builder.validate();
 			expect(issues.length).toBeGreaterThan(0);
@@ -162,9 +154,9 @@ describe("ContainerBuilder Validation", () => {
 
 		it("should detect three-way circular dependency (A -> B -> C -> A)", () => {
 			builder
-				.registerSingleton("ServiceA", ServiceA, "ServiceB")
-				.registerSingleton("ServiceB", ServiceB, "ServiceC")
-				.registerSingleton("ServiceC", ServiceC, "ServiceA");
+				.registerSingleton("ServiceA", ServiceA, ["ServiceB"])
+				.registerSingleton("ServiceB", ServiceB, ["ServiceC"])
+				.registerSingleton("ServiceC", ServiceC, ["ServiceA"]);
 
 			const issues = builder.validate();
 			expect(issues.some((issue) => issue.code === "CIRCULAR_DEPENDENCY")).toBe(
@@ -173,7 +165,7 @@ describe("ContainerBuilder Validation", () => {
 		});
 
 		it("should detect self-referencing circular dependency", () => {
-			builder.registerSingleton("SelfRef", ServiceWithOneDep, "SelfRef");
+			builder.registerSingleton("SelfRef", ServiceWithOneDep, ["SelfRef"]);
 
 			const issues = builder.validate();
 			expect(issues.length).toBeGreaterThan(0);
@@ -184,9 +176,9 @@ describe("ContainerBuilder Validation", () => {
 			// Diamond pattern: D -> B, D -> C, B -> A, C -> A (no cycle)
 			builder
 				.registerSingleton("A", ServiceWithNoDeps)
-				.registerSingleton("B", ServiceWithOneDep, "A")
-				.registerSingleton("C", ServiceWithOneDep, "A")
-				.registerSingleton("D", ServiceWithTwoDeps, "B", "C");
+				.registerSingleton("B", ServiceWithOneDep, ["A"])
+				.registerSingleton("C", ServiceWithOneDep, ["A"])
+				.registerSingleton("D", ServiceWithTwoDeps, ["B", "C"]);
 
 			const issues = builder.validate();
 			expect(
@@ -198,10 +190,10 @@ describe("ContainerBuilder Validation", () => {
 			// Long chain: E -> D -> C -> B -> A (no cycle)
 			builder
 				.registerSingleton("A", ServiceWithNoDeps)
-				.registerSingleton("B", ServiceWithOneDep, "A")
-				.registerSingleton("C", ServiceWithOneDep, "B")
-				.registerSingleton("D", ServiceWithOneDep, "C")
-				.registerSingleton("E", ServiceWithOneDep, "D");
+				.registerSingleton("B", ServiceWithOneDep, ["A"])
+				.registerSingleton("C", ServiceWithOneDep, ["B"])
+				.registerSingleton("D", ServiceWithOneDep, ["C"])
+				.registerSingleton("E", ServiceWithOneDep, ["D"]);
 
 			const issues = builder.validate();
 			expect(
@@ -229,11 +221,9 @@ describe("ContainerBuilder Validation", () => {
 			// A second registration under the same key would silently win at
 			// runtime while the type registry claims the intersection of both
 			expect(() => {
-				builder.registerSingleton(
-					"DuplicateService",
-					ServiceWithOneDep,
+				builder.registerSingleton("DuplicateService", ServiceWithOneDep, [
 					"SomeDep",
-				);
+				]);
 			}).toThrow(/already registered/);
 		});
 	});
@@ -243,14 +233,12 @@ describe("ContainerBuilder Validation", () => {
 			builder
 				// Constructor-based
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerScoped("UserService", ServiceWithOneDep, "serviceWithNoDeps")
+				.registerScoped("UserService", ServiceWithOneDep, ["serviceWithNoDeps"])
 
 				// Interface-based
-				.registerSingletonInterface(
-					TestServiceToken,
-					TestServiceImpl,
+				.registerSingletonInterface(TestServiceToken, TestServiceImpl, [
 					"serviceWithNoDeps",
-				)
+				])
 
 				// Factory-based
 				.registerSingletonFactory("Config", (provider) => {
@@ -264,12 +252,10 @@ describe("ContainerBuilder Validation", () => {
 
 		it("should detect issues across different registration patterns", () => {
 			builder
-				.registerSingleton("Logger", ServiceWithOneDep, "MissingDep1") // Missing dep
-				.registerSingletonInterface(
-					TestServiceToken,
-					TestServiceImpl,
+				.registerSingleton("Logger", ServiceWithOneDep, ["MissingDep1"]) // Missing dep
+				.registerSingletonInterface(TestServiceToken, TestServiceImpl, [
 					"MissingDep2",
-				) // Missing dep
+				]) // Missing dep
 				.registerSingletonFactory("Config", () => ({ env: "test" })); // No declared graph edges
 
 			const issues = builder.validate();
@@ -285,12 +271,12 @@ describe("ContainerBuilder Validation", () => {
 		it("should detect captive dependencies across registration patterns", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerSingletonInterface(
-					TestServiceToken,
-					TestServiceImpl,
+				.registerSingletonInterface(TestServiceToken, TestServiceImpl, [
 					"serviceWithNoDeps",
-				)
-				.registerScoped("ScopedService", ServiceWithOneDep, "serviceWithNoDeps")
+				])
+				.registerScoped("ScopedService", ServiceWithOneDep, [
+					"serviceWithNoDeps",
+				])
 				.registerSingletonFactory(
 					"FactoryService",
 					(provider) => {
@@ -325,17 +311,13 @@ describe("ContainerBuilder Validation", () => {
 			// ServiceWithNoDeps -> ServiceWithOneDep -> ServiceWithTwoDeps
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerSingleton(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				)
-				.registerSingleton(
-					"serviceWithTwoDeps",
-					ServiceWithTwoDeps,
+				])
+				.registerSingleton("serviceWithTwoDeps", ServiceWithTwoDeps, [
 					"serviceWithNoDeps",
 					"serviceWithOneDep",
-				);
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toEqual([]);
@@ -344,17 +326,13 @@ describe("ContainerBuilder Validation", () => {
 		it("should detect missing dependency in deep chain", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerSingleton(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				)
-				.registerSingleton(
-					"serviceWithTwoDepsBroken",
-					ServiceWithTwoDeps,
+				])
+				.registerSingleton("serviceWithTwoDepsBroken", ServiceWithTwoDeps, [
 					"serviceWithNoDeps",
 					"MissingLevel",
-				); // Missing dependency
+				]); // Missing dependency
 
 			const issues = builder.validate();
 			expect(issues.length).toBeGreaterThan(0);
@@ -368,11 +346,9 @@ describe("ContainerBuilder Validation", () => {
 		it("should validate singleton services", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerSingleton(
-					"serviceWithNoDepsB",
-					ServiceWithOneDep,
+				.registerSingleton("serviceWithNoDepsB", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				);
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toEqual([]);
@@ -381,17 +357,13 @@ describe("ContainerBuilder Validation", () => {
 		it("should validate scoped services", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerScoped(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerScoped("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				)
-				.registerScoped(
-					"serviceWithTwoDeps",
-					ServiceWithTwoDeps,
+				])
+				.registerScoped("serviceWithTwoDeps", ServiceWithTwoDeps, [
 					"serviceWithNoDeps",
 					"serviceWithOneDep",
-				);
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toEqual([]);
@@ -400,17 +372,13 @@ describe("ContainerBuilder Validation", () => {
 		it("should validate transient services", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerTransient(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerTransient("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				)
-				.registerTransient(
-					"serviceWithTwoDeps",
-					ServiceWithTwoDeps,
+				])
+				.registerTransient("serviceWithTwoDeps", ServiceWithTwoDeps, [
 					"serviceWithNoDeps",
 					"serviceWithOneDep",
-				);
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toEqual([]);
@@ -419,17 +387,13 @@ describe("ContainerBuilder Validation", () => {
 		it("should validate mixed lifecycles", () => {
 			builder
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerScoped(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerScoped("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				)
-				.registerTransient(
-					"serviceWithTwoDeps",
-					ServiceWithTwoDeps,
+				])
+				.registerTransient("serviceWithTwoDeps", ServiceWithTwoDeps, [
 					"serviceWithNoDeps",
 					"serviceWithOneDep",
-				);
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toEqual([]);
@@ -442,11 +406,9 @@ describe("ContainerBuilder Validation", () => {
 			expect(builder.validate()).toEqual([]);
 
 			// Add service with missing dependency
-			builder.registerSingleton(
-				"serviceWithOneDep",
-				ServiceWithOneDep,
+			builder.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 				"MissingService",
-			);
+			]);
 			expect(builder.validate().length).toBeGreaterThan(0);
 
 			// Add the missing dependency.
@@ -456,11 +418,9 @@ describe("ContainerBuilder Validation", () => {
 			// A new builder provides a clean, type-safe configuration.
 			const validBuilder = new ContainerBuilder()
 				.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps)
-				.registerSingleton(
-					"serviceWithOneDep",
-					ServiceWithOneDep,
+				.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 					"serviceWithNoDeps",
-				);
+				]);
 			expect(validBuilder.validate()).toEqual([]);
 		});
 
@@ -479,11 +439,9 @@ describe("ContainerBuilder Validation", () => {
 		});
 
 		it("should flag a missing constructor dependency at runtime", () => {
-			builder.registerSingleton(
-				"serviceWithOneDep",
-				ServiceWithOneDep,
+			builder.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 				"serviceWithNoDeps" as never,
-			);
+			]);
 
 			const issues = builder.validate();
 			expect(issues.some((i) => i.dependencyKey === "serviceWithNoDeps")).toBe(
@@ -492,7 +450,7 @@ describe("ContainerBuilder Validation", () => {
 		});
 
 		it("should flag a missing multi-registration dependency at runtime", () => {
-			builder.addSingleton("multi", ServiceWithOneDep, "dep" as never);
+			builder.addSingleton("multi", ServiceWithOneDep, ["dep" as never]);
 
 			const issues = builder.validate();
 			expect(issues.some((i) => i.dependencyKey === "dep")).toBe(true);
@@ -504,7 +462,7 @@ describe("ContainerBuilder Validation", () => {
 			const invalid = new ContainerBuilder().registerSingleton(
 				"Service",
 				ServiceWithOneDep,
-				"MissingDep" as never,
+				["MissingDep" as never],
 			);
 			const valid = new ContainerBuilder().registerSingleton(
 				"Service",
@@ -517,19 +475,15 @@ describe("ContainerBuilder Validation", () => {
 
 		it("should handle partial registration scenarios", () => {
 			// Start building a complex dependency graph
-			builder.registerSingleton(
-				"serviceWithOneDep",
-				ServiceWithOneDep,
+			builder.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 				"serviceWithNoDeps",
-			); // serviceWithNoDeps missing
+			]); // serviceWithNoDeps missing
 			expect(builder.validate().length).toBeGreaterThan(0);
 
-			builder.registerSingleton(
-				"serviceWithTwoDeps",
-				ServiceWithTwoDeps,
+			builder.registerSingleton("serviceWithTwoDeps", ServiceWithTwoDeps, [
 				"serviceWithNoDeps",
 				"serviceWithOneDep",
-			); // Still missing serviceWithNoDeps
+			]); // Still missing serviceWithNoDeps
 			expect(builder.validate().length).toBeGreaterThan(0);
 
 			builder.registerSingleton("serviceWithNoDeps", ServiceWithNoDeps);
@@ -539,11 +493,9 @@ describe("ContainerBuilder Validation", () => {
 
 	describe("Error Message Quality", () => {
 		it("should provide clear error messages for missing dependencies", () => {
-			builder.registerSingleton(
-				"serviceWithOneDep",
-				ServiceWithOneDep,
+			builder.registerSingleton("serviceWithOneDep", ServiceWithOneDep, [
 				"MissingService",
-			);
+			]);
 
 			const issues = builder.validate();
 			expect(issues).toHaveLength(1);
@@ -557,8 +509,8 @@ describe("ContainerBuilder Validation", () => {
 
 		it("should provide clear error messages for circular dependencies", () => {
 			builder
-				.registerSingleton("ServiceA", ServiceA, "ServiceB")
-				.registerSingleton("ServiceB", ServiceB, "ServiceA");
+				.registerSingleton("ServiceA", ServiceA, ["ServiceB"])
+				.registerSingleton("ServiceB", ServiceB, ["ServiceA"]);
 
 			const issues = builder.validate();
 			expect(issues.length).toBeGreaterThan(0);
@@ -573,8 +525,12 @@ describe("ContainerBuilder Validation", () => {
 
 		it("should handle multiple validation issues clearly", () => {
 			builder
-				.registerSingleton("serviceWithOneDep1", ServiceWithOneDep, "Missing1")
-				.registerSingleton("serviceWithOneDep2", ServiceWithOneDep, "Missing2");
+				.registerSingleton("serviceWithOneDep1", ServiceWithOneDep, [
+					"Missing1",
+				])
+				.registerSingleton("serviceWithOneDep2", ServiceWithOneDep, [
+					"Missing2",
+				]);
 
 			const issues = builder.validate();
 			expect(issues).toHaveLength(2);
@@ -594,7 +550,7 @@ describe("ContainerBuilder Validation", () => {
 
 			builder
 				.registerSingleton("DifferentKey", ServiceWithNoDeps)
-				.registerSingleton("TestService", TestService, "DifferentKey");
+				.registerSingleton("TestService", TestService, ["DifferentKey"]);
 
 			expect(builder.validate()).toEqual([]);
 		});

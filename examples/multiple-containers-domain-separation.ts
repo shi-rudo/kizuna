@@ -453,19 +453,15 @@ function createUserDomainContainer(
 
 			// User domain-specific services
 			.registerScopedInterface(UserRepositoryToken, UserRepository)
-			.registerScoped(
-				"UserService",
-				UserService,
+			.registerScoped("UserService", UserService, [
 				UserRepositoryToken,
 				"Logger",
 				Metrics,
-			)
-			.registerScoped(
-				"UserNotificationService",
-				UserNotificationService,
+			])
+			.registerScoped("UserNotificationService", UserNotificationService, [
 				"EmailService",
 				"Logger",
-			)
+			])
 
 			.build()
 	);
@@ -486,21 +482,17 @@ function createOrderDomainContainer(
 
 			// Order domain-specific services
 			.registerScopedInterface(OrderRepositoryToken, OrderRepository)
-			.registerScoped(
-				"OrderService",
-				OrderService,
+			.registerScoped("OrderService", OrderService, [
 				OrderRepositoryToken,
 				"Logger",
 				Metrics,
-			)
+			])
 			.registerScopedInterface(PaymentGatewayToken, PaymentGateway)
-			.registerScoped(
-				"PaymentService",
-				PaymentService,
+			.registerScoped("PaymentService", PaymentService, [
 				PaymentGatewayToken,
 				"Logger",
 				Metrics,
-			)
+			])
 
 			.build()
 	);

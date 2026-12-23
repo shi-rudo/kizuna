@@ -81,7 +81,7 @@ describe("Multi-Registration", () => {
 		it("should support dependencies", () => {
 			const container = new ContainerBuilder()
 				.registerSingleton("config", AppConfig)
-				.addSingleton("middleware", AuthMiddleware, "config")
+				.addSingleton("middleware", AuthMiddleware, ["config"])
 				.build();
 
 			const middleware = container.getAll("middleware");
@@ -275,7 +275,7 @@ describe("Multi-Registration", () => {
 			const builder = new ContainerBuilder().addSingleton(
 				"middleware",
 				AuthMiddleware,
-				"missingDep",
+				["missingDep"],
 			);
 
 			const issues = builder.validate();
@@ -294,8 +294,8 @@ describe("Multi-Registration", () => {
 			}
 
 			const builder = new ContainerBuilder()
-				.registerSingleton("DepA", DepA, "handlers")
-				.addSingleton("handlers", HandlerX, "DepA");
+				.registerSingleton("DepA", DepA, ["handlers"])
+				.addSingleton("handlers", HandlerX, ["DepA"]);
 
 			const issues = builder.validate();
 			const circularIssues = issues.filter(
@@ -315,8 +315,8 @@ describe("Multi-Registration", () => {
 			}
 
 			const builder = new ContainerBuilder()
-				.addSingleton("groupX", ServiceX, "groupY")
-				.addSingleton("groupY", ServiceY, "groupX");
+				.addSingleton("groupX", ServiceX, ["groupY"])
+				.addSingleton("groupY", ServiceY, ["groupX"]);
 
 			const issues = builder.validate();
 			const circularIssues = issues.filter(
@@ -569,7 +569,7 @@ describe("Multi-Registration", () => {
 		it("should resolve dependencies for addScoped", () => {
 			const container = new ContainerBuilder()
 				.registerSingleton("config", AppConfig)
-				.addScoped("middleware", AuthMiddleware, "config")
+				.addScoped("middleware", AuthMiddleware, ["config"])
 				.build();
 
 			const scope = container.startScope();
@@ -581,7 +581,7 @@ describe("Multi-Registration", () => {
 		it("should resolve dependencies for addTransient", () => {
 			const container = new ContainerBuilder()
 				.registerSingleton("config", AppConfig)
-				.addTransient("middleware", AuthMiddleware, "config")
+				.addTransient("middleware", AuthMiddleware, ["config"])
 				.build();
 
 			const mw = container.getAll("middleware");
@@ -617,7 +617,7 @@ describe("Multi-Registration", () => {
 			const container = new ContainerBuilder()
 				.addSingleton("handlers", HandlerA)
 				.addSingleton("handlers", HandlerB)
-				.registerSingleton("aggregator", Aggregator, "handlers")
+				.registerSingleton("aggregator", Aggregator, ["handlers"])
 				.build();
 
 			const agg = container.get("aggregator");
@@ -660,7 +660,7 @@ describe("Multi-Registration", () => {
 	describe("resolution error handling", () => {
 		it("should throw meaningful error when multi-service dependency fails", () => {
 			const container = new ContainerBuilder()
-				.addSingleton("middleware", AuthMiddleware, "missingService")
+				.addSingleton("middleware", AuthMiddleware, ["missingService"])
 				.build({ validation: "deferred" });
 
 			expect(() => container.getAll("middleware")).toThrow(/missingService/);
@@ -681,7 +681,7 @@ describe("Multi-Registration", () => {
 		it("should report no issues when multi-service deps are satisfied", () => {
 			const builder = new ContainerBuilder()
 				.registerSingleton("config", AppConfig)
-				.addSingleton("middleware", AuthMiddleware, "config");
+				.addSingleton("middleware", AuthMiddleware, ["config"]);
 
 			const issues = builder.validate();
 			expect(issues).toHaveLength(0);

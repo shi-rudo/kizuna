@@ -100,11 +100,9 @@ describe("ContainerBuilder - Unified API", () => {
 			it("should handle singleton dependencies", () => {
 				const container = builder
 					.registerSingleton("TestService", TestService)
-					.registerSingleton(
-						"ServiceWithDep",
-						ServiceWithDependency,
+					.registerSingleton("ServiceWithDep", ServiceWithDependency, [
 						"TestService",
-					)
+					])
 					.build();
 
 				const service = container.get("ServiceWithDep");
@@ -115,17 +113,13 @@ describe("ContainerBuilder - Unified API", () => {
 			it("should handle multiple dependencies", () => {
 				const container = builder
 					.registerSingleton("TestService", TestService)
-					.registerSingleton(
-						"ServiceWithDep",
-						ServiceWithDependency,
+					.registerSingleton("ServiceWithDep", ServiceWithDependency, [
 						"TestService",
-					)
-					.registerSingleton(
-						"MultiDep",
-						ServiceWithMultipleDependencies,
+					])
+					.registerSingleton("MultiDep", ServiceWithMultipleDependencies, [
 						"TestService",
 						"ServiceWithDep",
-					)
+					])
 					.build();
 
 				const service = container.get("MultiDep");
@@ -171,11 +165,9 @@ describe("ContainerBuilder - Unified API", () => {
 			it("should handle mixed singleton and scoped dependencies", () => {
 				const container = builder
 					.registerSingleton("TestService", TestService)
-					.registerScoped(
-						"ServiceWithDep",
-						ServiceWithDependency,
+					.registerScoped("ServiceWithDep", ServiceWithDependency, [
 						"TestService",
-					)
+					])
 					.build();
 
 				const scope1 = container.startScope();
@@ -221,11 +213,9 @@ describe("ContainerBuilder - Unified API", () => {
 		it("should register and resolve interface implementations", () => {
 			const container = builder
 				.registerSingletonInterface(ILoggerToken, ConsoleLogger)
-				.registerSingletonInterface(
-					IDatabaseToken,
-					PostgreSQLDatabase,
+				.registerSingletonInterface(IDatabaseToken, PostgreSQLDatabase, [
 					ILoggerToken,
-				)
+				])
 				.build();
 
 			const logger = container.get(ILoggerToken);
@@ -246,11 +236,9 @@ describe("ContainerBuilder - Unified API", () => {
 		it("should handle scoped interface registrations", () => {
 			const container = builder
 				.registerSingletonInterface(ILoggerToken, ConsoleLogger)
-				.registerScopedInterface(
-					IDatabaseToken,
-					PostgreSQLDatabase,
+				.registerScopedInterface(IDatabaseToken, PostgreSQLDatabase, [
 					ILoggerToken,
-				)
+				])
 				.build();
 
 			const scope1 = container.startScope();
@@ -383,7 +371,7 @@ describe("ContainerBuilder - Unified API", () => {
 			const container = builder
 				// Constructor-based
 				.registerSingleton("Logger", ConsoleLogger)
-				.registerScoped("UserService", ServiceWithDependency, "Logger")
+				.registerScoped("UserService", ServiceWithDependency, ["Logger"])
 
 				// Interface-based
 				.registerSingletonInterface(ICacheToken, MemoryCache)
@@ -427,7 +415,7 @@ describe("ContainerBuilder - Unified API", () => {
 			builder.registerSingleton("Service1", TestService);
 			expect(builder.keyCount).toBe(1);
 
-			builder.registerScoped("Service2", ServiceWithDependency, "Service1");
+			builder.registerScoped("Service2", ServiceWithDependency, ["Service1"]);
 			expect(builder.keyCount).toBe(2);
 
 			builder.registerSingletonFactory("Service3", () => ({ value: 42 }));
@@ -469,11 +457,9 @@ describe("ContainerBuilder - Unified API", () => {
 
 		it("should handle missing dependencies gracefully during resolution", () => {
 			const container = builder
-				.registerSingleton(
-					"ServiceWithMissingDep",
-					ServiceWithDependency,
+				.registerSingleton("ServiceWithMissingDep", ServiceWithDependency, [
 					"NonExistentService",
-				)
+				])
 				.build({ validation: "deferred" });
 
 			expect(() => container.get("ServiceWithMissingDep")).toThrow();

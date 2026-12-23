@@ -871,7 +871,7 @@ describe("ContainerBuilder - Function Registration", () => {
 					smtpHost: "smtp.example.com",
 					apiKey: "secret-key",
 				}))
-				.registerSingleton("EmailService", EmailService, "EmailConfig")
+				.registerSingleton("EmailService", EmailService, ["EmailConfig"])
 				.build();
 
 			const emailService = container.get("EmailService");
@@ -938,7 +938,7 @@ describe("ContainerBuilder - Function Registration", () => {
 				.registerSingletonInterface(ICacheToken, MemoryCache)
 
 				// Constructor registration depending on both
-				.registerSingleton("ApiClient", ApiClient, "ApiConfig", "ICache")
+				.registerSingleton("ApiClient", ApiClient, ["ApiConfig", "ICache"])
 
 				// Factory registration depending on constructor service
 				.registerSingletonFactory("UserRepository", (provider) => {

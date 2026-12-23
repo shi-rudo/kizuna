@@ -12,7 +12,7 @@ container checks a few rules during each resolution.
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingleton('UserService', UserService, 'Logger')
+  .registerSingleton('UserService', UserService, ['Logger'])
   .build();
 
 // ❌ TypeScript Error: 'NonExistent' doesn't exist in registry
@@ -37,10 +37,10 @@ class EmailService {
 const builder = new ContainerBuilder()
   .registerSingleton('logger', Logger)
   .registerSingleton('mailer', MailService)
-  .registerScoped('emailService', EmailService, 'logger', 'mailer');
+  .registerScoped('emailService', EmailService, ['logger', 'mailer']);
 
 // TypeScript error: 'mailer' does not provide the Logger parameter.
-builder.registerScoped('brokenEmailService', EmailService, 'mailer', 'logger');
+builder.registerScoped('brokenEmailService', EmailService, ['mailer', 'logger']);
 ```
 
 This check applies to `registerSingleton`, `registerScoped`,
@@ -62,7 +62,7 @@ other values.
 
 ```javascript
 const builder = new ContainerBuilder()
-  .registerSingleton('Service', SomeService, 'MissingDependency');
+  .registerSingleton('Service', SomeService, ['MissingDependency']);
 
 const issues = builder.validate();
 // [{

@@ -66,12 +66,12 @@ test("getAll() accepts only keys with multiple registrations", () => {
 test("constructor dependencies receive a multi-registration as an array", () => {
 	new ContainerBuilder()
 		.addSingleton("handlers", HandlerA)
-		.registerSingleton("bus", EventBus, "handlers");
+		.registerSingleton("bus", EventBus, ["handlers"]);
 
 	new ContainerBuilder()
 		.addSingleton("handlers", HandlerA)
 		// @ts-expect-error An array of handlers does not match a Logger parameter.
-		.registerSingleton("logger-only", LoggerOnly, "handlers");
+		.registerSingleton("logger-only", LoggerOnly, ["handlers"]);
 });
 
 test("factories resolve multi-registrations through getAll()", () => {

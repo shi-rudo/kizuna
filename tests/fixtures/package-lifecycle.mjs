@@ -49,7 +49,7 @@ class RequestContext {
 const container = new ContainerBuilder()
 	.registerSingleton("Settings", Settings)
 	.registerSingleton("Pool", Pool)
-	.registerSingleton("Repository", Repository, "Pool")
+	.registerSingleton("Repository", Repository, ["Pool"])
 	.registerScoped("RequestContext", RequestContext)
 	.registerTransientFactory(
 		"Greeting",

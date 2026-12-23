@@ -66,8 +66,8 @@ const builder = new ContainerBuilder()
     dbUrl: process.env.DATABASE_URL ?? 'postgres://localhost/dev',
   }))
   // Scoped — one per request
-  .registerScoped('userRepository', UserRepository, 'logger')
-  .registerScoped('auditTrail', AuditTrail, 'logger')
+  .registerScoped('userRepository', UserRepository, ['logger'])
+  .registerScoped('auditTrail', AuditTrail, ['logger'])
   .registerScopedFactory('requestId', () => crypto.randomUUID())
   // Multi-registration — all middleware handlers
   .addSingletonFactory('middleware', () => ({ name: 'auth', run: () => {} }))
@@ -367,7 +367,7 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 
 export const kizunaContainer = new ContainerBuilder()
   .registerSingleton('logger', Logger)
-  .registerScoped('auditTrail', AuditTrail, 'logger')
+  .registerScoped('auditTrail', AuditTrail, ['logger'])
   .registerScopedFactory('requestId', () => crypto.randomUUID())
   .addSingletonFactory('validators', () => new LengthValidator())
   .addSingletonFactory('validators', () => new FormatValidator())

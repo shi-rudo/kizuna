@@ -711,7 +711,7 @@ describe("a scope that closes while it resolves constructor dependencies", () =>
 				created++;
 				return {};
 			})
-			.registerTransient("report", Report, "first", "second")
+			.registerTransient("report", Report, ["first", "second"])
 			.build();
 		const scope = root.startScope();
 

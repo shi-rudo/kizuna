@@ -36,11 +36,9 @@ describe("dependency key validation", () => {
 
 	it("rejects an invalid constructor dependency key", () => {
 		expect(() =>
-			new ContainerBuilder().registerSingleton(
-				"consumer",
-				Dependency,
+			new ContainerBuilder().registerSingleton("consumer", Dependency, [
 				Symbol("dependency") as never,
-			),
+			]),
 		).toThrow(TypeError);
 	});
 

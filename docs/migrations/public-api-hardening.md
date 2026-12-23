@@ -199,7 +199,7 @@ the registration choice before builder creation.
 function createContainer(databaseFactory: () => Database) {
   return new ContainerBuilder()
     .registerSingletonFactory('Database', databaseFactory)
-    .registerScoped('UserService', UserService, 'Database')
+    .registerScoped('UserService', UserService, ['Database'])
     .build();
 }
 ```

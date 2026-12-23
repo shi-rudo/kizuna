@@ -41,7 +41,7 @@ const EmailService = interfaceToken<IEmailService>()('EmailService');
 builder.registerScopedInterface(
   EmailService,
   SMTPEmailService,
-  'Logger'
+  ['Logger']
 );
 ```
 
@@ -71,8 +71,8 @@ dependency key:
 
 ```typescript
 builder
-  .registerSingletonInterface(EmailService, SMTPEmailService, 'Logger')
-  .registerScoped('NotificationService', NotificationService, EmailService);
+  .registerSingletonInterface(EmailService, SMTPEmailService, ['Logger'])
+  .registerScoped('NotificationService', NotificationService, [EmailService]);
 ```
 
 ## Fix dependency errors

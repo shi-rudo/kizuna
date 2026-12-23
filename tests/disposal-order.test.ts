@@ -52,7 +52,7 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.registerSingleton("consumer", Consumer, "dependency")
+			.registerSingleton("consumer", Consumer, ["dependency"])
 			.build();
 
 		container.get("consumer");
@@ -86,7 +86,7 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.registerSingleton("consumer", Consumer, "dependency")
+			.registerSingleton("consumer", Consumer, ["dependency"])
 			.build();
 
 		container.get("consumer");
@@ -144,8 +144,8 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.registerSingleton("first", FirstConsumer, "dependency")
-			.registerSingleton("second", SecondConsumer, "dependency")
+			.registerSingleton("first", FirstConsumer, ["dependency"])
+			.registerSingleton("second", SecondConsumer, ["dependency"])
 			.build();
 
 		container.get("first");
@@ -201,7 +201,7 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.registerSingleton("consumer", Consumer, "dependency")
+			.registerSingleton("consumer", Consumer, ["dependency"])
 			.registerSingleton("unrelated", Unrelated)
 			.build();
 
@@ -236,7 +236,7 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.addSingleton("consumers", Consumer, "dependency")
+			.addSingleton("consumers", Consumer, ["dependency"])
 			.build();
 
 		container.getAll("consumers");
@@ -271,7 +271,7 @@ describe("dependency-aware disposal order", () => {
 		const container = new ContainerBuilder()
 			.addSingleton("dependencies", FirstDependency)
 			.addSingleton("dependencies", SecondDependency)
-			.registerSingleton("consumer", Consumer, "dependencies")
+			.registerSingleton("consumer", Consumer, ["dependencies"])
 			.build();
 
 		container.get("consumer");
@@ -339,7 +339,7 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerScoped("dependency", Dependency)
-			.registerScoped("consumer", Consumer, "dependency")
+			.registerScoped("consumer", Consumer, ["dependency"])
 			.build();
 		const scope = container.startScope();
 
@@ -359,8 +359,8 @@ describe("dependency-aware disposal order", () => {
 		}
 
 		const container = new ContainerBuilder()
-			.registerSingleton("first", First, "second")
-			.registerSingleton("second", Second, "first")
+			.registerSingleton("first", First, ["second"])
+			.registerSingleton("second", Second, ["first"])
 			.build({ validation: "deferred" });
 
 		expect(() => container.dispose()).not.toThrow();
@@ -376,8 +376,8 @@ describe("dependency-aware disposal order", () => {
 		}
 
 		const container = new ContainerBuilder()
-			.registerSingleton("first", First, "second")
-			.registerSingleton("second", Second, "first")
+			.registerSingleton("first", First, ["second"])
+			.registerSingleton("second", Second, ["first"])
 			.build({ validation: "deferred" });
 
 		await expect(container.disposeAsync()).resolves.toBeUndefined();
@@ -402,7 +402,7 @@ describe("dependency-aware disposal order", () => {
 
 		const container = new ContainerBuilder()
 			.registerSingleton("dependency", Dependency)
-			.registerSingleton("consumer", Consumer, "dependency")
+			.registerSingleton("consumer", Consumer, ["dependency"])
 			.build();
 
 		container.get("consumer");

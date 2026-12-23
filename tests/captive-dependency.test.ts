@@ -14,7 +14,7 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 	it("flags a singleton that depends on a scoped service", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("dep", Dep)
-			.registerSingleton("consumer", Consumer, "dep")
+			.registerSingleton("consumer", Consumer, ["dep"])
 			.validate();
 
 		const captive = captiveIssues(issues);
@@ -36,9 +36,9 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 
 		const issues = new ContainerBuilder()
 			.registerScoped("dep", Dep)
-			.registerTransient("firstBridge", FirstBridge, "dep")
-			.registerTransient("secondBridge", SecondBridge, "firstBridge")
-			.registerSingleton("consumer", RootConsumer, "secondBridge")
+			.registerTransient("firstBridge", FirstBridge, ["dep"])
+			.registerTransient("secondBridge", SecondBridge, ["firstBridge"])
+			.registerSingleton("consumer", RootConsumer, ["secondBridge"])
 			.validate();
 
 		const captive = captiveIssues(issues);
@@ -54,7 +54,7 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 	it("does not flag singleton -> singleton dependencies", () => {
 		const issues = new ContainerBuilder()
 			.registerSingleton("dep", Dep)
-			.registerSingleton("consumer", Consumer, "dep")
+			.registerSingleton("consumer", Consumer, ["dep"])
 			.validate();
 
 		expect(captiveIssues(issues)).toHaveLength(0);
@@ -63,13 +63,13 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 	it("does not flag scoped -> scoped or scoped -> singleton dependencies", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("dep", Dep)
-			.registerScoped("consumer", Consumer, "dep")
+			.registerScoped("consumer", Consumer, ["dep"])
 			.validate();
 		expect(captiveIssues(issues)).toHaveLength(0);
 
 		const issues2 = new ContainerBuilder()
 			.registerSingleton("dep", Dep)
-			.registerScoped("consumer", Consumer, "dep")
+			.registerScoped("consumer", Consumer, ["dep"])
 			.validate();
 		expect(captiveIssues(issues2)).toHaveLength(0);
 	});
@@ -77,7 +77,7 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 	it("does not flag transient consumers", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("dep", Dep)
-			.registerTransient("consumer", Consumer, "dep")
+			.registerTransient("consumer", Consumer, ["dep"])
 			.validate();
 
 		expect(captiveIssues(issues)).toHaveLength(0);
@@ -94,20 +94,18 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 
 		const throughBridges = new ContainerBuilder()
 			.registerScoped("scoped", Dep)
-			.registerTransient("first", Consumer, "scoped")
-			.registerTransient("second", Consumer, "scoped")
-			.registerSingleton("root", Three, "first", "second", "first")
+			.registerTransient("first", Consumer, ["scoped"])
+			.registerTransient("second", Consumer, ["scoped"])
+			.registerSingleton("root", Three, ["first", "second", "first"])
 			.validate();
 		const direct = new ContainerBuilder()
 			.registerScoped("firstScoped", Dep)
 			.registerScoped("secondScoped", Dep)
-			.registerSingleton(
-				"root",
-				Three,
+			.registerSingleton("root", Three, [
 				"firstScoped",
 				"secondScoped",
 				"firstScoped",
-			)
+			])
 			.validate();
 
 		expect(captiveIssues(throughBridges).map((issue) => issue.path)).toEqual([
@@ -123,7 +121,7 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 		class HandlerA {}
 		const issues = new ContainerBuilder()
 			.addScoped("dep", HandlerA)
-			.registerSingleton("consumer", Consumer, "dep")
+			.registerSingleton("consumer", Consumer, ["dep"])
 			.validate();
 
 		expect(captiveIssues(issues)).toHaveLength(1);
@@ -132,7 +130,7 @@ describe("Captive dependency validation (scoped injected into singleton)", () =>
 	it("flags a singleton inside a multi-registration that depends on a scoped service", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("dep", Dep)
-			.addSingleton("group", Consumer, "dep")
+			.addSingleton("group", Consumer, ["dep"])
 			.validate();
 
 		const captive = captiveIssues(issues);

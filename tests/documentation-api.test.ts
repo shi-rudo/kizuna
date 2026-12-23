@@ -148,10 +148,10 @@ describe("published TypeScript examples", () => {
 		);
 		expect(quickStart).toContain(".registerSingleton('logger', Logger)");
 		expect(quickStart).toContain(
-			".registerSingleton('db', DatabaseService, 'logger')",
+			".registerSingleton('db', DatabaseService, ['logger'])",
 		);
 		expect(quickStart).toContain(
-			".registerScoped('userService', UserService, 'db', 'logger')",
+			".registerScoped('userService', UserService, ['db', 'logger'])",
 		);
 		expect(strictTypeErrors(source, "quick-start")).toEqual([]);
 	});
@@ -458,8 +458,8 @@ class UserService {
 
 const rootContainer = new ContainerBuilder()
     .registerSingleton("Logger", Logger)
-    .registerSingleton("Database", Database, "Logger")
-    .registerScoped("UserService", UserService, "Database", "Logger")
+    .registerSingleton("Database", Database, ["Logger"])
+    .registerScoped("UserService", UserService, ["Database", "Logger"])
     .build();
 
 interface RequestContext {

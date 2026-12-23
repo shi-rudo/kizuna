@@ -21,7 +21,7 @@ base.registerSingletonFactory("a", ["/*A*/"], () => 1);
 base.registerSingletonFactory("b", ["database", "/*B*/"], () => 1);
 base.registerScopedFactory("c", () => 1, "/*C*/");
 base.registerScopedFactory("d", () => 1, "database", "/*D*/");
-base.registerSingleton("e", Repository, "/*E*/");
+base.registerSingleton("e", Repository, ["/*E*/"]);
 base.addTransientFactory("f", ["/*F*/"], () => 1);
 base.registerTransientFactory("g", ["/*G*/"]);
 `;

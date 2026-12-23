@@ -78,7 +78,7 @@ describe("a failed resolution does not clean up transient values", () => {
 				return connection;
 			})
 			.registerSingletonFactory("settings", failingFactory)
-			.registerSingleton("repository", Repository, "connection", "settings")
+			.registerSingleton("repository", Repository, ["connection", "settings"])
 			.build();
 
 		const error = captureError(() => container.get("repository"));
@@ -101,7 +101,7 @@ describe("a failed resolution does not clean up transient values", () => {
 				current.dispose();
 				return {};
 			})
-			.registerSingleton("repository", Repository, "connection", "settings")
+			.registerSingleton("repository", Repository, ["connection", "settings"])
 			.build();
 
 		const error = captureError(() => container.get("repository"));

@@ -43,8 +43,8 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 // Create container configuration (not the container itself)
 const createContainer = () => new ContainerBuilder()
     .registerSingleton('Logger', Logger)
-    .registerSingleton('ApiClient', ApiClient, 'Logger')
-    .registerScoped('DataProcessor', DataProcessor, 'ApiClient')
+    .registerSingleton('ApiClient', ApiClient, ['Logger'])
+    .registerScoped('DataProcessor', DataProcessor, ['ApiClient'])
     .build();
 
 // Main thread has its own container
@@ -63,8 +63,8 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 // Worker creates its own isolated container
 const workerContainer = new ContainerBuilder()
     .registerSingleton('Logger', Logger)
-    .registerSingleton('ApiClient', ApiClient, 'Logger')
-    .registerScoped('DataProcessor', DataProcessor, 'ApiClient')
+    .registerSingleton('ApiClient', ApiClient, ['Logger'])
+    .registerScoped('DataProcessor', DataProcessor, ['ApiClient'])
     .build();
 
 self.onmessage = async (e) => {
@@ -107,7 +107,7 @@ if (isMainThread) {
     // Main thread setup
     const mainContainer = new ContainerBuilder()
         .registerSingleton('Logger', Logger)
-        .registerSingleton('TaskQueue', TaskQueue, 'Logger')
+        .registerSingleton('TaskQueue', TaskQueue, ['Logger'])
         .build();
 
     // Create worker threads
@@ -141,7 +141,7 @@ function workerThreadHandler() {
                 workerContainer = new ContainerBuilder()
                     .registerSingleton('Logger', Logger)
                     .registerSingletonFactory('WorkerConfig', () => data.config)
-                    .registerScoped('TaskProcessor', TaskProcessor, 'Logger', 'WorkerConfig')
+                    .registerScoped('TaskProcessor', TaskProcessor, ['Logger', 'WorkerConfig'])
                     .build();
                 break;
 
@@ -197,8 +197,8 @@ interface RequestContext {
 // Create root container (shared, read-only after build)
 const rootContainer = new ContainerBuilder()
     .registerSingleton('Logger', Logger)
-    .registerSingleton('Database', Database, 'Logger')
-    .registerScoped('UserService', UserService, 'Database', 'Logger')
+    .registerSingleton('Database', Database, ['Logger'])
+    .registerScoped('UserService', UserService, ['Database', 'Logger'])
     .build();
 
 type RequestServices = ReturnType<typeof rootContainer.startScope>;
@@ -397,7 +397,7 @@ class UserServiceModule {
         // Each module has its own container
         this.container = new ContainerBuilder()
             .registerSingleton('Logger', Logger)
-            .registerSingleton('UserRepository', UserRepository, 'Logger')
+            .registerSingleton('UserRepository', UserRepository, ['Logger'])
             .build();
             
         this.setupHandlers();
@@ -481,8 +481,8 @@ if (cluster.isPrimary) {
     // Worker process - create its own container
     const workerContainer = new ContainerBuilder()
         .registerSingleton('Logger', Logger)
-        .registerSingleton('Database', Database, 'Logger')
-        .registerScoped('RequestHandler', RequestHandler, 'Database')
+        .registerSingleton('Database', Database, ['Logger'])
+        .registerScoped('RequestHandler', RequestHandler, ['Database'])
         .build();
     
     // Start server in worker
@@ -629,7 +629,7 @@ describe('Request Scope Performance', () => {
     it('should handle concurrent requests efficiently', async () => {
         const container = new ContainerBuilder()
             .registerSingleton('Database', MockDatabase)
-            .registerScoped('UserService', UserService, 'Database')
+            .registerScoped('UserService', UserService, ['Database'])
             .build();
         
         const startTime = performance.now();

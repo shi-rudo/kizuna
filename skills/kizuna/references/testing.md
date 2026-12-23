@@ -24,7 +24,7 @@ function createTestContainer() {
   return new ContainerBuilder()
     .registerSingletonFactory('logger', () => new MockLogger())
     .registerSingletonFactory('database', () => new MockDatabase())
-    .registerScoped('userService', UserService, 'database', 'logger')
+    .registerScoped('userService', UserService, ['database', 'logger'])
     .build();
 }
 
@@ -86,7 +86,7 @@ function createContainer(databaseFactory: () => Database) {
   return new ContainerBuilder()
     .registerSingleton('logger', Logger)
     .registerSingletonFactory('database', databaseFactory)
-    .registerScoped('userService', UserService, 'database', 'logger')
+    .registerScoped('userService', UserService, ['database', 'logger'])
     .build();
 }
 
@@ -293,7 +293,7 @@ describe('Container inspection', () => {
   it('lists registered service names', () => {
     const builder = new ContainerBuilder()
       .registerSingleton('logger', Logger)
-      .registerScoped('userService', UserService, 'logger');
+      .registerScoped('userService', UserService, ['logger']);
 
     expect(builder.getRegisteredServiceNames()).toEqual(['logger', 'userService']);
   });
@@ -301,7 +301,7 @@ describe('Container inspection', () => {
   it('reports its registration state', () => {
     const builder = new ContainerBuilder()
       .registerSingleton('logger', Logger)
-      .registerScoped('userService', UserService, 'logger');
+      .registerScoped('userService', UserService, ['logger']);
 
     expect(builder.isRegistered('logger')).toBe(true);
     expect(builder.isRegistered('missing')).toBe(false);
@@ -320,7 +320,7 @@ import { describe, it, expect } from 'vitest';
 describe('Validation', () => {
   it('catches missing dependencies', () => {
     const builder = new ContainerBuilder()
-      .registerSingleton('userService', UserService, 'database');
+      .registerSingleton('userService', UserService, ['database']);
 
     const issues = builder.validate();
     expect(issues).toHaveLength(1);
@@ -332,8 +332,8 @@ describe('Validation', () => {
 
   it('catches circular dependencies', () => {
     const builder = new ContainerBuilder()
-      .registerSingleton('a', ServiceA, 'b')
-      .registerSingleton('b', ServiceB, 'a');
+      .registerSingleton('a', ServiceA, ['b'])
+      .registerSingleton('b', ServiceB, ['a']);
 
     const issues = builder.validate();
     expect(issues.some(i => i.code === 'CIRCULAR_DEPENDENCY')).toBe(true);
@@ -341,7 +341,7 @@ describe('Validation', () => {
 
   it('validates multi-registration dependencies too', () => {
     const builder = new ContainerBuilder()
-      .addSingleton('handlers', HandlerA, 'missingDep');
+      .addSingleton('handlers', HandlerA, ['missingDep']);
 
     const issues = builder.validate();
     expect(issues.some(i => i.dependencyKey === 'missingDep')).toBe(true);

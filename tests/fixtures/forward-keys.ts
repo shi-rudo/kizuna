@@ -55,7 +55,7 @@ base().registerSingletonFactory("anyLocated", () => 1, anyKey);
 // above it.
 const repositoryModule = (
 	builder: ContainerBuilder<{ logger: Logger; database: Database }>,
-) => builder.registerSingleton("repository", Repository, "database");
+) => builder.registerSingleton("repository", Repository, ["database"]);
 const included = base()
 	.registerSingleton("database", Database)
 	.include(repositoryModule)
@@ -121,11 +121,11 @@ base().addTransientFactory(
 // expect: is not registered above this registration
 base().registerTransientFactory("repository", keys, () => 1);
 // expect: needs a key registered above this registration
-base().registerSingleton("repository", Repository, "database");
+base().registerSingleton("repository", Repository, ["database"]);
 // expect: needs a key registered above this registration
-base().registerSingleton("repository", Repository, "logger");
+base().registerSingleton("repository", Repository, ["logger"]);
 // expect: Constructor rest parameter needs a key registered above this registration
-base().registerSingleton("loggers", Loggers, "logger", "database");
+base().registerSingleton("loggers", Loggers, ["logger", "database"]);
 // expect: Property 'database' is missing
 base().include(repositoryModule);
 // expect: Property 'query' is missing

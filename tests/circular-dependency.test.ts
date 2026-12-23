@@ -21,8 +21,8 @@ class Pair {
 describe("Circular dependency detection at resolve time", () => {
 	it("throws a CircularDependencyError with the dependency chain instead of overflowing the stack", () => {
 		const container = new ContainerBuilder()
-			.registerSingleton("a", A, "b")
-			.registerSingleton("b", B, "a")
+			.registerSingleton("a", A, ["b"])
+			.registerSingleton("b", B, ["a"])
 			.build({ validation: "deferred" });
 
 		expect(() => container.get("a")).toThrowError(CircularDependencyError);
@@ -40,7 +40,7 @@ describe("Circular dependency detection at resolve time", () => {
 
 	it("detects a direct self-dependency", () => {
 		const container = new ContainerBuilder()
-			.registerSingleton("a", A, "a")
+			.registerSingleton("a", A, ["a"])
 			.build({ validation: "deferred" });
 
 		expect(() => container.get("a")).toThrowError(
@@ -60,8 +60,8 @@ describe("Circular dependency detection at resolve time", () => {
 	it("leaves the container usable after a cycle error (resolution stack is unwound)", () => {
 		class Standalone {}
 		const container = new ContainerBuilder()
-			.registerSingleton("a", A, "b")
-			.registerSingleton("b", B, "a")
+			.registerSingleton("a", A, ["b"])
+			.registerSingleton("b", B, ["a"])
 			.registerSingleton("ok", Standalone)
 			.build({ validation: "deferred" });
 
@@ -75,8 +75,8 @@ describe("Circular dependency detection at resolve time", () => {
 
 	it('does not wrap the cycle error in nested "Failed to resolve" messages', () => {
 		const container = new ContainerBuilder()
-			.registerSingleton("a", A, "b")
-			.registerSingleton("b", B, "a")
+			.registerSingleton("a", A, ["b"])
+			.registerSingleton("b", B, ["a"])
 			.build({ validation: "deferred" });
 
 		try {
@@ -208,9 +208,9 @@ describe("Circular dependency detection in deep resolution chains", () => {
 describe("Circular dependency detection in validate()", () => {
 	it("reports a real cycle exactly once and no phantom cycles for dependents of cycle members", () => {
 		const builder = new ContainerBuilder()
-			.registerSingleton("a", A, "b")
-			.registerSingleton("b", B, "a")
-			.registerSingleton("c", C, "b");
+			.registerSingleton("a", A, ["b"])
+			.registerSingleton("b", B, ["a"])
+			.registerSingleton("c", C, ["b"]);
 
 		const cycleIssues = builder
 			.validate()
@@ -228,10 +228,10 @@ describe("Circular dependency detection in validate()", () => {
 			constructor(public d: unknown) {}
 		}
 		const builder = new ContainerBuilder()
-			.registerSingleton("a", A, "b")
-			.registerSingleton("b", B, "a")
-			.registerSingleton("c", C2, "d")
-			.registerSingleton("d", D, "c");
+			.registerSingleton("a", A, ["b"])
+			.registerSingleton("b", B, ["a"])
+			.registerSingleton("c", C2, ["d"])
+			.registerSingleton("d", D, ["c"]);
 
 		const cycleIssues = builder
 			.validate()
@@ -242,9 +242,9 @@ describe("Circular dependency detection in validate()", () => {
 
 	it("starts a cycle path at the earliest registration in the cycle", () => {
 		const issues = new ContainerBuilder()
-			.registerSingleton("entry", C, "late" as never)
-			.registerSingleton("early", B, "late" as never)
-			.registerSingleton("late", A, "early")
+			.registerSingleton("entry", C, ["late" as never])
+			.registerSingleton("early", B, ["late" as never])
+			.registerSingleton("late", A, ["early"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -259,10 +259,10 @@ describe("Circular dependency detection in validate()", () => {
 
 	it("reports cycles in the order of their earliest registration", () => {
 		const issues = new ContainerBuilder()
-			.registerSingleton("a", A, "b" as never)
-			.registerSingleton("b", B, "a")
-			.registerSingleton("c", Pair, "d" as never, "a")
-			.registerSingleton("d", C, "c")
+			.registerSingleton("a", A, ["b" as never])
+			.registerSingleton("b", B, ["a"])
+			.registerSingleton("c", Pair, ["d" as never, "a"])
+			.registerSingleton("d", C, ["c"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -274,10 +274,10 @@ describe("Circular dependency detection in validate()", () => {
 
 	it("reports a cycle that an earlier cycle depends on", () => {
 		const issues = new ContainerBuilder()
-			.registerSingleton("a", Pair, "c" as never, "b" as never)
-			.registerSingleton("b", B, "a")
-			.registerSingleton("c", C, "d" as never)
-			.registerSingleton("d", A, "c")
+			.registerSingleton("a", Pair, ["c" as never, "b" as never])
+			.registerSingleton("b", B, ["a"])
+			.registerSingleton("c", C, ["d" as never])
+			.registerSingleton("d", A, ["c"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -289,10 +289,10 @@ describe("Circular dependency detection in validate()", () => {
 
 	it("finds a cycle path past a dead end inside the cycle", () => {
 		const issues = new ContainerBuilder()
-			.registerSingleton("a", A, "b" as never)
-			.registerSingleton("b", Pair, "c" as never, "d" as never)
-			.registerSingleton("c", C, "b")
-			.registerSingleton("d", B, "a")
+			.registerSingleton("a", A, ["b" as never])
+			.registerSingleton("b", Pair, ["c" as never, "d" as never])
+			.registerSingleton("c", C, ["b"])
+			.registerSingleton("d", B, ["a"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -303,7 +303,7 @@ describe("Circular dependency detection in validate()", () => {
 		class Leaf {}
 		const builder = new ContainerBuilder()
 			.registerSingleton("leaf", Leaf)
-			.registerSingleton("c", C, "leaf");
+			.registerSingleton("c", C, ["leaf"]);
 
 		const cycleIssues = builder
 			.validate()
