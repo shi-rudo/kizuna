@@ -88,14 +88,8 @@
 }
 
 .start-end {
-	display: grid;
-	gap: 2rem 3rem;
 	padding: clamp(1.5rem, 1rem + 2vw, 2.5rem);
 	background: var(--band);
-
-	> * {
-		margin-top: 0;
-	}
 
 	h3 {
 		font-family: var(--font-display);
@@ -108,10 +102,6 @@
 		grid-template-columns: 5fr 7fr;
 		gap: 3rem;
 		align-items: center;
-	}
-
-	.start-end {
-		grid-template-columns: 1fr 1fr;
 	}
 }
 
