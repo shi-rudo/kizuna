@@ -19,7 +19,7 @@ A test keeps `engines` and the CI matrix in sync.
 
 ### Bun
 
-A second CI job runs the test suite on Bun `1.4.4`, on Linux amd64 and Linux
+Bun is a JavaScript runtime like Node.js. A second CI job runs the test suite on Bun `1.4.4`, on Linux amd64 and Linux
 arm64. Vitest runs its workers on Bun, so the code under test runs on Bun.
 The job also runs the built package on Bun. It builds a container, resolves
 services, uses scopes, and disposes values with sync and async cleanup hooks.
@@ -42,6 +42,9 @@ The edge test runs the built package in workerd, the runtime of Cloudflare Worke
 It does not enable `nodejs_compat`, the option that adds Node.js functions.
 
 ### Not tested
+
+Deno is another JavaScript runtime like Node.js. Kizuna uses no Node.js functions, but
+no automated test covers Deno. Run your own tests there before production use.
 
 CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno, a Bun
 version other than `1.4.4`, or a Node.js version before 22.12. The Vite gate is

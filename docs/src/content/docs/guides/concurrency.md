@@ -51,18 +51,27 @@ app.get('/users/:id', withScope(async (req, res, scope) => {
 
 ### One process or several?
 
-It depends on how you run the application:
+It depends on how you run the application. Node.js, Bun, and Deno are runtimes: programs
+that run JavaScript outside a browser. All three start one process by default:
 
 | How you run it | By default | Several processes when |
 | --- | --- | --- |
-| `node server.js` or `bun server.ts`, also on your own computer | One | You start it again, or your code uses the `cluster` module |
+| `node server.js` | One | You start it again, or your code uses the `cluster` module |
+| `bun server.ts` | One | You start it again, for example with [`reusePort`](https://bun.com/docs/guides/http/cluster), or your code uses the `cluster` module |
+| `deno run` or `deno serve` | One | You start it again |
 | One Docker container | One | You start more containers of the same image |
 | PM2 | One | You set `instances` or `-i` |
 | Kubernetes Deployment | [One](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#replicas) | You set `replicas` or use autoscaling |
 | Fly.io | [Two](https://fly.io/docs/reference/app-availability/) | Already by default |
 | Google Cloud Run | [Up to 100](https://docs.cloud.google.com/run/docs/configuring/max-instances) | More requests arrive |
+| Deno Deploy | [One or more](https://docs.deno.com/deploy/reference/runtime/) | More requests arrive, or users are in different regions |
 | AWS Lambda | [One for each parallel request](https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html) | Two requests arrive at the same time |
 | Cloudflare Workers | [Many](https://developers.cloudflare.com/workers/reference/how-workers-works/) | Always. They are isolates, but the same rules apply |
+
+**Deno has a special case.** `deno serve --parallel` starts
+[one worker for each CPU core](https://docs.deno.com/runtime/reference/cli/serve/).
+This is still one process, but each worker has its own container and its own
+singletons. The rules for several processes then apply too.
 
 Hosting platforms can change their defaults, so make sure that you know the setting
 of your platform.
@@ -195,8 +204,8 @@ worker.on('error', (error) => console.error('The worker stopped', error));
 worker.postMessage('2026-01');
 ```
 
-This example uses worker threads of Node.js. In a browser, the same rule applies
-to Web Workers.
+This example uses the worker threads of Node.js. Bun and Deno also support this
+module. In a browser, the same rule applies to Web Workers.
 
 A singleton exists once in each worker, not once in the application. Four workers
 with a pool of ten database connections open up to 40 connections.
