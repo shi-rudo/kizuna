@@ -58,7 +58,9 @@ extended. Do not create two variants from one builder. Read
 
 `LiteralServiceKey`, `InterfaceTokenService`, `InterfaceImplementationConstructor`, `ConstructorParameterTuples`, `DependencyKeys`, and `InjectedValues` are internal types. The builder infers them from each call. `InjectedValues` maps each key in `TKeys` to the value that a constructor dependency on that key receives. For a rest element or a key array without a fixed length, the value type also includes `undefined`.
 
-### Methods for several implementations
+### Methods for multiple implementations
+
+Read [Multiple implementations](/kizuna/guides/multiple-implementations/).
 
 ```typescript
 // Append services under a shared key (resolved via getAll())

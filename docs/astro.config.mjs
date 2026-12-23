@@ -32,6 +32,7 @@ export default defineConfig({
 						"guides/scopes",
 						"guides/disposal",
 						"guides/validation",
+						"guides/multiple-implementations",
 						"guides/modules-and-containers",
 						"guides/testing",
 						"guides/runtimes-and-concurrency",

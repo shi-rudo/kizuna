@@ -112,8 +112,8 @@ shows the complete code.
 
 ## Next steps
 
-- [Registering services](/kizuna/guides/registering-services/): interfaces,
-  lifecycles, and several implementations under one key.
+- [Registering services](/kizuna/guides/registering-services/): interfaces
+  and lifecycles.
 - [Factories](/kizuna/guides/factories/): services that a function creates, also
   asynchronously.
 - [Disposal](/kizuna/guides/disposal/): cleanup hooks and cleanup order.
