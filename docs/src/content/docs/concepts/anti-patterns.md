@@ -115,7 +115,7 @@ anna.get('notifications').takeAll(); // ['Order of Anna']
 
 A singleton can still work with request data. It receives the data as a method
 argument and does not store it.
-[Service lifetimes](/kizuna/concepts/service-lifetimes/) explains the choice.
+[Service lifetimes](/kizuna/guides/service-lifetimes/) explains the choice.
 
 ## A class with many dependencies
 

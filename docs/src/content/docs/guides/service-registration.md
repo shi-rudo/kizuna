@@ -11,7 +11,7 @@ services that need a function to create them, read
 
 The method name also sets how long an instance lives, for example
 `registerSingleton`, `registerScoped`, or `registerTransient`. Read
-[Service lifetimes](/kizuna/concepts/service-lifetimes/) to choose one.
+[Service lifetimes](/kizuna/guides/service-lifetimes/) to choose one.
 
 ## Classes
 

@@ -8,8 +8,8 @@ hero:
     - text: Quick Start
       link: /kizuna/quick-start/
       icon: right-arrow
-    - text: Why dependency injection?
-      link: /kizuna/concepts/why-dependency-injection/
+    - text: API reference
+      link: /kizuna/reference/api/
       variant: secondary
     - text: GitHub
       link: https://github.com/shi-rudo/kizuna
@@ -24,6 +24,9 @@ hero:
 - **Checked graph:** `build()` rejects a missing dependency, a cycle, and a singleton that holds a scoped service.
 - **Cleanup:** Kizuna disposes the values that it owns, in dependency order, synchronously or asynchronously.
 - **No runtime dependencies.**
+
+New to dependency injection? Read
+[Why dependency injection?](/kizuna/concepts/why-dependency-injection/)
 
 [Feature claims and evidence](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
 lists the automated evidence and the exact limit for each claim.
