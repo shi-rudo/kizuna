@@ -190,6 +190,49 @@ describe("published TypeScript examples", () => {
 		).toEqual([]);
 	});
 
+	it("keeps the container example of the introduction type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/why-dependency-injection.md"),
+			"utf8",
+		);
+		const source = `
+import { ContainerBuilder } from "../src";
+
+declare const databaseUrl: string;
+declare const smtpUrl: string;
+interface Mailer {
+	send(to: string, text: string): Promise<void>;
+}
+declare class SmtpMailer implements Mailer {
+	constructor(url: string);
+	send(to: string, text: string): Promise<void>;
+}
+declare class Pool {
+	constructor(url: string);
+	end(): Promise<void>;
+}
+declare class Transaction {
+	constructor(pool: Pool);
+	commit(): Promise<void>;
+}
+declare class UserRepository {
+	constructor(transaction: Transaction);
+	create(email: string): Promise<void>;
+}
+declare class SignupService {
+	constructor(users: UserRepository, mailer: Mailer);
+	signUp(email: string): Promise<void>;
+}
+
+${codeBlockAfter(page, "## What a container adds")}
+export const service: SignupService = container
+	.startScope()
+	.get("signupService");
+`;
+
+		expect(strictTypeErrors(source, "introduction")).toEqual([]);
+	});
+
 	it("states that constructor dependency keys are positional", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 

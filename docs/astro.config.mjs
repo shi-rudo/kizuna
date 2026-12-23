@@ -23,7 +23,7 @@ export default defineConfig({
 				baseUrl: "https://github.com/shi-rudo/kizuna/edit/main/docs/",
 			},
 			sidebar: [
-				{ label: "Start", items: ["quick-start"] },
+				{ label: "Start", items: ["why-dependency-injection", "quick-start"] },
 				{
 					label: "Guides",
 					items: [

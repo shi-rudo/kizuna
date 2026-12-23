@@ -8,6 +8,9 @@ hero:
     - text: Quick Start
       link: /kizuna/quick-start/
       icon: right-arrow
+    - text: Why dependency injection?
+      link: /kizuna/why-dependency-injection/
+      variant: secondary
     - text: GitHub
       link: https://github.com/shi-rudo/kizuna
       icon: external

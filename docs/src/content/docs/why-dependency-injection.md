@@ -1,0 +1,131 @@
+---
+title: Why dependency injection?
+description: What dependency injection solves, what a container adds, and when you do not need one.
+---
+
+## The problem
+
+This service creates the mailer that it uses:
+
+```typescript
+class SignupService {
+  private readonly mailer = new SmtpMailer('smtp://mail.example.com');
+
+  async signUp(email: string): Promise<void> {
+    await this.mailer.send(email, 'Welcome!');
+  }
+}
+```
+
+The class now decides three things that are not its job: which mailer it uses,
+how to configure it, and how long it lives. A test of `signUp()` sends a real
+email. A second service that does the same opens a second connection.
+
+## The idea
+
+Dependency injection means that a class receives what it needs. It does not
+create it:
+
+```typescript
+class SignupService {
+  constructor(private readonly mailer: Mailer) {}
+
+  async signUp(email: string): Promise<void> {
+    await this.mailer.send(email, 'Welcome!');
+  }
+}
+```
+
+The application passes the real mailer, and a test passes a fake one. The
+constructor shows every dependency of the class.
+
+This needs no library. The code that creates the objects and connects them is
+normal code in one place, usually at the start of the program:
+
+```typescript
+const mailer = new SmtpMailer('smtp://mail.example.com');
+const signupService = new SignupService(mailer);
+```
+
+## What a container adds
+
+Connecting objects by hand works well while there are few of them and all of them
+live as long as the program. It becomes harder when objects have different
+lifetimes. Then the code must also answer these questions:
+
+- Which objects does the whole application share, and which ones belong to one
+  request?
+- In which order must they be closed, also when one of them fails?
+- Does a shared object hold an object of a request that has already ended?
+
+A container answers them from a list of registrations. In this example,
+`SignupService` also stores the user in a transaction of the request:
+
+```typescript
+const container = new ContainerBuilder()
+  .registerSingletonFactory('pool', () => new Pool(databaseUrl))
+  .registerSingletonFactory('mailer', () => new SmtpMailer(smtpUrl))
+  .registerScoped('transaction', Transaction, 'pool')
+  .registerScoped('users', UserRepository, 'transaction')
+  .registerScoped('signupService', SignupService, 'users', 'mailer')
+  .build();
+```
+
+From this list, Kizuna
+
+- creates each service when it is first needed, and shares it as long as its
+  [lifecycle](/kizuna/guides/registering-services/#lifecycles) says;
+- gives each request its own [scope](/kizuna/guides/scopes/);
+- [cleans up](/kizuna/guides/disposal/) consumers before their dependencies;
+- [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
+  singleton that holds a scoped service.
+
+Your classes do not change. They have normal constructors and no decorators, and
+they do not import Kizuna. You can still create them by hand, for example in a
+unit test.
+
+## When Kizuna fits
+
+- A server or a worker has services for each request, job, or transaction.
+- Several resources need cleanup in a fixed order, for example a pool, a queue,
+  and a cache.
+- Many services share dependencies, and each new one changes the setup code in
+  several places.
+- Tests or environments replace some services and keep the others.
+
+## When you do not need it
+
+- **A small program.** For a script, a small tool, or an application with a few
+  services, connect the objects by hand. That is shorter and easier to follow.
+- **Pure functions.** A function without state or external resources needs no
+  injection. Import it and call it.
+- **A library.** Accept dependencies as parameters, and let the application
+  decide how to create them. Do not make a container part of your public API.
+- **A framework with its own container.** Use that one. Two containers in one
+  application have two sets of rules for lifetimes.
+- **One implementation, no state, no cleanup, and no need to replace it in a
+  test.** An import is enough.
+
+Dependency injection and a container are two decisions. You can write classes
+with constructor dependencies today and add a container later, when the setup code
+becomes hard to maintain.
+
+## What it costs
+
+- **Indirection.** The code that uses a service no longer shows which class it
+  gets. You find that in the registrations.
+- **String keys.** TypeScript checks the keys, but renaming a class does not
+  rename its key.
+- **New rules.** The team must know lifecycles, scopes, and disposal. A wrong
+  lifecycle is a real bug, for example request data in a singleton.
+- **Lookups at runtime.** Kizuna cannot validate a lookup inside a factory that
+  you do not [declare](/kizuna/guides/factories/#dependencies).
+
+## One rule to keep
+
+Resolve services at the edge of the application, for example in a request handler
+or at startup. Do not pass the container into your services so that they can look
+up what they need. That hides the dependencies again, and a test must then build
+a whole container.
+
+Continue with the [Quick Start](/kizuna/quick-start/).
