@@ -262,7 +262,10 @@ describe("published TypeScript examples", () => {
 
 	it("keeps the container example of the introduction type-safe", () => {
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/why-dependency-injection.md"),
+			join(
+				repositoryRoot,
+				"docs/src/content/docs/concepts/why-dependency-injection.md",
+			),
 			"utf8",
 		);
 		const source = `
@@ -305,7 +308,10 @@ export const service: SignupService = container
 
 	it("keeps the shop example of the lifetimes guide type-safe", () => {
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
+			join(
+				repositoryRoot,
+				"docs/src/content/docs/concepts/service-lifetimes.md",
+			),
 			"utf8",
 		);
 		const source = `

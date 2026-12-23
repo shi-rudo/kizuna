@@ -83,7 +83,7 @@ const container = new ContainerBuilder()
 Kizuna uses this list for four tasks:
 
 - It creates each service when a consumer first needs it. The
-  [lifetime](/kizuna/guides/service-lifetimes/) decides how long Kizuna shares it.
+  [lifetime](/kizuna/concepts/service-lifetimes/) decides how long Kizuna shares it.
 - It gives each request its own [scope](/kizuna/guides/scopes/).
 - It [cleans up](/kizuna/guides/disposal/) consumers before their dependencies.
   For this, a service such as `DatabasePool` needs a `dispose()` method.
@@ -138,4 +138,5 @@ or at startup. Do not pass the container into your services so that they can loo
 up what they need. That hides the dependencies again, and a test must then build
 a whole container.
 
-Continue with the [Quick Start](/kizuna/quick-start/).
+To try Kizuna, use the [Quick Start](/kizuna/quick-start/). To choose how long a
+service lives, read [Service lifetimes](/kizuna/concepts/service-lifetimes/).

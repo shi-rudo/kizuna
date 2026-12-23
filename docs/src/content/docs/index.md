@@ -9,7 +9,7 @@ hero:
       link: /kizuna/quick-start/
       icon: right-arrow
     - text: Why dependency injection?
-      link: /kizuna/why-dependency-injection/
+      link: /kizuna/concepts/why-dependency-injection/
       variant: secondary
     - text: GitHub
       link: https://github.com/shi-rudo/kizuna

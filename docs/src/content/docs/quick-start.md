@@ -114,9 +114,11 @@ shows the complete code.
 
 ## Next steps
 
+- [Why dependency injection?](/kizuna/concepts/why-dependency-injection/): what
+  it solves, and when you do not need it.
 - [Service registration](/kizuna/guides/service-registration/): classes and
   interfaces.
-- [Service lifetimes](/kizuna/guides/service-lifetimes/): singleton, scoped, or
+- [Service lifetimes](/kizuna/concepts/service-lifetimes/): singleton, scoped, or
   transient.
 - [Factories](/kizuna/guides/factories/): services that a function creates, also
   asynchronously.
