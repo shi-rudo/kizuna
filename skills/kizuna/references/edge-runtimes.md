@@ -42,6 +42,9 @@ export default {
 
 ## Vercel Edge Functions pattern
 
+Vercel deprecated standalone functions on the Edge runtime and recommends the
+Node.js runtime. Use this pattern only for an existing Edge function.
+
 This pattern is integration guidance. CI does not deploy it to Vercel Edge.
 
 ```typescript
@@ -80,7 +83,11 @@ This is not a Kizuna bug — it's the definition of `Singleton`. But the failure
 | --- | --- | --- |
 | Stateless services | Anything touching the current request | Per-call helpers |
 | Configuration | `RequestContext`, auth state | UUID generators |
-| Infrastructure clients with their own pooling (DB clients, KV bindings, loggers) | Per-request DB transactions | Timestamps |
+| Loggers, KV bindings | Database clients and transactions | Timestamps |
+
+On Cloudflare Workers, a request cannot use an I/O object that a different
+request created. The error is `Cannot perform I/O on behalf of a different
+request`. Register a database client there as scoped, not as singleton.
 
 If you find yourself mutating a singleton after first construction, it should probably be Scoped instead.
 

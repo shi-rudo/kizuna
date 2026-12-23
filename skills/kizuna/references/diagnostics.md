@@ -108,7 +108,7 @@ callers clean up the value themselves, for example with `using`.
 
 Kizuna does not wait for a Promise value, so a transient `async` factory
 produces no event. Kizuna returns that Promise unchanged, and a handler on it
-would hide a rejection that the caller ignores. Register an `async` resource
+hides a rejection that the caller ignores. Register an `async` resource
 that needs cleanup as scoped, so that `disposeAsync()` waits for the Promise
 and cleans up its value:
 

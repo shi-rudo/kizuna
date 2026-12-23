@@ -9,11 +9,28 @@ description: Install Kizuna, register services, and resolve them from a scope.
 npm install @shirudo/kizuna
 ```
 
-TypeScript projects must use TypeScript 5.2 or newer. A CommonJS project with
-`module: "nodenext"` needs TypeScript 5.8 or newer.
+## Configure TypeScript
 
-If your project does not set `skipLibCheck`, `lib` in `tsconfig.json` must
-include `esnext`, or `es2022` and `esnext.disposable`.
+TypeScript projects must use TypeScript 5.2 or newer and must enable `strict`
+mode. This example fits a project with a bundler. Without a bundler, set `module`
+to `nodenext` instead and omit `moduleResolution`.
+
+```json
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "esnext.disposable", "dom"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true
+  }
+}
+```
+
+A CommonJS project with `module: "nodenext"` needs TypeScript 5.8 or newer.
+
+The types of Kizuna use `Symbol.dispose` and `Symbol.asyncDispose`. The `lib`
+option must therefore include `esnext.disposable` or `esnext`.
 
 ## Example
 
@@ -58,12 +75,52 @@ constructor parameter, the second key provides the second one.
 
 A scoped service has one value for each scope. The root container that
 `build()` returns rejects it with a `ScopeRequiredError`. Read
-[Working with Scopes](https://github.com/shi-rudo/kizuna#-working-with-scopes)
-for details.
+[Scopes](/kizuna/guides/scopes/) for details.
 
 ## Before production
 
-Pass a diagnostics listener to `build()`. Without a listener, Kizuna drops a
-cleanup failure that no caller waits for: you get no event, no log, and no
-rejection. Read [Diagnostics](https://github.com/shi-rudo/kizuna#diagnostics)
-for details.
+Pass a diagnostics listener to `build()`, and dispose the container at shutdown:
+
+```typescript
+const container = new ContainerBuilder()
+  .registerSingleton('logger', Logger)
+  .registerSingleton('db', DatabaseService, 'logger')
+  .registerScoped('userService', UserService, 'db', 'logger')
+  .build({
+    diagnostics: {
+      // The level is 'error', 'warn', or 'debug'.
+      listener: (event) => console[event.level](event.message, event),
+    },
+  });
+
+process.once('SIGTERM', async () => {
+  // In a server, first wait for the running requests.
+  try {
+    await container.disposeAsync();
+  } catch (error) {
+    console.error('Shutdown failed', error);
+    process.exitCode = 1;
+  }
+});
+```
+
+Without a listener, Kizuna drops a cleanup failure that no caller waits for: you
+get no event, no log, and no rejection. By default, the listener receives errors
+and warnings. Read [Diagnostics](/kizuna/reference/diagnostics/) for all events.
+
+A server must stop accepting requests and wait for the running ones before it
+disposes the container. [Shut down a server](/kizuna/guides/scopes/#shut-down-a-server)
+shows the complete code.
+
+## Next steps
+
+- [Service registration](/kizuna/guides/service-registration/): classes and
+  interfaces.
+- [Service lifetimes](/kizuna/guides/service-lifetimes/): singleton, scoped, or
+  transient.
+- [Factories](/kizuna/guides/factories/): services that a function creates, also
+  asynchronously.
+- [Disposal](/kizuna/guides/disposal/): cleanup hooks and cleanup order.
+- [Testing](/kizuna/guides/testing/): typed test doubles.
+- [Examples](https://github.com/shi-rudo/kizuna/tree/main/examples): complete
+  programs in the repository.

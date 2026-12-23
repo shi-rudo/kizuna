@@ -7,6 +7,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -165,6 +166,193 @@ describe("published TypeScript examples", () => {
 		expect(codeBlockAfter(page, "## Example")).toBe(
 			codeBlockAfter(readme, "## 🚀 Quick Start"),
 		);
+	});
+
+	// Until version 1.0, the README and the site hold the same chapters.
+	it("shows every README example on the documentation site", () => {
+		const codeBlocks = (markdown: string) =>
+			[
+				...markdown.matchAll(
+					/```(?:typescript|javascript|json)\s*\n([\s\S]*?)```/g,
+				),
+			].map((match) => match[1] ?? "");
+		const siteExamples = new Set(
+			markdownFiles(join(repositoryRoot, "docs/src/content/docs")).flatMap(
+				(path) => codeBlocks(readFileSync(path, "utf8")),
+			),
+		);
+		const readmeExamples = codeBlocks(
+			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
+		);
+
+		expect(readmeExamples.length).toBeGreaterThan(0);
+		expect(
+			readmeExamples.filter((example) => !siteExamples.has(example)),
+		).toEqual([]);
+	});
+
+	it.each([
+		"typescript",
+		"typescript-5.2",
+		"typescript-5.9",
+		"typescript-6",
+	])("compiles the Quick Start example with the documented tsconfig.json and %s", (compiler) => {
+		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			"utf8",
+		);
+		const options = (markdown: string) =>
+			JSON.parse(/```json\s*\n([\s\S]*?)```/.exec(markdown)?.[1] ?? "{}")
+				.compilerOptions;
+		const directory = mkdtempSync(join(tmpdir(), "kizuna-tsconfig-"));
+
+		try {
+			writeFileSync(
+				join(directory, "example.ts"),
+				codeBlockAfter(page, "## Example"),
+			);
+			writeFileSync(
+				join(directory, "tsconfig.json"),
+				JSON.stringify({
+					compilerOptions: {
+						...options(page),
+						noEmit: true,
+						types: [],
+						paths: {
+							"@shirudo/kizuna": [join(repositoryRoot, "dist", "index.d.ts")],
+						},
+					},
+					files: ["example.ts"],
+				}),
+			);
+			const result = spawnSync(
+				process.execPath,
+				[
+					join(repositoryRoot, "node_modules", compiler, "bin", "tsc"),
+					"-p",
+					directory,
+				],
+				{ encoding: "utf8" },
+			);
+
+			expect(options(readme)).toEqual(options(page));
+			expect(options(page).strict).toBe(true);
+			expect(result.stdout).toBe("");
+			expect(result.status).toBe(0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps the production example of the Quick Start page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			"utf8",
+		);
+		const services = codeBlockAfter(page, "## Example")
+			.replace("from '@shirudo/kizuna'", 'from "../src"')
+			.split("// Register services")[0];
+		const example = codeBlockAfter(page, "## Before production");
+
+		const source = `/// <reference types="node" />\n${services}${example}`;
+
+		expect(strictTypeErrors(source, "production")).toEqual([]);
+	});
+
+	it("keeps the container example of the introduction type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/why-dependency-injection.md"),
+			"utf8",
+		);
+		const source = `
+import { ContainerBuilder } from "../src";
+
+declare const databaseUrl: string;
+declare const smtpUrl: string;
+interface Mailer {
+	send(to: string, text: string): Promise<void>;
+}
+declare class SmtpMailer implements Mailer {
+	constructor(url: string);
+	send(to: string, text: string): Promise<void>;
+}
+declare class DatabasePool {
+	constructor(url: string);
+	dispose(): Promise<void>;
+}
+declare class Transaction {
+	constructor(pool: DatabasePool);
+	commit(): Promise<void>;
+}
+declare class UserRepository {
+	constructor(transaction: Transaction);
+	create(email: string): Promise<void>;
+}
+declare class SignupService {
+	constructor(users: UserRepository, mailer: Mailer);
+	signUp(email: string): Promise<void>;
+}
+
+${codeBlockAfter(page, "## What a container adds")}
+export const service: SignupService = container
+	.startScope()
+	.get("signupService");
+`;
+
+		expect(strictTypeErrors(source, "introduction")).toEqual([]);
+	});
+
+	it("keeps the shop example of the lifetimes guide type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
+			"utf8",
+		);
+		const source = `
+import { ContainerBuilder } from "../src";
+
+declare class Config {
+	readonly databaseUrl: string;
+	readonly paymentApiKey: string;
+}
+declare class DatabasePool {
+	constructor(url: string);
+	dispose(): Promise<void>;
+}
+declare class PaymentClient {
+	constructor(config: Config);
+	charge(amount: number): Promise<void>;
+}
+declare class CurrentUser {
+	readonly id: string;
+}
+declare class Transaction {
+	constructor(pool: DatabasePool);
+	commit(): Promise<void>;
+}
+declare class OrderRepository {
+	constructor(transaction: Transaction);
+	save(userId: string): Promise<void>;
+}
+declare class Stopwatch {
+	start(): void;
+}
+declare class CheckoutService {
+	constructor(
+		currentUser: CurrentUser,
+		orders: OrderRepository,
+		payments: PaymentClient,
+		stopwatch: Stopwatch,
+	);
+	placeOrder(): Promise<void>;
+}
+
+${codeBlockAfter(page, "## Example: the checkout of an online shop")}
+${codeBlockAfter(page, "Two customers send an order at the same time.")}
+export const checkout: CheckoutService = container.startScope().get("checkout");
+`;
+
+		expect(strictTypeErrors(source, "shop")).toEqual([]);
 	});
 
 	it("states that constructor dependency keys are positional", () => {
@@ -493,7 +681,7 @@ ${example}
 		);
 
 		expect(readme).toContain(
-			"Dispose the root container only after the running requests have finished.",
+			"Dispose the root container only after the running requests finish.",
 		);
 		expect(middleware).toContain("server.close(");
 		expect(middleware).toContain("onApplicationShutdown");
@@ -584,8 +772,8 @@ ${example}
 		);
 
 		for (const document of [readme, diagnosticsGuide, adr]) {
-			expect(document).toContain(
-				"would hide a rejection that the caller ignores",
+			expect(document).toMatch(
+				/(?:would hide|hides) a rejection that the caller ignores/,
 			);
 		}
 		expect(readme).toContain(

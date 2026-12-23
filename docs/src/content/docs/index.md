@@ -8,6 +8,9 @@ hero:
     - text: Quick Start
       link: /kizuna/quick-start/
       icon: right-arrow
+    - text: Why dependency injection?
+      link: /kizuna/why-dependency-injection/
+      variant: secondary
     - text: GitHub
       link: https://github.com/shi-rudo/kizuna
       icon: external
@@ -16,7 +19,7 @@ hero:
 
 - **Typed registry:** The builder infers the registered keys and the service values.
 - **One API:** One builder registers constructors, interfaces, and factories.
-- **Three lifecycles:** A service is a singleton, scoped, or transient.
+- **Three lifetimes:** A service is a singleton, scoped, or transient.
 - **Checked dependencies:** TypeScript checks the count, the type, and the position of constructor dependencies.
 - **Checked graph:** `build()` rejects missing, circular, and captive dependencies by default.
 - **Cleanup:** Kizuna disposes the values that it owns, in dependency order, synchronously or asynchronously.
