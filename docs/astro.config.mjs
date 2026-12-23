@@ -12,6 +12,9 @@ export default defineConfig({
 			title: "Kizuna 絆",
 			description:
 				"A dependency injection container for TypeScript and JavaScript.",
+			// The text next to the logo is its name, so the image needs no alt text.
+			// public/favicon.svg is the same picture.
+			logo: { src: "./src/assets/logo.svg", alt: "" },
 			customCss: ["./src/styles/custom.css"],
 			components: { Hero: "./src/components/Hero.astro" },
 			social: [

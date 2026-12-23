@@ -58,6 +58,7 @@
 }
 
 .site-title {
+	gap: 0.625rem;
 	font-family: var(--font-display);
 	font-weight: 700;
 }
