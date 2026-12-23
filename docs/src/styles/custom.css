@@ -19,6 +19,7 @@
 	--font-display: "Zen Maru Gothic", var(--__sl-font);
 	--cord-singleton: #e8506b;
 	--cord-scoped: #f2b134;
+	--knot-scoped: #f2b134;
 	--cord-transient: #45b3c4;
 	--band: #1c2b52;
 
@@ -37,6 +38,8 @@
 :root[data-theme="light"] {
 	--cord-singleton: #c8233f;
 	--cord-scoped: #b57300;
+	/* Brighter, because the knot is only decoration. */
+	--knot-scoped: #e39c12;
 	--cord-transient: #1f8fa3;
 	--band: #e6ecf8;
 
