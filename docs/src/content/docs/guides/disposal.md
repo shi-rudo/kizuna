@@ -28,24 +28,25 @@ before its root container. With borrowed singletons, use this shutdown order:
 2. Borrower root containers
 3. The source root container
 
-If an abort signal ended the disposal of a borrower before all of its
-cleanups ran, the borrower cleans up the rest later, in the background, and
-that cleanup can still use the borrowed singletons. `disposeAsync()` does not
-wait for it, so give it time before you dispose the source, or accept that
-these late cleanups find the source closed.
+An abort signal can end the disposal of a borrower before all of its cleanups
+ran. The borrower then cleans up the rest later, in the background. That cleanup
+can still use the borrowed singletons. `disposeAsync()` does not wait for it, so
+give it time before you dispose the source, or accept that these late cleanups
+find the source closed.
 
-Dispose the root container only after the running requests have finished. Once
-the root starts its disposal, a scope cannot resolve a service anymore, also a
-service that it has resolved before. Such a service can hold a singleton that
-the root disposes. The scope then throws a `ServiceResolutionError` whose cause
-is a `ContainerDisposedError`. This also applies when the root starts its
-disposal while the scope creates a singleton or scoped value, for example from
-a factory: the scope keeps the value for its own cleanup but does not return
-it. A transient value still goes to the caller, who owns it.
+Dispose the root container only after the running requests finish. After the
+root starts its disposal, a scope cannot resolve a service anymore. It also
+cannot resolve a service that it resolved before. Such a service can hold a
+singleton that the root disposes. The scope then throws a
+`ServiceResolutionError` whose cause is a `ContainerDisposedError`. The root can
+also start its disposal while the scope creates a singleton or scoped value, for
+example from a factory. Then the scope keeps the value for its own cleanup but
+does not return it. A transient value still goes to the caller, who owns it.
 `startScope()` and `ServiceContainerToken` of the scope throw the
-`ContainerDisposedError` itself. The scope can still dispose its services. At shutdown, stop accepting new requests and wait until
-the running requests have disposed their scopes. Then dispose the root
-container. [Shut down a server](/kizuna/guides/scopes/#shut-down-a-server) shows these steps.
+`ContainerDisposedError` itself. The scope can still dispose its services. At
+shutdown, stop accepting new requests and wait until the running requests
+dispose their scopes. Then dispose the root container. [Shut down a
+server](/kizuna/guides/scopes/#shut-down-a-server) shows these steps.
 
 ## Choose the disposal API
 
@@ -113,24 +114,24 @@ depend on `DatabasePool`. Kizuna cleans these values in this order:
 2. `UserRepository`
 3. `DatabasePool`
 
-The async API runs independent graph branches in parallel. Their relative
-completion order is not defined. All services under a multi-registration key
-are part of the graph.
+The async API runs independent graph branches in parallel. Kizuna does not
+define their relative completion order. All services under a multi-registration
+key are part of the graph.
 
 The sync API cleans the graph layer by layer. Inside a layer, it cleans the
-value that was created last first.
+newest value first.
 
 ### Limit parallel cleanups
 
-By default, every independent asynchronous cleanup hook starts at once. To run
-at most a fixed number at once, also in scopes, set a limit, for example
+By default, all independent asynchronous cleanup hooks start at the same time.
+You can limit how many run at the same time, also in scopes. For example, use
 `build({ maxAsyncDisposalConcurrency: 4 })` to stay below the connection limit
 of a database. The limit applies to each disposal call, so two disposals that
-run at the same time can each use it. The value must be a positive integer. The other hooks wait in
-the order in which their services become ready for cleanup. A dependency still
-starts its cleanup only after its consumers. A low limit makes shutdown take
-longer when many hooks are slow, so keep it within the time that your platform
-allows for a shutdown.
+run at the same time can each use it. The value must be a positive integer. The
+other hooks wait in the order in which their services become ready for cleanup.
+A dependency still starts its cleanup only after its consumers. A low limit
+makes shutdown take longer when many hooks are slow, so keep it within the time
+that your platform allows for a shutdown.
 
 ### Dependencies of factories
 
@@ -146,24 +147,24 @@ creates a value, so a resolution outside a creation costs a length check and
 a field read more. A lookup counts for the creation that runs at that moment, also when
 other code makes it during that creation.
 
-A transient factory that receives the container records its lookups too, for
-its own registration, whenever it creates a value. The keys become
-dependencies of the transient registration. A consumer that declares the
-transient key, also one that looks the value up only after its own creation,
-is then cleaned before what the transient value uses. The exceptions are
-cycles: the plan drops an edge of the transient that would close a cycle with
-a declared edge, or with an observed edge of a singleton or scoped
-registration.
+A transient factory that receives the container records its lookups too, for its
+own registration, whenever it creates a value. The keys become dependencies of
+the transient registration. Kizuna then cleans a consumer that declares the
+transient key before the services that the transient value uses. This also
+applies to a consumer that looks the value up only after its own creation. The
+exceptions are cycles. The plan drops an edge of the transient if that edge
+closes a cycle with a declared edge. It also drops the edge if it closes a cycle
+with an observed edge of a singleton or scoped registration.
 
-The edges are shared by all scopes. When two scopes look up in opposite
-directions, for example `uow` looks up `auditLog` in one scope and
-`auditLog` looks up `uow` in another, the shared plan keeps the edge of the
-registration that comes first. A scope that the shared plan does not fit
-builds its own plan at its disposal. Its own lookups, also those of a
-creation that still runs, come right after the declared edges, in
-registration order, so declared edges still win. Each scope is therefore
-cleaned in the order of its own lookups. A scope that is disposed after its
-root keeps the plan that the root had at its release.
+All scopes share the edges. Two scopes can look up in opposite directions. For
+example, `uow` looks up `auditLog` in one scope, and `auditLog` looks up `uow`
+in another. The shared plan then keeps the edge of the registration that comes
+first. A scope that the shared plan does not fit builds its own plan at its
+disposal. Its own lookups, also those of a creation that still runs, come right
+after the declared edges, in registration order, so declared edges still win.
+Each scope is therefore cleaned in the order of its own lookups. If you dispose
+a scope after its root, the scope keeps the plan that the root had at its
+release.
 
 ### Lookups that Kizuna cannot see
 
@@ -175,8 +176,8 @@ Kizuna cannot see two kinds of lookup:
 
 For these lookups, pass the key before the factory, or declare it after the
 factory. Declared keys also define validation edges, and they have priority:
-Kizuna drops an observed edge that would close a cycle with them. A lookup
-that fails adds no edge, also when the factory catches its error.
+Kizuna drops an observed edge that closes a cycle with them. A lookup that fails
+adds no edge, also when the factory catches its error.
 
 ```typescript
 .registerSingletonFactory(
@@ -213,29 +214,28 @@ multiple cleanup errors and does not represent a domain aggregate.
 
 ### Calls after the disposal started
 
-The container clears its internal state before it reports errors. Later calls
-to `get()`, `getAll()`, or `startScope()` fail. A `disposeAsync()` call while
-the cleanup still runs waits for it and receives the same result: it resolves,
-or it rejects with the same `DisposalError`. A disposal call after the cleanup
-has finished is a no-op. A `dispose()` call while `disposeAsync()` still runs
+The container clears its internal state before it reports errors. Later calls to
+`get()`, `getAll()`, or `startScope()` fail. A `disposeAsync()` call while the
+cleanup still runs waits for it and receives the same result: it resolves, or it
+rejects with the same `DisposalError`. A disposal call after the end of the
+cleanup has no effect. A `dispose()` call while `disposeAsync()` still runs
 throws a `DisposalInProgressError`: the synchronous call cannot wait for that
-cleanup, so it cannot report it as finished. Await the running
-`disposeAsync()` call instead. A cleanup hook that calls `dispose()` before its
-first `await` gets no error. After that `await`, the call fails the disposal
-with this error in its `DisposalError`. A cleanup hook of the same container
-belongs to the running cleanup and needs no disposal call. Do not await
-`disposeAsync()` there either: the hook would wait for itself.
+cleanup, so it cannot report it as finished. Await the running `disposeAsync()`
+call instead. A cleanup hook that calls `dispose()` before its first `await`
+gets no error. After that `await`, the call fails the disposal with this error
+in its `DisposalError`. A cleanup hook of the same container belongs to the
+running cleanup and needs no disposal call. Do not await `disposeAsync()` there
+either: the hook then waits for itself.
 
 ### Calls from a cleanup hook
 
 A cleanup hook can call `disposeAsync()` of its own container or scope before
-its first `await`. That call resolves at once. This also applies to the hook of
-a Promise value: Kizuna starts that hook after the Promise settles, and the
+its first `await`. That call resolves immediately. This also applies to the hook
+of a Promise value: Kizuna starts that hook after the Promise settles, and the
 rule counts from that start. The rule covers the container or scope that owns
 the hook, not another container whose disposal waits for this one. After an
-`await`, the hook must
-not wait for `disposeAsync()` of its own container or scope. Such a hook waits
-for itself, and the disposal never finishes.
+`await`, the hook must not wait for `disposeAsync()` of its own container or
+scope. Such a hook waits for itself, and the disposal never finishes.
 
 ## When `disposeAsync()` never settles
 
@@ -297,43 +297,42 @@ Use a `setTimeout()` timer for the deadline, and clear it in `finally`. An
 cleanup can end the process before the deadline without an error.
 
 When the signal aborts, `disposeAsync()` gives each cleanup one more task to
-settle. Then it stops waiting for each cleanup and factory Promise that has
-not settled. Each of them becomes a failure with `signal.reason` in the
+settle. Then it stops waiting for each cleanup and factory Promise that is not
+settled. Each of them becomes a failure with `signal.reason` in the
 `DisposalError`. A service with nothing left to clean up is no failure. The
 disposal goes on with the other services and starts their cleanup, and
 `maxAsyncDisposalConcurrency` still holds: a cleanup keeps its slot until it
 settles. A cleanup that still waits for a slot when the wait for it ends is a
-failure too; it starts later, in the background, when a slot frees. A cleanup
-that fails after the abort goes to the diagnostics listener as
+failure too. It starts later, in the background, when a slot becomes free. A
+cleanup that fails after the abort goes to the diagnostics listener as
 `UNAWAITED_CLEANUP_FAILED`. Without a listener, Kizuna drops that failure.
 
 ### Cleanups after an abort
 
-After an abort, Kizuna does not start the cleanup of a service whose running
-consumer cleanup it stopped waiting for, nor of the services below it, while
-that consumer cleanup still runs. The consumer may still use them, for example
-to flush data into a pool. Each of them with cleanup work is a failure with
-`signal.reason`. Once the consumer cleanup settles, Kizuna cleans them up in
-the background, in dependency order and within
+After an abort, Kizuna stops waiting for a running consumer cleanup. While that
+cleanup still runs, Kizuna does not start the cleanup of the services that the
+consumer uses, nor of the services below them. The consumer can still use them,
+for example to flush data into a pool. Each of them with cleanup work is a
+failure with `signal.reason`. When the consumer cleanup settles, Kizuna cleans
+them up in the background, in dependency order and within
 `maxAsyncDisposalConcurrency`. `disposeAsync()` does not wait for this, and a
-failure goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. The
-same holds below a consumer cleanup that still waited for a slot at the
-abort: it starts later, so its dependencies wait for it. A consumer cleanup
-that never settles keeps them open, and a late cleanup that never settles
-keeps its slot, like any other cleanup. In a scope, late cleanups do not
-start once the root started its disposal, because the singletons below them
-may already be closed. The root does not wait for a late cleanup that already
-runs, and a borrower's late cleanups count to its lifetime, so the source
-must outlive them too. A dependency whose consumers settled still starts its
-cleanup. A cleanup that Kizuna
-stopped waiting for can still run after `disposeAsync()` settled, and a later
-`dispose()` or `disposeAsync()` call does not wait for it. The extra task is a
-timer of 0 milliseconds, so a test with fake timers advances the timers to let
-the disposal settle. A later `disposeAsync()` call with its own
-signal stops its own wait when that signal aborts and rejects with its
-`signal.reason`; the running disposal goes on. The signal does not tell a
-disposal that waits for itself from a slow cleanup, but the shutdown ends,
-and the error names the services.
+failure goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. The same
+holds below a consumer cleanup that still waited for a slot at the abort: it
+starts later, so its dependencies wait for it. A consumer cleanup that never
+settles keeps them open, and a late cleanup that never settles keeps its slot,
+like any other cleanup. After the root starts its disposal, late cleanups in a
+scope do not start, because the singletons below them can already be closed. The
+root does not wait for a late cleanup that already runs. The late cleanups of a
+borrower count to its lifetime, so the source must outlive them too. A
+dependency whose consumers settled still starts its cleanup. A cleanup that
+Kizuna stopped waiting for can still run after `disposeAsync()` settled, and a
+later `dispose()` or `disposeAsync()` call does not wait for it. The extra task
+is a timer of 0 milliseconds, so a test with fake timers advances the timers to
+let the disposal settle. If a later `disposeAsync()` call has its own signal and
+that signal aborts, the call stops its own wait. It rejects with its
+`signal.reason`, and the running disposal continues. The signal does not tell a
+disposal that waits for itself from a slow cleanup, but the shutdown ends, and
+the error names the services.
 
 ## Do and don't
 

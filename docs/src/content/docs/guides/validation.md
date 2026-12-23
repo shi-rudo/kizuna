@@ -107,11 +107,11 @@ lookups that a factory does not declare:
 ### Cycles after an `await`
 
 Kizuna throws a `CircularDependencyError` only while it creates a value. An
-`async` factory has already returned its Promise when it reaches its first
-`await`. A lookup after that `await` is outside the creation, so Kizuna does
-not detect a cycle through such lookups. Each factory then waits for the
-Promise of the other. Both Promises stay pending forever, and a
-`disposeAsync()` call without a signal also waits forever:
+`async` factory returns its Promise when it reaches its first `await`. A lookup
+after that `await` is outside the creation, so Kizuna does not detect a cycle
+through such lookups. Each factory then waits for the Promise of the other. Both
+Promises stay pending forever, and a `disposeAsync()` call without a signal also
+waits forever:
 
 ```javascript
 // Not detected: each lookup runs after an await.
@@ -125,11 +125,11 @@ Promise of the other. Both Promises stay pending forever, and a
 })
 ```
 
-Declare each dependency key, preferably in the key-array form. Validation
-checks declared keys at `build()` and reports a cycle among them as
-`CIRCULAR_DEPENDENCY`. In TypeScript, a declared key must already be
-registered, so declared keys cannot form a cycle. At shutdown, pass a signal to
-`disposeAsync()`, as
-[When `disposeAsync()` never settles](/kizuna/guides/disposal/#when-disposeasync-never-settles) shows.
-The disposal then ends, and the `DisposalError` names the services that never
+Declare each dependency key, preferably in the key-array form. Validation checks
+declared keys at `build()` and reports a cycle among them as
+`CIRCULAR_DEPENDENCY`. In TypeScript, you must register a key before you declare
+it, so declared keys cannot form a cycle. At shutdown, pass a signal to
+`disposeAsync()`, as [When `disposeAsync()` never
+settles](/kizuna/guides/disposal/#when-disposeasync-never-settles) shows. The
+disposal then ends, and the `DisposalError` names the services that never
 settled.

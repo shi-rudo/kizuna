@@ -262,6 +262,57 @@ export const service: SignupService = container
 		expect(strictTypeErrors(source, "lifetimes")).toEqual([]);
 	});
 
+	it("keeps the shop example of the lifetimes guide type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
+			"utf8",
+		);
+		const source = `
+import { ContainerBuilder } from "../src";
+
+declare class Config {
+	readonly databaseUrl: string;
+	readonly paymentApiKey: string;
+}
+declare class Pool {
+	constructor(url: string);
+	end(): Promise<void>;
+}
+declare class PaymentClient {
+	constructor(config: Config);
+	charge(amount: number): Promise<void>;
+}
+declare class CurrentUser {
+	readonly id: string;
+}
+declare class Transaction {
+	constructor(pool: Pool);
+	commit(): Promise<void>;
+}
+declare class OrderRepository {
+	constructor(transaction: Transaction);
+	save(userId: string): Promise<void>;
+}
+declare class Stopwatch {
+	start(): void;
+}
+declare class CheckoutService {
+	constructor(
+		currentUser: CurrentUser,
+		orders: OrderRepository,
+		payments: PaymentClient,
+		stopwatch: Stopwatch,
+	);
+	placeOrder(): Promise<void>;
+}
+
+${codeBlockAfter(page, "### Example: the checkout of an online shop")}
+export const checkout: CheckoutService = container.startScope().get("checkout");
+`;
+
+		expect(strictTypeErrors(source, "shop")).toEqual([]);
+	});
+
 	it("states that constructor dependency keys are positional", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 
@@ -588,7 +639,7 @@ ${example}
 		);
 
 		expect(readme).toContain(
-			"Dispose the root container only after the running requests have finished.",
+			"Dispose the root container only after the running requests finish.",
 		);
 		expect(middleware).toContain("server.close(");
 		expect(middleware).toContain("onApplicationShutdown");
@@ -679,8 +730,8 @@ ${example}
 		);
 
 		for (const document of [readme, diagnosticsGuide, adr]) {
-			expect(document).toContain(
-				"would hide a rejection that the caller ignores",
+			expect(document).toMatch(
+				/(?:would hide|hides) a rejection that the caller ignores/,
 			);
 		}
 		expect(readme).toContain(

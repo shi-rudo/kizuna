@@ -64,8 +64,8 @@ lifetimes. Then the code must also answer these questions:
 
 - Which objects does the whole application share, and which ones belong to one
   request?
-- In which order must they be closed, also when one of them fails?
-- Does a shared object hold an object of a request that has already ended?
+- In which order must the code close them, also when one of them fails?
+- Does a shared object hold an object of a request that already ended?
 
 A container answers them from a list of registrations. In this example,
 `SignupService` also stores the user in a transaction of the request:
@@ -80,13 +80,13 @@ const container = new ContainerBuilder()
   .build();
 ```
 
-From this list, Kizuna
+Kizuna uses this list for four tasks:
 
-- creates each service when it is first needed, and shares it as long as its
-  [lifetime](/kizuna/guides/service-lifetimes/) says;
-- gives each request its own [scope](/kizuna/guides/scopes/);
-- [cleans up](/kizuna/guides/disposal/) consumers before their dependencies;
-- [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
+- It creates each service when a consumer first needs it. The
+  [lifetime](/kizuna/guides/service-lifetimes/) decides how long Kizuna shares it.
+- It gives each request its own [scope](/kizuna/guides/scopes/).
+- It [cleans up](/kizuna/guides/disposal/) consumers before their dependencies.
+- It [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
   singleton that holds a scoped service.
 
 Your classes do not change. They have normal constructors and no decorators, and

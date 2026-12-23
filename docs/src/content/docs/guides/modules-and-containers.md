@@ -33,16 +33,16 @@ container.startScope().get('bookingService'); // Type: BookingService
 ```
 
 The parameter type of the module names the keys that it needs. Inside the
-module, each registration form is checked against these keys: constructor keys,
-key arrays, and `get()` or `getAll()` in a factory. `include()` checks that the
-builder has each of these keys with a type that fits. TypeScript reports an
-error at the `include()` call if a key is missing, if its type is not
-assignable to the type that the module needs, or if it has one registration
-where the module needs multiple, or the reverse. TypeScript cannot see the
-reverse for a key typed `unknown`, `object`, `{}`, or an empty class or
-interface in the registry of a module. Do not make a key optional in the
-registry of a module. Kizuna has no optional dependencies, and `include()` does
-not add an optional key.
+module, TypeScript checks each registration form against these keys: constructor
+keys, key arrays, and `get()` or `getAll()` in a factory. `include()` checks
+that the builder has each of these keys with a type that fits. TypeScript
+reports an error at the `include()` call if a key is missing. It reports an
+error if the type of a key is not assignable to the type that the module needs.
+It also reports an error if a key has one registration where the module needs
+multiple, or the reverse. TypeScript cannot see the reverse for a key typed
+`unknown`, `object`, `{}`, or an empty class or interface in the registry of a
+module. Do not make a key optional in the registry of a module. Kizuna has no
+optional dependencies, and `include()` does not add an optional key.
 
 ### Rules
 
@@ -63,11 +63,11 @@ annotation, for example `.include((b) => b.register...)`, the compile time can
 double with each module: TypeScript 7.0 then needs some seconds for 15 modules,
 and more for each next one.
 
-In one chain, TypeScript accepts a limited number of includes or `add*()` calls
-that each add a service type of their own to one key: about 16 with TypeScript
-5.2 and about 45 with TypeScript 5.9 to 7.0. After that, it reports error
-TS2589, "Type instantiation is excessively deep and possibly infinite". Give the
-services of such a key one common type, for example
+In one chain, each include or `add*()` call can add a service type of its own to
+one key. TypeScript accepts a limited number of such calls: about 16 with
+TypeScript 5.2 and about 45 with TypeScript 5.9 to 7.0. After that, it reports
+error TS2589, "Type instantiation is excessively deep and possibly infinite".
+Give the services of such a key one common type, for example
 `addSingletonFactory('handlers', (): Handler => new AuditHandler())`, so that
 the key keeps that type.
 
@@ -159,7 +159,7 @@ This pattern prevents duplicate resources and keeps each domain registry small.
 It also creates a lifetime dependency. The shared container must outlive every
 borrower.
 
-When most registrations are shared, use a single container. Do not use
+When the domains share most registrations, use a single container. Do not use
 borrowing for request state or communication between processes.
 
 ```typescript

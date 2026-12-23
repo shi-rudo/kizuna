@@ -14,8 +14,8 @@ scope. A background job or a message handler also needs its own scope.
 
 Dispose a scope only when nothing can still use its services. Never dispose a
 scope from a response event while the handler can still run. Dispose it in
-`finally`, after the work of the handler has finished. A handler that still
-awaits an `async` scoped value can otherwise receive it after its cleanup.
+`finally`, after the handler finishes its work. A handler that still awaits an
+`async` scoped value can otherwise receive it after its cleanup.
 
 ### Streaming responses
 
@@ -117,26 +117,26 @@ app.get('/users/:id', withScope(async (req, res, scope) => {
 }));
 ```
 
-Express does not wait for a route handler when a middleware calls `next()`.
-A middleware therefore cannot know when the handler has finished. Wrap each
-route handler instead, as `withScope` does.
+Express does not wait for a route handler when a middleware calls `next()`. A
+middleware therefore cannot know when the handler finishes. Wrap each route
+handler instead, as `withScope` does.
 
 ### Requests during the shutdown
 
-`withScope` calls `startScope()` inside `try`. A keep-alive connection can
-send a request while the root container is disposed at shutdown. Then
-`startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it
-to the Express error handler, which can answer with 503. Outside `try`, the
-error would be an unhandled rejection, which ends the Node.js process during
-the shutdown, and the request would get no response.
+`withScope` calls `startScope()` inside `try`. At shutdown, a keep-alive
+connection can send a request while you dispose the root container. Then
+`startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it to
+the Express error handler, which can answer with 503. Outside `try`, the error
+is an unhandled rejection. That rejection ends the Node.js process during the
+shutdown, and the request gets no response.
 
 ### Do not use response events
 
 Do not dispose a request scope from a response event:
 
-- `res.on('finish')` does not fire when the client aborts the request. The
-  scope and its pooled database connection are never released, and the pool
-  runs out of connections.
+- `res.on('finish')` does not fire when the client aborts the request. Nothing
+  then releases the scope and its pooled database connection, and the pool runs
+  out of connections.
 - `res.on('close')` fires on an abort while the handler can still run. The
   connection goes back to the pool, but the handler still uses it. Another
   request can then get the same connection, and the first handler writes into
@@ -200,13 +200,13 @@ process.once('SIGTERM', async () => {
 
 ### Limits of the shutdown
 
-The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit can cut them, also with exit code 0. Node.js closes a connection as soon as its response has ended, also when bytes are still queued, so `server.close()` can cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish, or put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
+The drain waits for handlers, not for connections. A request that still uploads its body has no running handler, and neither has a response that is still on its way. The exit can therefore cut both, also with exit code 0. Node.js closes a connection as soon as its response ends, also when bytes are still in the queue. `server.close()` can therefore cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish. As an alternative, put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
 
-All steps share one deadline. If the deadline passes while requests still
-run, the process exits with code 1 and does not dispose the root: the running
-handlers can still use its singletons. The deadline uses `setTimeout()`
-because an `AbortSignal.timeout()` timer does not keep the process alive, so
-a stuck cleanup can end the process before the deadline without an error.
+All steps share one deadline. If the deadline passes while requests still run,
+the process exits with code 1 and does not dispose the root. The running
+handlers can still use its singletons. The deadline uses `setTimeout()`, because
+an `AbortSignal.timeout()` timer does not keep the process alive. With such a
+timer, a stuck cleanup can end the process before the deadline without an error.
 
 ## Database transactions
 
@@ -261,7 +261,7 @@ await withTransaction(async (txScope) => {
 | Do | Don't |
 | --- | --- |
 | Start one scope for each request, job, or transaction. | Share one scope between requests. |
-| Dispose the scope in [`finally`](#when-to-dispose-a-scope), after the handler has finished. | Dispose it in a [response event](#do-not-use-response-events) such as `close` or `finish`. |
+| Dispose the scope in [`finally`](#when-to-dispose-a-scope), after the handler finishes. | Dispose it in a [response event](#do-not-use-response-events) such as `close` or `finish`. |
 | Write `return await work(scope)` in a function that disposes the scope. | Return the Promise without `await`. The scope then ends before the work. |
 | Dispose the scope of a [streaming response](#streaming-responses) when the stream ends. | Dispose it when the handler returns the response object. |
 | At shutdown, [wait for the running requests](#shut-down-a-server), and then dispose the root. | Rely on `server.close()` alone. It waits for connections, not for handlers. |

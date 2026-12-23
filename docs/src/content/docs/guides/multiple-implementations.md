@@ -10,9 +10,9 @@ consumer needs all implementations at once.
 
 It fits when the consumer runs through a list and does not know its entries:
 
-- event handlers that all receive an event;
-- plugins or middleware that run in order;
-- validators that all check the same input.
+- Event handlers all receive an event.
+- Plugins or middleware run in order.
+- Validators all check the same input.
 
 A new entry is then one more registration, and the consumer does not change.
 
@@ -76,7 +76,8 @@ const container = new ContainerBuilder()
 
 ## Rules
 
-- `add*()` and `register*()` cannot be mixed for the same key: each key is either single or multi
+- You cannot use `add*()` and `register*()` for the same key: each key is either
+  single or multi
 - `getAll()` resolves only keys from `add*()`. It returns the services in registration order.
 - Each `getAll()` call returns a new array. The caller can change it without an effect on later calls.
 - If one entry fails, `getAll()` throws and returns no services. It does not clean up the transient values of the earlier entries (see [Disposal](/kizuna/guides/disposal/)).
@@ -91,6 +92,6 @@ this type when you write a registry type by hand, for example
 `ServiceContainer<{ handlers: MultiRegistration<Handler> }>`.
 
 TypeScript checks a consumer against the service types that the key has at that
-point of the chain. A later `add*()` with another type widens the key, and the
+point of the chain. A later `add*()` with another type widens the key. The
 compiler does not check the earlier consumer again, although that consumer also
 receives the new service. Add all services of a key before its consumers.

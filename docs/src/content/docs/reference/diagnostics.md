@@ -46,43 +46,44 @@ its code. The event object itself carries the structured fields.
 
 ## Event details
 
-- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits
-  for: the Promise value of a factory that disposed its own container with
-  `disposeAsync()`, an asynchronous cleanup that `dispose()` started but
-  cannot wait for, a cleanup that fails after the signal of `disposeAsync()`
-  aborts, or a cleanup that starts after the abort, in the background. No
-  other channel reports these failures. Without a
+- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits for:
+  - the Promise value of a factory that disposed its own container with
+    `disposeAsync()`
+  - an asynchronous cleanup that `dispose()` started but cannot wait for
+  - a cleanup that fails after the signal of `disposeAsync()` aborts
+  - a cleanup that starts after the abort, in the background
+
+  No other channel reports these failures. Without a
   listener, Kizuna drops them: no event, no log, and no rejection.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all
   events.
 - `UNDECLARED_DEPENDENCY` reports a creation that resolved a key with a lookup
-  of its own, while its registration does not declare that key. A lookup of
-  its own goes through the container that its factory received, or through any
-  container of the root that the creation calls. Kizuna does not count the
-  keys that it injects for a declared key. `build()` and `validate()` see only
+  of its own, while its registration does not declare that key. A lookup of its
+  own goes through the container that its factory received, or through any
+  container of the root that the creation calls. Kizuna does not count the keys
+  that it injects for a declared key. `build()` and `validate()` see only
   declared keys, so they cannot check a missing key, a cycle, or a captive
-  dependency through this lookup. Declare the key after the factory, or use
-  the form with a key array. A factory that chooses its key at runtime reports
-  each key that it resolves: declare every key that it can choose, or ignore
-  the code in the listener. A root container and its scopes report each
-  registration and key once, after a creation returned its value. Only the
-  lookups until then count: an `async` factory reports the lookups before its
-  first `await`, also when its Promise rejects later, and none after it. A
-  transient value that a creation resolves reports its own lookups; the
-  creation around it does not report them again.
+  dependency through this lookup. Declare the key after the factory, or use the
+  form with a key array. A factory that chooses its key at runtime reports each
+  key that it resolves. Declare every key that it can choose, or ignore the code
+  in the listener. A root container and its scopes report each registration and
+  key once, after a creation returned its value. Only the lookups until then
+  count. An `async` factory reports the lookups before its first `await`, also
+  when its Promise rejects later. It reports no lookup after that `await`. A
+  transient value that a creation resolves reports its own lookups. The creation
+  around it does not report them again.
 - `DISPOSABLE_TRANSIENT` reports a transient registration that created a value
   with a cleanup hook: `[Symbol.asyncDispose]`, `[Symbol.dispose]`, or
-  `dispose()`. Kizuna does not track transient values, so it never invokes
-  that hook. A root container and its scopes report each key once, for the
-  first such value. `container` and `path` describe that first resolution.
-  Kizuna does not wait for a Promise value, so a transient `async` factory
-  produces no event. Kizuna returns that Promise unchanged, and a handler on
-  it would hide a rejection that the caller ignores. Register an `async`
-  resource that needs cleanup as scoped or singleton. `disposeAsync()` then
-  waits for the Promise and cleans up its value. A factory that returns a
-  shared value, for example a singleton, also produces the event. The owner of that value still cleans it
-  up.
+  `dispose()`. Kizuna does not track transient values, so it never invokes that
+  hook. A root container and its scopes report each key once, for the first such
+  value. `container` and `path` describe that first resolution. Kizuna does not
+  wait for a Promise value, so a transient `async` factory produces no event.
+  Kizuna returns that Promise unchanged, and a handler on it hides a rejection
+  that the caller ignores. Register an `async` resource that needs cleanup as
+  scoped or singleton. `disposeAsync()` then waits for the Promise and cleans up
+  its value. A factory that returns a shared value, for example a singleton,
+  also produces the event. The owner of that value still cleans it up.
 - `SERVICE_CREATED` reports each value that Kizuna created. A cache hit
   reports nothing. `path` is the resolution chain, for example
   `['userService', 'database']`. `container` names the container that

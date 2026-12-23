@@ -17,11 +17,11 @@ The method name also sets how long an instance lives, for example
 Dependency keys are positional. The first key provides the first constructor
 parameter. The second key provides the second constructor parameter.
 
-TypeScript checks the type at each position. Register each dependency before
-its consumer. A key that is registered further down, or a key whose value does
-not fit, fails compilation with a message such as `Constructor parameter 0
-needs a key registered above this registration with a matching type`. The
-message counts parameters from 0. A key array of a factory gets the message
+TypeScript checks the type at each position. Register each dependency before its
+consumer. If you register the key further down, or if its value does not fit,
+the compilation fails. An example of the message is
+`Constructor parameter 0 needs a key registered above this registration with a matching type`.
+The message counts parameters from 0. A key array of a factory gets the message
 `Key "database" is not registered above this registration`.
 
 Each registration key must be one fixed string literal. Broad strings, unions, and open template patterns fail compilation.
