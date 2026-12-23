@@ -20,7 +20,7 @@ lists the automated evidence and the exact limit for each retained claim.
 - **🔎 Graph Validation**: Build rejects missing, circular, and captive dependencies by default
 - **🧹 Owned-Value Cleanup**: Synchronous and asynchronous cleanup with dependency-aware order
 - **⚡ No Runtime Dependencies**: The package has no `dependencies` entries
-- **🌍 Tested Runtime Coverage**: CI covers listed Node.js versions, Bun, a Vite build, and workerd
+- **🌍 Tested Runtime Coverage**: CI covers listed Node.js versions, Bun, Deno, a Vite build, and workerd
 
 ## 🚀 Quick Start
 
@@ -2052,6 +2052,10 @@ The job also runs the built package on Bun. It builds a container, resolves
 services, uses scopes, and disposes values with sync and async cleanup hooks.
 A test keeps the documented Bun version and the CI version in sync.
 
+A third CI job runs the test suite and the built package on Deno `2.9.8`, on Linux
+amd64. Vitest runs its workers on Deno, so the code under test runs on Deno. A test
+keeps the documented Deno version and the CI version in sync.
+
 The package test installs the packed tarball in a Vite React TypeScript project.
 It checks the ESM, CommonJS, NodeNext, and consumer-build paths. A second
 Vite build imports only `interfaceToken` and checks that the bundle keeps none
@@ -2061,8 +2065,9 @@ this repository pins.
 The edge test runs the built ESM bundle in workerd through Miniflare. It does
 not enable `nodejs_compat`.
 
-CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno, a Bun
-version other than `1.4.4`, or a Node.js version before 22.12. The Vite gate is
+CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno Deploy, a Bun
+version other than `1.4.4`, a Deno version other than `2.9.8`, or a Node.js version
+before 22.12. The Vite gate is
 a consumer build, not a browser-runtime test.
 
 The package build target is `esnext`. A consumer must transform this output for

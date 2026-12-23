@@ -34,7 +34,7 @@ The runtime suite runs through `pnpm test`. The type suite runs through
 | A domain container can borrow selected root-owned singletons without cleanup ownership. | [Borrowing tests](../tests/borrowed-singleton.test.ts) and [domain ownership tests](../tests/example-container-ownership.test.ts) | Kizuna does not enforce domain boundaries or cross-domain communication rules. |
 | Test containers can replace service contracts without `any`. | [Documentation contract test](../tests/documentation-api.test.ts) | This check requires strict TypeScript and cannot protect JavaScript or unsafe casts. |
 | The published package has no runtime dependency entries. | [Package contract test](../tests/documentation-api.test.ts) | The package still has development and peer dependencies. |
-| CI covers Node.js, Bun, a packed Vite consumer build, and workerd through Miniflare. | [CI workflow](../.github/workflows/ci.yml), [package E2E workflow](../.github/workflows/e2e.yml), [built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), and [workerd tests](../tests/edge-compat.test.ts) | CI does not run a browser, Vercel Edge, Deno, a Bun version other than `1.4.4`, or Node.js before 22.12. The Bun job runs on Linux only. |
+| CI covers Node.js, Bun, Deno, a packed Vite consumer build, and workerd through Miniflare. | [CI workflow](../.github/workflows/ci.yml), [package E2E workflow](../.github/workflows/e2e.yml), [built package lifecycle check](../tests/fixtures/package-lifecycle.mjs), and [workerd tests](../tests/edge-compat.test.ts) | CI does not run a browser, Vercel Edge, Deno Deploy, a Bun version other than `1.4.4`, a Deno version other than `2.9.8`, or Node.js before 22.12. The Bun and Deno jobs run on Linux only. |
 | An optional listener receives typed diagnostic events, including cleanup failures that no caller waits for. | [Diagnostics tests](../tests/diagnostics.test.ts) and [diagnostics type tests](../tests/diagnostics.test-d.ts) | Events carry no durations, a cache hit produces no event, `DISPOSABLE_TRANSIENT` does not wait for a Promise value, `UNDECLARED_DEPENDENCY` counts only the lookups until a factory returns, and Kizuna never writes events to the console. |
 | A consumer bundle that imports only `interfaceToken` keeps none of the container, resolution, diagnostics, validation, or borrowing code. | [Tree-shaking test](../tests/tree-shaking.test.ts), [package E2E workflow](../.github/workflows/e2e.yml), and [tree-shaking check](../tests/fixtures/check-tree-shaking.mjs) | The test uses the Vite version that the repository pins, and the E2E workflow uses the current Vite release. Both build one partial import. Another bundler or another import can keep more code. |
 | The package stays within the [size budgets](#package-size). | [Package contents tests](../tests/package-contents.test.ts) | The budgets measure the Kizuna package. A consumer bundle also contains application code, and the tarball size can vary with the npm version. |
@@ -75,6 +75,13 @@ validation check, and the ESM and CommonJS check on Bun. These checks import
 `dist` from the checkout through the package exports. Only the E2E workflow
 checks a packed tarball, on Node.js. Node.js installs the dependencies
 and builds the package in this job. The job does not measure coverage.
+
+A Deno CI job runs `pnpm test:deno` on Deno `2.9.8`, on Linux amd64. Vitest runs
+its workers on Deno, so the code under test runs on Deno. The runtime support test
+fails when the job runs the suite on another runtime or another Deno version. The
+job then runs the same three checks of the built package as the Bun job. It skips
+one test: Deno itself fails at its exit when the global object is frozen. The
+property search and the soak run do not use Deno.
 
 The property tests use a fixed seed in these jobs, so each run checks the same
 cases. The [property search workflow](../.github/workflows/property-search.yml)

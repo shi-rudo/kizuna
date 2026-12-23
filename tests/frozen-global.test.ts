@@ -7,11 +7,15 @@ const bundle = fileURLToPath(new URL("../dist/index.mjs", import.meta.url));
 
 /** Some hardened runtimes freeze the global object before any module loads. */
 describe("the package in a runtime with a frozen global object", () => {
-	it("loads and builds a container", () => {
-		if (!existsSync(bundle)) {
-			throw new Error("dist/index.mjs not found. Run `pnpm build` first.");
-		}
-		const script = `
+	// Deno cannot run this scenario: it fails at its own exit when the global
+	// object is frozen, also without Kizuna. The next test runs on Deno too.
+	it.skipIf(process.versions.deno)(
+		"loads and builds a container",
+		() => {
+			if (!existsSync(bundle)) {
+				throw new Error("dist/index.mjs not found. Run `pnpm build` first.");
+			}
+			const script = `
 			Object.freeze(globalThis);
 			const { ContainerBuilder } = await import(${JSON.stringify(pathToFileURL(bundle).href)});
 			class Query { then(resolve) { resolve([]); } }
@@ -19,17 +23,19 @@ describe("the package in a runtime with a frozen global object", () => {
 			console.log(container.get("query") instanceof Query);
 		`;
 
-		const result = spawnSync(
-			process.execPath,
-			["--input-type=module", "-e", script],
-			{ encoding: "utf8", timeout: 30_000 },
-		);
+			const result = spawnSync(
+				process.execPath,
+				["--input-type=module", "-e", script],
+				{ encoding: "utf8", timeout: 30_000 },
+			);
 
-		expect({ status: result.status, output: result.stdout.trim() }).toEqual({
-			status: 0,
-			output: "true",
-		});
-	}, 30_000);
+			expect({ status: result.status, output: result.stdout.trim() }).toEqual({
+				status: 0,
+				output: "true",
+			});
+		},
+		30_000,
+	);
 
 	it("loads when the global object refuses the shared key", async () => {
 		const key = Symbol.for("@shirudo/kizuna.constructed.v1");
