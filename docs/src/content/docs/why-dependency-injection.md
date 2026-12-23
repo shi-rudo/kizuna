@@ -1,9 +1,19 @@
 ---
 title: Why dependency injection?
-description: What dependency injection solves, what a container adds, and when you do not need one.
+description: What dependency injection is, what it solves, what a container adds, and when you do not need one.
 ---
 
-## The problem
+## What it is
+
+Dependency injection means that an object receives the objects that it needs. It
+does not create them or look them up. In most cases, it receives them as
+constructor parameters.
+
+A dependency injection container is a tool that creates these objects and
+connects them for you. Kizuna is such a container. You can use dependency
+injection without one.
+
+## The problem it solves
 
 This service creates the mailer that it uses:
 
@@ -17,14 +27,13 @@ class SignupService {
 }
 ```
 
-The class now decides three things that are not its job: which mailer it uses,
+The class decides three things that are not its job: which mailer it uses,
 how to configure it, and how long it lives. A test of `signUp()` sends a real
 email. A second service that does the same opens a second connection.
 
-## The idea
+## The same class with dependency injection
 
-Dependency injection means that a class receives what it needs. It does not
-create it:
+The class now receives the mailer:
 
 ```typescript
 class SignupService {
