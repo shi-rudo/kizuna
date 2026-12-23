@@ -87,15 +87,19 @@
 	}
 }
 
-.start-facts ul {
+.start-end {
 	display: grid;
-	gap: 1.5rem 3rem;
-	margin-block: 2rem;
-	padding: 0;
-	list-style: none;
+	gap: 2rem 3rem;
+	padding: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+	background: var(--band);
 
-	> li {
-		margin: 0;
+	> * {
+		margin-top: 0;
+	}
+
+	h3 {
+		font-family: var(--font-display);
+		font-size: var(--sl-text-xl);
 	}
 }
 
@@ -106,7 +110,7 @@
 		align-items: center;
 	}
 
-	.start-facts ul {
+	.start-end {
 		grid-template-columns: 1fr 1fr;
 	}
 }

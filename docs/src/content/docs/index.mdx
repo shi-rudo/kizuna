@@ -17,6 +17,7 @@ hero:
 ---
 
 import Lifetimes from "../../components/Lifetimes.astro";
+import Stations from "../../components/Stations.astro";
 
 <section class="start-split">
 
@@ -110,23 +111,32 @@ const container = new ContainerBuilder()
 
 </section>
 
-<section class="start-facts">
+<section>
 
-## Also good to know
+## From the first class to the shutdown
 
-- **[Cleanup in the correct order.](/kizuna/guides/disposal/)** Kizuna closes a
-  service before the services that it depends on, also asynchronously.
-- **[Classes, interfaces, and factories.](/kizuna/guides/service-registration/)**
-  One builder registers all of them.
-- **[Node.js, Bun, Deno, and Workers.](/kizuna/guides/runtimes/)** CI tests
-  Kizuna on each of these runtimes.
-- **[Easy to test.](/kizuna/guides/testing/)** Replace a service with a test double,
-  and TypeScript checks its type.
-- **No runtime dependencies.** You install Kizuna and nothing else.
-- **[Claims with evidence.](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)**
-  A list links each feature to its tests and states the exact limit.
+<Stations />
 
-New to dependency injection? Read
-[Why dependency injection?](/kizuna/concepts/why-dependency-injection/)
+</section>
+
+<section class="start-end">
+
+<div>
+
+### New to dependency injection?
+
+[Why dependency injection?](/kizuna/concepts/why-dependency-injection/) shows what
+it solves, and when you do not need it.
+
+</div>
+
+<div>
+
+### Do you want to see the tests?
+
+The [list of features](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
+links each one to its tests and states the exact limit.
+
+</div>
 
 </section>
