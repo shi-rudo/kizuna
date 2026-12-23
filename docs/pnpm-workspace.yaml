@@ -1,0 +1,4 @@
+# Makes docs/ its own pnpm root. Without this file, pnpm can take a
+# pnpm-workspace.yaml in a parent directory as the root and install there.
+packages:
+  - .
