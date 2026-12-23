@@ -190,6 +190,21 @@ describe("published TypeScript examples", () => {
 		).toEqual([]);
 	});
 
+	it("keeps the production example of the Quick Start page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			"utf8",
+		);
+		const services = codeBlockAfter(page, "## Example")
+			.replace("from '@shirudo/kizuna'", 'from "../src"')
+			.split("// Register services")[0];
+		const example = codeBlockAfter(page, "## Before production");
+
+		const source = `/// <reference types="node" />\n${services}${example}`;
+
+		expect(strictTypeErrors(source, "production")).toEqual([]);
+	});
+
 	it("keeps the container example of the introduction type-safe", () => {
 		const page = readFileSync(
 			join(repositoryRoot, "docs/src/content/docs/why-dependency-injection.md"),

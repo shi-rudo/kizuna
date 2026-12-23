@@ -77,12 +77,38 @@ A scoped service has one value for each scope. The root container that
 
 ## Before production
 
-Pass a diagnostics listener to `build()`. Without a listener, Kizuna drops a
-cleanup failure that no caller waits for: you get no event, no log, and no
-rejection. Read [Diagnostics](/kizuna/reference/diagnostics/) for details.
+Pass a diagnostics listener to `build()`, and dispose the container at shutdown:
 
-At shutdown, wait for the running requests, and then dispose the container. Read
-[Shut down a server](/kizuna/guides/scopes/#shut-down-a-server).
+```typescript
+const container = new ContainerBuilder()
+  .registerSingleton('logger', Logger)
+  .registerSingleton('db', DatabaseService, 'logger')
+  .registerScoped('userService', UserService, 'db', 'logger')
+  .build({
+    diagnostics: {
+      // The level is 'error', 'warn', or 'debug'.
+      listener: (event) => console[event.level](event.message, event),
+    },
+  });
+
+process.once('SIGTERM', async () => {
+  // In a server, first wait for the running requests.
+  try {
+    await container.disposeAsync();
+  } catch (error) {
+    console.error('Shutdown failed', error);
+    process.exitCode = 1;
+  }
+});
+```
+
+Without a listener, Kizuna drops a cleanup failure that no caller waits for: you
+get no event, no log, and no rejection. By default, the listener receives errors
+and warnings. Read [Diagnostics](/kizuna/reference/diagnostics/) for all events.
+
+A server must stop accepting requests and wait for the running ones before it
+disposes the container. [Shut down a server](/kizuna/guides/scopes/#shut-down-a-server)
+shows the complete code.
 
 ## Next steps
 
