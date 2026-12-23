@@ -20,15 +20,16 @@ A test keeps `engines` and the CI matrix in sync.
 ### Bun
 
 Bun is a JavaScript runtime like Node.js. A second CI job runs the test suite on Bun
-`1.4.4`, on Linux amd64 and Linux arm64. Vitest runs its workers on Bun, so the code under test runs on Bun.
+`1.4.4`, on Linux amd64 and Linux arm64. Vitest runs its workers on Bun, so the code
+under test runs on Bun.
 The job also runs the built package on Bun. It builds a container, resolves
 services, uses scopes, and disposes values with sync and async cleanup hooks.
 A test keeps the documented Bun version and the CI version in sync.
 
 ### Deno
 
-Deno is another JavaScript runtime like Node.js. A third CI job runs the test suite and the built package on Deno `2.9.8`, on Linux
-amd64. Vitest runs its workers on Deno, so the code under test runs on Deno. A test
+Deno is another JavaScript runtime like Node.js. A third CI job runs the
+test suite and the built package on Deno `2.9.8`, on Linux amd64. Vitest runs its workers on Deno, so the code under test runs on Deno. A test
 keeps the documented Deno version and the CI version in sync.
 
 ### Bundlers and module formats

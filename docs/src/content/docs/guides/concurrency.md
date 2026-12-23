@@ -22,8 +22,9 @@ runs in one thread, and a long calculation blocks it. A worker is an additional
 thread that you start with `new Worker()`, so that such a calculation runs at the
 same time. If your code and your libraries never do this, you have no workers.
 
-**Several processes.** A process is one running copy of your program. If you start
-`node server.js` twice, you have two processes. Each one has its own memory, so they
+**Several processes.** A process is one running copy of your program. If you run
+`node server.js` in two terminals at the same time, you have two processes. A restart
+does not add a process, because it ends the old one first. Each one has its own memory, so they
 do not see the variables of each other. The next section shows when you have them.
 
 An application can have more than one of these situations. Then all of their rules
@@ -56,10 +57,10 @@ that run JavaScript outside a browser. All three start one process by default:
 
 | How you run it | By default | Several processes when |
 | --- | --- | --- |
-| `node server.js` | One | You start it again, or your code uses the `cluster` module |
-| `bun server.ts` | One | You start it again, for example with [`reusePort`](https://bun.com/docs/guides/http/cluster), or your code uses the `cluster` module |
-| `deno run` or `deno serve` | One | You start it again |
-| One Docker container | One | You start more containers of the same image |
+| `node server.js` | One | You run several copies at the same time, or your code uses the `cluster` module |
+| `bun server.ts` | One | You run several copies at the same time, for example with [`reusePort`](https://bun.com/docs/guides/http/cluster), or your code uses the `cluster` module |
+| `deno run` or `deno serve` | One | You run several copies at the same time |
+| One Docker container | One | You run several containers of the same image at the same time |
 | PM2 | One | You set `instances` or `-i` |
 | Kubernetes Deployment | [One](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#replicas) | You set `replicas` or use autoscaling |
 | Fly.io | [Two](https://fly.io/docs/reference/app-availability/) | Already by default |
