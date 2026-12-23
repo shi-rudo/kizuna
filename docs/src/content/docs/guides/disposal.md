@@ -3,9 +3,17 @@ title: Disposal
 description: Clean up the values that a container owns, in the right order and within a time limit.
 ---
 
+Some services hold a resource that your program must close, for example a database
+connection or a file. Disposal means that the container closes these services when
+you no longer need them. For this, the service needs a
+[cleanup hook](#cleanup-hooks), for example a `dispose()` method.
+
 Kizuna cleans singleton and scoped values that the container owns. It does not
-track transient values. A borrower does not clean a borrowed singleton. The
-source root container cleans that value.
+track transient values.
+
+A container can [borrow](/kizuna/guides/modules-and-containers/#several-containers) a
+singleton from another container. This page calls the first one the borrower and the
+second one the source. Only the source cleans the borrowed singleton.
 
 ## Transient values
 
@@ -21,15 +29,15 @@ hook as `DISPOSABLE_TRANSIENT`.
 
 ## Shutdown order
 
-Kizuna does not track child scopes. The application must dispose each scope
-before its root container. With borrowed singletons, use this shutdown order:
+Kizuna does not track the scopes that you start. The application must dispose each
+scope before its root container. With borrowed singletons, use this shutdown order:
 
-1. Child scopes
+1. Scopes
 2. Borrower root containers
 3. The source root container
 
-An abort signal can end the disposal of a borrower before all of its cleanups
-ran. The borrower then cleans up the rest later, in the background. That cleanup
+A [time limit](#limit-the-shutdown-time) can end the disposal of a borrower before
+all of its cleanups ran. The borrower then cleans up the rest later, in the background. That cleanup
 can still use the borrowed singletons. `disposeAsync()` does not wait for it, so
 give it time before you dispose the source, or accept that these late cleanups
 find the source closed.
@@ -78,7 +86,8 @@ try {
 
 ### `await using`
 
-You can also use TC39 resource management for a scope:
+With `await using`, JavaScript disposes the scope at the end of the block, also
+after an error:
 
 ```typescript
 {
@@ -118,12 +127,13 @@ depend on `DatabasePool`. Kizuna cleans these values in this order:
 2. `UserRepository`
 3. `DatabasePool`
 
-The async API runs independent graph branches in parallel. Kizuna does not
-define their relative completion order. All services under a multi-registration
+The dependencies form a graph: each service points to the services that it needs.
+`disposeAsync()` cleans services that do not depend on each other at the same time.
+Kizuna does not define which of them finishes first. All services under a multi-registration
 key are part of the graph.
 
-The sync API cleans the graph layer by layer. Inside a layer, it cleans the
-newest value first.
+`dispose()` cleans the graph layer by layer. The first layer has the services that no
+other service needs. Inside a layer, it cleans the newest value first.
 
 ### Limit parallel cleanups
 
@@ -284,7 +294,9 @@ disposal that runs the hook already disposes the container or scope.
 
 ## Limit the shutdown time
 
-If your shutdown needs a time limit, pass a `DisposeAsyncOptions` signal:
+Most platforms give a process only some seconds for its shutdown. To set a time
+limit, pass an `AbortSignal`. This is a standard object that tells running work to
+stop. It aborts when you call `abort()` on its `AbortController`:
 
 ```typescript
 const controller = new AbortController();

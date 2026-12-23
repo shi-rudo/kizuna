@@ -5,7 +5,7 @@ description: Split registrations into modules, create variants, and share single
 
 Start with one container. Use modules when the chain of registrations becomes
 long. Use several containers only when parts of the application need their own
-registry.
+registry. The registry is the list of keys and service types that a container knows.
 
 ## Modules
 
@@ -73,8 +73,8 @@ the key keeps that type.
 
 ### Do not make a module generic
 
-Give a module the exact registry that it needs. Do not make it generic over
-its registry, for example
+Give a module the exact registry that it needs. A generic module
+leaves the registry open with a type parameter. Do not write a module such as
 `<TRegistry extends { logger: Logger }>(builder: ContainerBuilder<TRegistry>)`.
 TypeScript cannot tell whether a key of a generic registry has one or multiple
 registrations, so most registrations in such a module fail to compile.
@@ -146,7 +146,11 @@ const container = new ContainerBuilder()
 
 ## Several containers
 
-Borrowing fits applications that use separate containers inside one process.
+Two containers can share one singleton. One container creates and owns it, and the
+other container borrows it: it uses the same object but never cleans it up. This page
+calls the owner the source and the other container the borrower.
+
+Borrowing fits applications that use separate containers inside one running program.
 One root container can own shared infrastructure, such as a logger, metrics
 collector, or connection pool. A domain container can import only the instances
 that its services need.
@@ -160,7 +164,9 @@ It also creates a lifetime dependency. The shared container must outlive every
 borrower.
 
 When the domains share most registrations, use a single container. Do not use
-borrowing for request state or communication between processes.
+borrowing for request data. It also does not work between two
+[processes](/kizuna/guides/concurrency/#which-situation-do-you-have), because they
+have separate memory.
 
 ```typescript
 // Shared infrastructure

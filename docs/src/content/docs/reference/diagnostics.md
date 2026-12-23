@@ -4,7 +4,8 @@ description: Receive events about failed cleanups, undeclared dependencies, scop
 ---
 
 Kizuna never writes to the console. Pass a listener to `build()` to receive
-diagnostic events, for example in your application logger. Use a listener in
+diagnostic events, for example in your application logger. A listener is a function
+that Kizuna calls for each event. Use a listener in
 production, at least for `error` events: Kizuna reports some cleanup failures
 only through the listener.
 

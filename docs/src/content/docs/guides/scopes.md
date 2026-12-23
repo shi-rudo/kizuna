@@ -6,6 +6,9 @@ description: Give each request, transaction, or job its own services, and shut a
 A scope isolates the services of one unit of work, for example a request, a
 transaction, or a job.
 
+Two terms appear on this page. To resolve a service means to get it with `get()`. The
+root container is the container that `build()` returns.
+
 Resolve each scoped service from a scope that `startScope()` creates. Each
 scope keeps one value of the service and cleans it up when you dispose the
 scope. A background job or a message handler also needs its own scope.
@@ -123,8 +126,9 @@ handler instead, as `withScope` does.
 
 ### Requests during the shutdown
 
-`withScope` calls `startScope()` inside `try`. At shutdown, a keep-alive
-connection can send a request while you dispose the root container. Then
+`withScope` calls `startScope()` inside `try`. Browsers and proxies keep a connection
+open and use it for later requests. This is a keep-alive connection. At shutdown, it
+can still send a request while you dispose the root container. Then
 `startScope()` throws a `ContainerDisposedError`, and `next(error)` sends it to
 the Express error handler, which can answer with 503. Outside `try`, the error
 is an unhandled rejection. That rejection ends the Node.js process during the
@@ -135,8 +139,9 @@ shutdown, and the request gets no response.
 Do not dispose a request scope from a response event:
 
 - `res.on('finish')` does not fire when the client aborts the request. Nothing
-  then releases the scope and its pooled database connection, and the pool runs
-  out of connections.
+  then releases the scope and its database connection. The connection comes from a
+  pool, a fixed set of open connections that all requests share. After some aborted
+  requests, the pool is empty, and new requests wait forever or fail.
 - `res.on('close')` fires on an abort while the handler can still run. The
   connection goes back to the pool, but the handler still uses it. Another
   request can then get the same connection, and the first handler writes into
@@ -148,6 +153,9 @@ scope whose cleanup hooks are all synchronous. With an asynchronous hook,
 `dispose()` throws a `DisposalError`. In an event handler, that error can end the process.
 
 ## Shut down a server
+
+A server stops for example at each new deployment. The platform then sends the signal
+`SIGTERM` to the process, waits some seconds, and ends it.
 
 At shutdown, stop accepting requests. Then wait for the running requests and
 their scope disposals. Then dispose the root container. Otherwise a running
@@ -200,7 +208,7 @@ process.once('SIGTERM', async () => {
 
 ### Limits of the shutdown
 
-The drain waits for handlers, not for connections. A request that still uploads its body has no running handler, and neither has a response that is still on its way. The exit can therefore cut both, also with exit code 0. Node.js closes a connection as soon as its response ends, also when bytes are still in the queue. `server.close()` can therefore cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish. As an alternative, put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
+The drain waits for handlers, not for connections. A request that still uploads its body has no running handler, and neither has a response that is still on its way. The exit can therefore cut both, also with exit code 0. Node.js closes a connection as soon as its response ends, also when bytes are still in the queue. `server.close()` can therefore cut a large response to a slow client, however long the deadline is. A load balancer distributes the requests to the instances of your application. To avoid this problem, remove the instance from the load balancer before the shutdown, and give running transfers time to finish. As an alternative, use a proxy. This is a server in front of your application that receives each request and response completely before it sends it on. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
 
 All steps share one deadline. If the deadline passes while requests still run,
 the process exits with code 1 and does not dispose the root. The running

@@ -17,11 +17,11 @@ hero:
       variant: minimal
 ---
 
-- **Typed registry:** The builder infers the registered keys and the service values.
+- **Typed keys:** TypeScript knows each registered key and the type of its service.
 - **One API:** One builder registers constructors, interfaces, and factories.
 - **Three lifetimes:** A service is a singleton, scoped, or transient.
 - **Checked dependencies:** TypeScript checks the count, the type, and the position of constructor dependencies.
-- **Checked graph:** `build()` rejects missing, circular, and captive dependencies by default.
+- **Checked graph:** `build()` rejects a missing dependency, a cycle, and a singleton that holds a scoped service.
 - **Cleanup:** Kizuna disposes the values that it owns, in dependency order, synchronously or asynchronously.
 - **No runtime dependencies.**
 

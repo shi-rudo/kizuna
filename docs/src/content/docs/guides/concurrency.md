@@ -3,15 +3,37 @@ title: Concurrency
 description: Rules for parallel requests, background jobs, worker threads, and several processes.
 ---
 
-JavaScript runs one task at a time in each thread. But at each `await`, a
-different request or job can continue. Kizuna has no locks and does not put this
-work in order. Your application owns these rules.
+Concurrency means that your application works on several things in the same period,
+for example on the requests of two customers. This page explains what they share,
+and how you keep them apart.
+
+Kizuna has no locks: it does not make one request wait for another. Your
+application owns these rules.
+
+## Which situation do you have?
+
+**Parallel requests or jobs.** Each server has this situation. JavaScript runs only
+one piece of code at a time. But when a request waits at an `await`, for example
+for the database, the code of another request continues. A job is work without a
+request, for example an import that runs each night.
+
+**Workers and threads.** A thread runs code. Normally, all of your JavaScript code
+runs in one thread, and a long calculation blocks it. A worker is an additional
+thread that you start with `new Worker()`, so that such a calculation runs at the
+same time. If your code and your libraries never do this, you have no workers.
+
+**Several processes.** A process is one running copy of your program. If you start
+`node server.js` twice, you have two processes. Each one has its own memory, so they
+do not see the variables of each other. The next section shows when you have them.
+
+An application can have more than one of these situations. Then all of their rules
+apply:
 
 | Situation | Rule |
 | --- | --- |
 | Parallel requests or jobs in one process | One container, and one scope for each request or job |
 | Web Workers and worker threads | One container for each worker |
-| Several processes, for example a cluster | One container for each process |
+| Several processes | One container for each process |
 
 ```typescript
 // Container-per-worker (recommended)
@@ -27,10 +49,36 @@ app.get('/users/:id', withScope(async (req, res, scope) => {
 
 [HTTP requests](/kizuna/guides/scopes/#http-requests) defines `withScope`.
 
+### One process or several?
+
+It depends on how you run the application:
+
+| How you run it | By default | Several processes when |
+| --- | --- | --- |
+| `node server.js` or `bun server.ts`, also on your own computer | One | You start it again, or your code uses the `cluster` module |
+| One Docker container | One | You start more containers of the same image |
+| PM2 | One | You set `instances` or `-i` |
+| Kubernetes Deployment | [One](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#replicas) | You set `replicas` or use autoscaling |
+| Fly.io | [Two](https://fly.io/docs/reference/app-availability/) | Already by default |
+| Google Cloud Run | [Up to 100](https://docs.cloud.google.com/run/docs/configuring/max-instances) | More requests arrive |
+| AWS Lambda | [One for each parallel request](https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html) | Two requests arrive at the same time |
+| Cloudflare Workers | [Many](https://developers.cloudflare.com/workers/reference/how-workers-works/) | Always. They are isolates, but the same rules apply |
+
+Hosting platforms can change their defaults, so make sure that you know the setting
+of your platform.
+
+One process by default does not always mean one process. During a deployment, many
+platforms start the new version before they stop the old one. Both then run for a
+short time.
+
+If you are not sure, write your code for several processes. It then also works with
+one.
+
 ## Parallel jobs in one process
 
 Start one scope for each job. The jobs then share the singletons, but each job
-has its own scoped services, for example its own transaction:
+has its own scoped services, for example its own transaction. A transaction is a
+group of database changes that succeed or fail together.
 
 ```typescript
 async function importFile(file: string): Promise<void> {
@@ -86,8 +134,12 @@ class Stock {
 ```
 :::
 
-This works only in one process. If your application has several processes, keep
-such a value in the database, and change it in a transaction.
+This works only while your application runs as one process, for example a single
+`node server.js` on one server. With two processes, each one has its own `Stock` with
+its own number, and each one sells the last item. On AWS Lambda or Cloud Run, this
+can happen without any change of your settings.
+[One process or several?](#one-process-or-several) lists the defaults, and
+[Several processes](#several-processes) shows the solution.
 
 ### Async singletons
 
@@ -98,7 +150,7 @@ the service at the same time. All of them receive the same Promise. Read
 ## Workers and threads
 
 Each worker has its own memory. Build one container in each worker, and send only
-data between the threads.
+data between the threads. `postMessage()` copies this data.
 
 You can keep the registrations in one module that all threads import:
 
@@ -162,12 +214,25 @@ succeeds, it is a plain object without the methods of the class.
 
 ## Several processes
 
-With the `cluster` module or a process manager, each process loads your modules
-and builds its own container. You do not need special code for this.
+Each process loads your modules and builds its own container. You do not need
+special code for this. But each process also has its own singletons:
 
-As with workers, each process has its own singletons. A cache in a singleton is
-different in each process. Keep data that all processes need in a database or in a
-shared cache.
+- **A counter or a stock** in a singleton is wrong, because each process counts only
+  its own requests.
+- **A cache** works, but each process fills its own. After a change, one process can
+  still have the old value.
+- **A connection pool** exists once in each process. Three processes with ten
+  connections each open up to 30 connections.
+
+Keep a value that all processes must agree on outside of them, usually in the
+database. The database can also do the check and the change in one step:
+
+```sql
+UPDATE stock SET items = items - 1 WHERE id = 42 AND items > 0;
+```
+
+If this statement changes one row, the customer gets the item. If it changes no row,
+the item is sold out. Two processes cannot both get the last item.
 
 ## Shutdown
 

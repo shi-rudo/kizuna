@@ -35,8 +35,11 @@ this repository pins.
 
 ### Edge runtimes
 
-The edge test runs the built ESM bundle in workerd through Miniflare. It does
-not enable `nodejs_compat`.
+An edge runtime is a small JavaScript runtime without most Node.js functions. Hosting
+platforms use it to run code near the users.
+
+The edge test runs the built package in workerd, the runtime of Cloudflare Workers.
+It does not enable `nodejs_compat`, the option that adds Node.js functions.
 
 ### Not tested
 
@@ -138,7 +141,8 @@ export const handler = async (event: OrderEvent): Promise<OrderResult> => {
 - **Do not let a cleanup error replace the result.** If the handler rejects,
   Lambda can send the same event again, for example for a queue. The shop then
   gets the same order twice.
-- **Keep connection pools small.** By default, an environment handles one
+- **Keep connection pools small.** A pool is a set of open database connections. By
+  default, an environment handles one
   invocation at a time. Each environment has its own pool, so the number of
   connections grows with the number of environments.
 - **Do not wait for a shutdown.** Lambda does not guarantee time for the disposal
@@ -174,8 +178,9 @@ export default async function handler(req: Request): Promise<Response> {
 
 ## Keep request state out of singletons
 
-An edge runtime can reuse one isolate across requests. A `Singleton` lasts for
-the isolate lifetime and can serve multiple users.
+An edge runtime runs your code in isolates. An isolate is a small JavaScript
+environment with its own memory. One isolate can handle many requests, and a
+`Singleton` lives as long as the isolate. It can therefore serve several users.
 
 If a singleton stores request data, a later request can read that data. Use a
 scoped registration for request data.

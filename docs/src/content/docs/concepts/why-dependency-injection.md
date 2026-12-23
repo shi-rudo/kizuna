@@ -68,7 +68,9 @@ lifetimes. Then the code must also answer these questions:
 - Does a shared object hold an object of a request that already ended?
 
 A container answers them from a list of registrations. In this example,
-`SignupService` also stores the user in a transaction of the request:
+`SignupService` also stores the user in a transaction of the request. A transaction
+is a group of database changes that succeed or fail together. It uses a connection
+from a pool, which keeps a few open database connections for all requests:
 
 ```typescript
 const container = new ContainerBuilder()
@@ -88,7 +90,8 @@ Kizuna uses this list for four tasks:
 - It [cleans up](/kizuna/guides/disposal/) consumers before their dependencies.
   For this, a service such as `DatabasePool` needs a `dispose()` method.
 - It [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
-  singleton that holds a scoped service.
+  shared service that holds a service of one request. In a cycle, two services need
+  each other, so Kizuna can create neither of them.
 
 Your classes do not change. They have normal constructors and no decorators, and
 they do not import Kizuna. You can still create them by hand, for example in a
