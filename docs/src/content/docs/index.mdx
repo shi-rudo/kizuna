@@ -60,8 +60,9 @@ await container.runInScope((scope) =>
 
 ## Three lifetimes
 
-The lifetime of a service decides how long Kizuna keeps its value, and who shares
-it. [Choose a lifetime](/kizuna/guides/service-lifetimes/)
+Anna and Ben use your shop at the same time. In both requests, the services `Orders`
+and `Invoices` need a database pool, a transaction, and an email. The lifetime
+decides who gets the same one. [Choose a lifetime](/kizuna/guides/service-lifetimes/)
 
 <Lifetimes />
 
