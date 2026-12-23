@@ -43,7 +43,8 @@ export default defineConfig({
 						"guides/multiple-implementations",
 						"guides/modules-and-containers",
 						"guides/testing",
-						"guides/runtimes-and-concurrency",
+						"guides/concurrency",
+						"guides/runtimes",
 					],
 				},
 				{

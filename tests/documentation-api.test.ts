@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { ContainerBuilder } from "../src";
 import vitestConfig from "../vitest.config";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -473,61 +474,68 @@ export type Used = ServiceContainer<Services>;
 		expect(violations).toEqual([]);
 	});
 
-	it("keeps the advanced request-scope example type-safe", () => {
-		const markdown = readFileSync(
-			join(repositoryRoot, "docs", "concurrency-patterns.md"),
+	it("keeps the examples of the concurrency page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/concurrency.md"),
 			"utf8",
 		);
-		const example = codeBlockAfter(
-			markdown,
-			"### Advanced Request Scope Pattern:",
+		const examples = [...page.matchAll(/```typescript\s*\n([\s\S]*?)```/g)].map(
+			(match) => match[1] ?? "",
 		);
+		const only = (text: string): string => {
+			const found = examples.filter((example) => example.includes(text));
+			expect(found, text).toHaveLength(1);
+			// The imports stand once at the top of the source.
+			return (found[0] ?? "").replace(/^import .*\n/gm, "");
+		};
+		const stock = examples.filter((example) => example.includes("class Stock"));
+		expect(stock).toHaveLength(2);
 		const source = `
+/// <reference types="node" />
+import { parentPort, Worker } from "node:worker_threads";
 import { ContainerBuilder } from "../src";
 
-class Logger {}
-class Database {
-    constructor(readonly logger: Logger) {}
+declare class Logger { log(message: string): void }
+declare class ReportService {
+	constructor(logger: Logger);
+	create(month: string): Promise<{ total: number }>;
 }
-class UserService {
-    constructor(
-        readonly database: Database,
-        readonly logger: Logger,
-    ) {}
+declare class Importer {
+	run(file: string): Promise<void>;
 }
 
-const rootContainer = new ContainerBuilder()
-    .registerSingleton("Logger", Logger)
-    .registerSingleton("Database", Database, ["Logger"])
-    .registerScoped("UserService", UserService, ["Database", "Logger"])
-    .build();
-
-interface RequestContext {
-    requestId: string;
-    userId: string | undefined;
-    requestTime: number;
+${only("// container.ts")}
+export namespace WorkerFile {
+${only("// worker.ts")}
 }
-interface ExampleRequest {
-    headers: Record<string, string | string[] | undefined>;
-    requestContext: RequestContext;
-    services: ReturnType<typeof rootContainer.startScope>;
+export namespace MainFile {
+${only("// main.ts").replaceAll("import.meta.url", '"file:///main.js"')}
 }
-interface ExampleResponse {
-    once(event: "close", callback: () => void): void;
+export namespace Jobs {
+	declare const files: string[];
+	const container = new ContainerBuilder()
+		.registerScoped("importer", Importer)
+		.build();
+	export async function run(): Promise<void> {
+${only("Promise.all(files")}
+	}
 }
-declare const app: {
-    use(callback: (
-        request: ExampleRequest,
-        response: ExampleResponse,
-        next: () => void,
-    ) => void): void;
-};
-declare function generateId(): string;
-
-${example}
+${stock.map((example, index) => `export namespace Stock${index} {\nexport ${example}}`).join("\n")}
 `;
 
-		expect(strictTypeErrors(source, "advanced-request-scope")).toEqual([]);
+		expect(strictTypeErrors(source, "concurrency-page")).toEqual([]);
+	});
+
+	it("cannot copy a container or a scope to another thread", () => {
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("value", () => ({ id: 1 }))
+			.build();
+
+		for (const shared of [container, container.startScope()]) {
+			expect(() => structuredClone(shared)).toThrow(
+				expect.objectContaining({ name: "DataCloneError" }),
+			);
+		}
 	});
 
 	it("keeps the multiple-container README example type-safe", () => {

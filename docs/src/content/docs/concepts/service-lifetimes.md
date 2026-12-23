@@ -188,7 +188,7 @@ These rules follow:
   a request cannot use an I/O object that a different request created. Examples
   are a connection and a stream.
 
-[Runtimes and concurrency](/kizuna/guides/runtimes-and-concurrency/) shows the
+[Runtimes](/kizuna/guides/runtimes/) shows the
 code for each platform.
 
 ## Dependencies between lifetimes

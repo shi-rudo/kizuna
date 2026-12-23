@@ -1,6 +1,6 @@
 ---
-title: Runtimes and concurrency
-description: The runtimes that CI tests, patterns for serverless and edge platforms, and rules for workers and threads.
+title: Runtimes
+description: The runtimes that CI tests, and patterns for serverless and edge platforms.
 ---
 
 ## Tested runtimes
@@ -194,34 +194,5 @@ or environment variables. Minification does not change validation results.
 Factory locator calls are dynamic. Declare fixed factory dependencies that
 affect validation or cleanup order.
 
-## Concurrency
-
-Kizuna does not provide thread-safe lifecycle implementations. The application
-owns concurrency and shared-state rules.
-
-### One container per worker, one scope per request
-
-```typescript
-// Container-per-worker (recommended)
-const worker = new Worker('worker.js');
-// Each worker creates its own container
-
-// Request-scoped isolation (web servers): one scope per request.
-// withScope disposes the scope after the handler has finished.
-app.get('/users/:id', withScope(async (req, res, scope) => {
-    res.json(await scope.get('UserService').getUser(req.params.id));
-}));
-```
-
-[HTTP requests](/kizuna/guides/scopes/#http-requests) defines `withScope`.
-
-### Do not share a container across threads
-
-```typescript
-// Do not share a container across threads
-const sharedContainer = builder.build();
-worker.postMessage({ container: sharedContainer }); // ❌ Throws a DataCloneError
-```
-
-The [concurrency patterns](https://github.com/shi-rudo/kizuna/blob/main/docs/concurrency-patterns.md) show worker
-pools, locks, and further examples.
+For workers, threads, and parallel requests, read
+[Concurrency](/kizuna/guides/concurrency/).
