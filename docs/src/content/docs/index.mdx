@@ -85,14 +85,25 @@ dependency, a cycle, and a singleton that holds a scoped service.
 
 <div>
 
-```text wrap title="TypeScript: a wrong key"
-Type '"mailr"' is not assignable to type '"mailer" | …'.
-Did you mean '"mailer"'?
+```typescript wrap title="In your editor: a wrong key" del="'mailr'"
+const builder = new ContainerBuilder()
+  .registerSingleton('database', Database)
+  .registerSingleton('mailer', Mailer)
+  .registerScoped('orders', Orders, ['database', 'mailr']);
+
+// Type '"mailr"' is not assignable to type '"mailer" | …'.
+// Did you mean '"mailer"'?
 ```
 
-```text wrap title="build(): a singleton that holds a scoped service"
-ContainerValidationError: Container validation failed with 1 issue(s):
-- [CAPTIVE_DEPENDENCY] Service 'mailer' is a singleton but depends on scoped service 'request' (captive dependency) via mailer -> request: the scoped instance would be captured beyond its scope's lifetime
+```typescript wrap title="In build(): a singleton that holds a scoped service" del="['transaction']"
+const container = new ContainerBuilder()
+  .registerScoped('transaction', Transaction)
+  .registerSingleton('reports', Reports, ['transaction'])
+  .build();
+
+// ContainerValidationError: …
+// [CAPTIVE_DEPENDENCY] Service 'reports' is a singleton
+// but depends on scoped service 'transaction' …
 ```
 
 </div>
