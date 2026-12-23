@@ -69,7 +69,7 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
 	 * @throws {Error} If factory is not a valid function
-	 * @throws {Error} If the lifecycle has been disposed
+	 * @throws {Error} If the factory is not a function
 	 *
 	 * @example
 	 * ```typescript

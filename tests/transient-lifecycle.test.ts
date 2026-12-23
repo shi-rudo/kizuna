@@ -122,8 +122,11 @@ describe("transient lifecycle", () => {
 		expect(() => lifecycle.getInstance(noArguments, undefined)).toThrow(
 			"Cannot resolve from a disposed transient lifecycle",
 		);
-		expect(() => lifecycle.setFactory(() => ({}))).toThrow(
-			"Cannot set factory on a disposed transient lifecycle",
+
+		// A new factory does not open the lifecycle again.
+		lifecycle.setFactory(() => ({}));
+		expect(() => lifecycle.getInstance(noArguments, undefined)).toThrow(
+			"Cannot resolve from a disposed transient lifecycle",
 		);
 	});
 
@@ -160,7 +163,7 @@ describe("transient lifecycle scopes", () => {
 		lifecycle.dispose();
 
 		expect(() => lifecycle.createScope()).toThrow(
-			"Cannot create new scope from disposed lifecycle",
+			"No factory registered for this lifecycle",
 		);
 	});
 
@@ -168,7 +171,7 @@ describe("transient lifecycle scopes", () => {
 		const lifecycle = new TransientLifecycle();
 
 		expect(() => lifecycle.createScope()).toThrow(
-			"No factory available to create new scope",
+			"No factory registered for this lifecycle",
 		);
 	});
 });

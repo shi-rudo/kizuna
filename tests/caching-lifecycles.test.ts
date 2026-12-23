@@ -153,8 +153,11 @@ describe.each(cachingLifecycles)("$lifetime lifecycle caching", ({
 		expect(() => lifecycle.getInstance(noArguments)).toThrow(
 			`Cannot resolve from a disposed ${lifetime} lifecycle`,
 		);
-		expect(() => lifecycle.setFactory(() => ({}))).toThrow(
-			`Cannot set factory on a disposed ${lifetime} lifecycle`,
+
+		// A new factory does not open the lifecycle again.
+		lifecycle.setFactory(() => ({}));
+		expect(() => lifecycle.getInstance(noArguments)).toThrow(
+			`Cannot resolve from a disposed ${lifetime} lifecycle`,
 		);
 	});
 
@@ -283,7 +286,7 @@ describe("scoped lifecycle scopes", () => {
 
 	it("requires a factory to create a scope", () => {
 		expect(() => new ScopedLifecycle().createScope()).toThrow(
-			"No factory available to create new scope",
+			"No factory registered for this lifecycle",
 		);
 	});
 
@@ -293,7 +296,7 @@ describe("scoped lifecycle scopes", () => {
 		lifecycle.dispose();
 
 		expect(() => lifecycle.createScope()).toThrow(
-			"Cannot create new scope from disposed lifecycle",
+			"No factory registered for this lifecycle",
 		);
 	});
 });

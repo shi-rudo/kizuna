@@ -34,15 +34,8 @@ export class LifecycleFactory {
 		return this._isDisposed;
 	}
 
-	/**
-	 * @throws {Error} If the lifecycle is disposed or the factory is not a function
-	 */
+	/** @throws {Error} If the factory is not a function */
 	public set(factory: ValueFactory): void {
-		if (this._isDisposed) {
-			throw new Error(
-				`Cannot set factory on a disposed ${this._lifetime} lifecycle`,
-			);
-		}
 		if (typeof factory !== "function") {
 			throw new Error("Factory must be a valid function");
 		}
@@ -80,10 +73,7 @@ export class LifecycleFactory {
 	/** Returns the factory of an open lifecycle. */
 	public require(): ValueFactory {
 		this.assertOpen();
-		if (!this._factory) {
-			throw new Error("No factory registered for this lifecycle");
-		}
-		return this._factory;
+		return this.forNewScope();
 	}
 
 	/**
@@ -91,11 +81,8 @@ export class LifecycleFactory {
 	 * @throws {Error} If this lifecycle is disposed or has no factory
 	 */
 	public forNewScope(): ValueFactory {
-		if (this._isDisposed) {
-			throw new Error("Cannot create new scope from disposed lifecycle");
-		}
 		if (!this._factory) {
-			throw new Error("No factory available to create new scope");
+			throw new Error("No factory registered for this lifecycle");
 		}
 		return this._factory;
 	}
