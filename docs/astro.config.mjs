@@ -13,6 +13,7 @@ export default defineConfig({
 			description:
 				"A dependency injection container for TypeScript and JavaScript.",
 			customCss: ["./src/styles/custom.css"],
+			components: { Hero: "./src/components/Hero.astro" },
 			social: [
 				{
 					icon: "github",

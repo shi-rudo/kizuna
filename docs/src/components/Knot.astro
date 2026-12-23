@@ -1,0 +1,95 @@
+---
+import { tieKnot } from "./knot";
+
+// The left half of the knot. The right half is its mirror image.
+const half = [
+	[-196, -420],
+	[-150, -285],
+	[-106, -160],
+	[-32, -34],
+	[86, 66],
+	[176, 84],
+	[250, 34],
+	[256, -52],
+	[196, -122],
+	[100, -146],
+	[16, -130],
+	[-80, -24],
+	[-118, 100],
+	[-80, 196],
+	[0, 232],
+] as const;
+const cord = [
+	...half,
+	...half
+		.slice(0, -1)
+		.reverse()
+		.map(([x, y]) => [-x, y] as const),
+];
+const pieces = tieKnot(cord, 3, 11.5);
+const colors = ["singleton", "scoped", "transient"];
+const drawn = [
+	...pieces.filter((piece) => !piece.over),
+	...pieces.filter((piece) => piece.over),
+];
+---
+
+<svg class="knot" viewBox="-290 -400 580 660" aria-hidden="true">
+	{
+		drawn.map((piece) => (
+			<g style={`--start: ${piece.start}; --length: ${piece.length}`}>
+				{piece.over && <path class="gap" d={piece.middle} pathLength="1" />}
+				{piece.strands.map((strand, i) => (
+					<path class={colors[i]} d={strand} pathLength="1" />
+				))}
+			</g>
+		))
+	}
+</svg>
+
+<style>
+	.knot {
+		display: block;
+		width: 100%;
+		height: auto;
+		fill: none;
+		stroke-width: 10;
+	}
+
+	.gap {
+		stroke: var(--sl-color-bg);
+		stroke-width: 46;
+	}
+
+	.singleton {
+		stroke: var(--cord-singleton);
+	}
+
+	.scoped {
+		stroke: var(--cord-scoped);
+	}
+
+	.transient {
+		stroke: var(--cord-transient);
+	}
+
+	/* The cord ties itself once, from one end to the other. */
+	@media (prefers-reduced-motion: no-preference) {
+		path {
+			--duration: 1.8s;
+			/* The gap is longer than the path, so no dash shows at its far end. */
+			stroke-dasharray: 1 2;
+			animation: tie calc(var(--length) * var(--duration)) linear
+				calc(var(--start) * var(--duration)) backwards;
+		}
+
+		@keyframes tie {
+			from {
+				stroke-dashoffset: 1.02;
+			}
+			to {
+				stroke-dashoffset: 0;
+			}
+		}
+	}
+</style>

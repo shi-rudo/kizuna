@@ -1,0 +1,126 @@
+---
+import Default from "@astrojs/starlight/components/Hero.astro";
+import { Code, LinkButton } from "@astrojs/starlight/components";
+import Knot from "./Knot.astro";
+
+// The 404 page also has a hero. It keeps the default one.
+const { id, data } = Astro.locals.starlightRoute.entry;
+const isStartPage = id === "" || id === "index";
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+---
+
+{
+	isStartPage ? (
+		<div class="start-hero">
+			<div class="copy">
+				<h1 id="_top" data-page-title>
+					{title}
+				</h1>
+				<p class="tagline">{tagline}</p>
+				<div class="actions">
+					{actions.map(({ link, text, variant }) => (
+						<LinkButton href={link} variant={variant}>
+							{text}
+						</LinkButton>
+					))}
+				</div>
+				<Code code="npm install @shirudo/kizuna" lang="sh" frame="none" />
+			</div>
+			<figure>
+				<Knot />
+				<figcaption>
+					<span lang="ja">絆</span> (kizuna) is Japanese for a bond between people.
+				</figcaption>
+			</figure>
+		</div>
+	) : (
+		<Default />
+	)
+}
+
+<style>
+	.start-hero {
+		display: grid;
+		grid-template-columns: 100%;
+		gap: 2.5rem;
+		padding-block: 2rem 3rem;
+	}
+
+	.copy {
+		display: grid;
+		grid-template-columns: 100%;
+		gap: 1.5rem;
+		align-content: center;
+		min-width: 0;
+	}
+
+	h1 {
+		font-family: var(--font-display);
+		font-size: clamp(2.25rem, 1.25rem + 4vw, 4rem);
+		font-size-adjust: from-font;
+		font-weight: 700;
+		line-height: 1.12;
+		letter-spacing: -0.02em;
+		text-wrap: balance;
+		color: var(--sl-color-white);
+	}
+
+	.tagline {
+		max-width: 46ch;
+		font-size: var(--sl-text-xl);
+		line-height: 1.55;
+		text-wrap: pretty;
+		color: var(--sl-color-gray-2);
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+
+	.copy :global(.expressive-code) {
+		max-width: 24rem;
+	}
+
+	figure {
+		margin: 0;
+		width: min(100%, 22rem);
+		margin-inline: auto;
+	}
+
+	/* On a small screen the cord hangs in the text, so its ends fade out. */
+	@media (max-width: 49.99rem) {
+		figure :global(.knot) {
+			mask-image: linear-gradient(transparent, black 25%);
+		}
+	}
+
+	figcaption {
+		margin-top: 0.5rem;
+		text-align: center;
+		text-wrap: balance;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+
+	figcaption span {
+		font-family: var(--font-display);
+		font-size: 1.5em;
+		color: var(--sl-color-white);
+	}
+
+	@media (min-width: 50rem) {
+		.start-hero {
+			grid-template-columns: 6fr 5fr;
+			gap: 4rem;
+			padding-block: 0 1rem;
+		}
+
+		/* The ends of the cord come out from below the header. */
+		figure {
+			width: 100%;
+			margin-top: -1.5rem;
+		}
+	}
+</style>

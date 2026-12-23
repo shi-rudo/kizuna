@@ -261,6 +261,25 @@ describe("published TypeScript examples", () => {
 		expect(strictTypeErrors(source, "production")).toEqual([]);
 	});
 
+	it("keeps the example of the start page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/index.mdx"),
+			"utf8",
+		);
+		const example = codeBlockAfter(page, "## Register, build, run")
+			.replace("from '@shirudo/kizuna'", 'from "../src"')
+			.replace("// …", "declare place: (item: string) => Promise<void>;");
+		const source = `
+declare class Database { save(item: string): Promise<void>; }
+declare class Mailer { send(text: string): Promise<void>; }
+${example}
+export {};
+`;
+
+		expect(example).toContain("declare place");
+		expect(strictTypeErrors(source, "start-page")).toEqual([]);
+	});
+
 	it("keeps the container example of the introduction type-safe", () => {
 		const page = readFileSync(
 			join(

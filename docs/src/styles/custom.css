@@ -1,3 +1,118 @@
+@font-face {
+	font-family: "Zen Maru Gothic";
+	src: url("../fonts/zen-maru-gothic-latin-700.woff2") format("woff2");
+	font-weight: 700;
+	font-display: swap;
+}
+
+/* Only the one character of the name. */
+@font-face {
+	font-family: "Zen Maru Gothic";
+	src: url("../fonts/zen-maru-gothic-kizuna-700.woff2") format("woff2");
+	font-weight: 700;
+	font-display: swap;
+	unicode-range: U+7D46;
+}
+
+/* Indigo, and the three cord colors. Each cord color stands for one lifetime. */
+:root {
+	--font-display: "Zen Maru Gothic", var(--__sl-font);
+	--cord-singleton: #e8506b;
+	--cord-scoped: #f2b134;
+	--cord-transient: #45b3c4;
+	--band: #1c2b52;
+
+	--sl-color-accent-low: #1d2f63;
+	--sl-color-accent: #4a6fd6;
+	--sl-color-accent-high: #b9caf7;
+	--sl-color-gray-1: #e9edf8;
+	--sl-color-gray-2: #c3cbe0;
+	--sl-color-gray-3: #94a0c0;
+	--sl-color-gray-4: #54628a;
+	--sl-color-gray-5: #2b3a63;
+	--sl-color-gray-6: #1a2647;
+	--sl-color-black: #121b35;
+}
+
+:root[data-theme="light"] {
+	--cord-singleton: #c8233f;
+	--cord-scoped: #b57300;
+	--cord-transient: #1f8fa3;
+	--band: #e6ecf8;
+
+	--sl-color-accent-low: #d5dffa;
+	--sl-color-accent: #2c4fae;
+	--sl-color-accent-high: #1b3070;
+	--sl-color-white: #14204a;
+	--sl-color-gray-1: #1e2b55;
+	--sl-color-gray-2: #33406a;
+	--sl-color-gray-3: #55618a;
+	--sl-color-gray-4: #8490b3;
+	--sl-color-gray-5: #c2cbe0;
+	--sl-color-gray-6: #e9eef9;
+	--sl-color-gray-7: #f3f6fc;
+	--sl-color-black: #fbfcff;
+}
+
+.site-title {
+	font-family: var(--font-display);
+	font-weight: 700;
+}
+
+/* The sections of the start page. */
+[data-has-hero] .sl-markdown-content {
+	> section {
+		margin-top: clamp(4rem, 3rem + 4vw, 7rem);
+	}
+
+	h2 {
+		font-family: var(--font-display);
+		font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+		font-weight: 700;
+		letter-spacing: -0.01em;
+		text-wrap: balance;
+	}
+
+	p {
+		max-width: 65ch;
+		text-wrap: pretty;
+	}
+}
+
+.start-split {
+	display: grid;
+	gap: 2rem;
+
+	> * {
+		min-width: 0;
+		margin-top: 0;
+	}
+}
+
+.start-facts ul {
+	display: grid;
+	gap: 1.5rem 3rem;
+	margin-block: 2rem;
+	padding: 0;
+	list-style: none;
+
+	> li {
+		margin: 0;
+	}
+}
+
+@media (min-width: 50rem) {
+	.start-split {
+		grid-template-columns: 5fr 7fr;
+		gap: 3rem;
+		align-items: center;
+	}
+
+	.start-facts ul {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+
 /* The boxes for a wrong example (danger) and a better example (tip). */
 .starlight-aside--danger {
 	background-color: color-mix(
