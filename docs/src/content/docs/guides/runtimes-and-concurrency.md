@@ -119,9 +119,15 @@ const container = new ContainerBuilder()
   .build();
 
 export const handler = async (event: OrderEvent): Promise<OrderResult> => {
-  // `await using` waits for the cleanup before the handler returns
-  await using scope = container.startScope();
-  return await scope.get('OrderService').placeOrder(event);
+  const scope = container.startScope();
+  try {
+    return await scope.get('OrderService').placeOrder(event);
+  } finally {
+    // Wait for the cleanup, but keep the result if the cleanup fails
+    await scope.disposeAsync().catch((error: unknown) => {
+      console.error('Scope cleanup failed', error);
+    });
+  }
 };
 ```
 
@@ -129,6 +135,9 @@ export const handler = async (event: OrderEvent): Promise<OrderResult> => {
   returns. Unfinished work then
   [stops until the next invocation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html),
   or never continues.
+- **Do not let a cleanup error replace the result.** If the handler rejects,
+  Lambda can send the same event again, for example for a queue. The shop then
+  gets the same order twice.
 - **Keep connection pools small.** By default, an environment handles one
   invocation at a time. Each environment has its own pool, so the number of
   connections grows with the number of environments.

@@ -72,7 +72,7 @@ A container answers them from a list of registrations. In this example,
 
 ```typescript
 const container = new ContainerBuilder()
-  .registerSingletonFactory('pool', () => new Pool(databaseUrl))
+  .registerSingletonFactory('pool', () => new DatabasePool(databaseUrl))
   .registerSingletonFactory('mailer', () => new SmtpMailer(smtpUrl))
   .registerScoped('transaction', Transaction, 'pool')
   .registerScoped('users', UserRepository, 'transaction')
@@ -86,6 +86,7 @@ Kizuna uses this list for four tasks:
   [lifetime](/kizuna/guides/service-lifetimes/) decides how long Kizuna shares it.
 - It gives each request its own [scope](/kizuna/guides/scopes/).
 - It [cleans up](/kizuna/guides/disposal/) consumers before their dependencies.
+  For this, a service such as `DatabasePool` needs a `dispose()` method.
 - It [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
   singleton that holds a scoped service.
 

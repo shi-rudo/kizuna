@@ -7,6 +7,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -190,6 +191,60 @@ describe("published TypeScript examples", () => {
 		).toEqual([]);
 	});
 
+	it.each([
+		"typescript",
+		"typescript-5.2",
+		"typescript-5.9",
+		"typescript-6",
+	])("compiles the Quick Start example with the documented tsconfig.json and %s", (compiler) => {
+		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			"utf8",
+		);
+		const options = (markdown: string) =>
+			JSON.parse(/```json\s*\n([\s\S]*?)```/.exec(markdown)?.[1] ?? "{}")
+				.compilerOptions;
+		const directory = mkdtempSync(join(tmpdir(), "kizuna-tsconfig-"));
+
+		try {
+			writeFileSync(
+				join(directory, "example.ts"),
+				codeBlockAfter(page, "## Example"),
+			);
+			writeFileSync(
+				join(directory, "tsconfig.json"),
+				JSON.stringify({
+					compilerOptions: {
+						...options(page),
+						noEmit: true,
+						types: [],
+						paths: {
+							"@shirudo/kizuna": [join(repositoryRoot, "dist", "index.d.ts")],
+						},
+					},
+					files: ["example.ts"],
+				}),
+			);
+			const result = spawnSync(
+				process.execPath,
+				[
+					join(repositoryRoot, "node_modules", compiler, "bin", "tsc"),
+					"-p",
+					directory,
+				],
+				{ encoding: "utf8" },
+			);
+
+			expect(options(readme)).toEqual(options(page));
+			expect(options(page).strict).toBe(true);
+			expect(result.stdout).toBe("");
+			expect(result.status).toBe(0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps the production example of the Quick Start page type-safe", () => {
 		const page = readFileSync(
 			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
@@ -222,12 +277,12 @@ declare class SmtpMailer implements Mailer {
 	constructor(url: string);
 	send(to: string, text: string): Promise<void>;
 }
-declare class Pool {
+declare class DatabasePool {
 	constructor(url: string);
-	end(): Promise<void>;
+	dispose(): Promise<void>;
 }
 declare class Transaction {
-	constructor(pool: Pool);
+	constructor(pool: DatabasePool);
 	commit(): Promise<void>;
 }
 declare class UserRepository {
@@ -260,9 +315,9 @@ declare class Config {
 	readonly databaseUrl: string;
 	readonly paymentApiKey: string;
 }
-declare class Pool {
+declare class DatabasePool {
 	constructor(url: string);
-	end(): Promise<void>;
+	dispose(): Promise<void>;
 }
 declare class PaymentClient {
 	constructor(config: Config);
@@ -272,7 +327,7 @@ declare class CurrentUser {
 	readonly id: string;
 }
 declare class Transaction {
-	constructor(pool: Pool);
+	constructor(pool: DatabasePool);
 	commit(): Promise<void>;
 }
 declare class OrderRepository {

@@ -112,7 +112,7 @@ const container = new ContainerBuilder()
   .registerSingletonFactory(
     'pool',
     ['config'],
-    (config) => new Pool(config.databaseUrl),
+    (config) => new DatabasePool(config.databaseUrl),
   )
   .registerSingleton('payments', PaymentClient, 'config')
 
@@ -133,6 +133,11 @@ const container = new ContainerBuilder()
   )
   .build();
 ```
+
+`DatabasePool` is a class of the shop. It has a `dispose()` method that closes the
+connections. Kizuna calls only a
+[cleanup hook](/kizuna/guides/disposal/#cleanup-hooks), not a method such as
+`end()` or `close()`.
 
 Two customers send an order at the same time. Each request starts its own scope:
 

@@ -923,6 +923,10 @@ You can also use TC39 resource management for a scope:
 } // JavaScript calls scope[Symbol.asyncDispose]() at block exit
 ```
 
+If the cleanup fails, the block throws the error, also when your work succeeded. If
+the caller must get the result of the work, call `disposeAsync()` in `finally`
+and handle its error there.
+
 Each value uses at most one cleanup hook. Kizuna selects the hook from this
 priority order:
 
@@ -2187,12 +2191,17 @@ bundler. Without a bundler, set `module` to `nodenext` instead and omit
 ```json
 {
   "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "esnext.disposable", "dom"],
     "module": "esnext",
     "moduleResolution": "bundler",
     "strict": true
   }
 }
 ```
+
+The types of Kizuna use `Symbol.dispose` and `Symbol.asyncDispose`. The `lib`
+option must therefore include `esnext.disposable` or `esnext`.
 
 ## 🤝 Contributing
 

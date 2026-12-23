@@ -18,6 +18,8 @@ to `nodenext` instead and omit `moduleResolution`.
 ```json
 {
   "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "esnext.disposable", "dom"],
     "module": "esnext",
     "moduleResolution": "bundler",
     "strict": true
@@ -27,8 +29,8 @@ to `nodenext` instead and omit `moduleResolution`.
 
 A CommonJS project with `module: "nodenext"` needs TypeScript 5.8 or newer.
 
-If your project does not set `skipLibCheck`, `lib` in `tsconfig.json` must
-include `esnext`, or `es2022` and `esnext.disposable`.
+The types of Kizuna use `Symbol.dispose` and `Symbol.asyncDispose`. The `lib`
+option must therefore include `esnext.disposable` or `esnext`.
 
 ## Example
 
