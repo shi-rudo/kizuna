@@ -12,6 +12,7 @@ export default defineConfig({
 			title: "Kizuna 絆",
 			description:
 				"A dependency injection container for TypeScript and JavaScript.",
+			customCss: ["./src/styles/custom.css"],
 			social: [
 				{
 					icon: "github",

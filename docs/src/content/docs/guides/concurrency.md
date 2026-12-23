@@ -49,7 +49,8 @@ back, it then removes the changes of the other jobs.
 All requests use the same singleton. If it reads a value, waits, and then changes
 the value, a different request can run between these steps.
 
-**Wrong:** two customers can buy the last item.
+:::danger[Wrong]{icon="error"}
+Two customers can buy the last item.
 
 ```typescript
 class Stock {
@@ -62,8 +63,10 @@ class Stock {
   }
 }
 ```
+:::
 
-**Better:** no `await` stands between the check and the change.
+:::tip[Better]{icon="approve-check-circle"}
+No `await` stands between the check and the change.
 
 ```typescript
 class Stock {
@@ -81,6 +84,7 @@ class Stock {
   }
 }
 ```
+:::
 
 This works only in one process. If your application has several processes, keep
 such a value in the database, and change it in a transaction.

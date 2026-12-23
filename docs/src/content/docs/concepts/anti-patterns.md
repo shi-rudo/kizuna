@@ -8,7 +8,8 @@ easy. This page shows the most common ones.
 
 ## The container as a service locator
 
-**Wrong:** the class receives the container and looks up what it needs.
+:::danger[Wrong]{icon="error"}
+The class receives the container and looks up what it needs.
 
 ```typescript
 class CheckoutService {
@@ -19,12 +20,14 @@ class CheckoutService {
   }
 }
 ```
+:::
 
 The constructor hides the dependency. A reader must search the methods for it,
 and a test must build a whole container. `build()` cannot check the lookup. A
 global container that each file imports has the same problems.
 
-**Better:** the class asks for the dependency itself.
+:::tip[Better]{icon="approve-check-circle"}
+The class asks for the dependency itself.
 
 ```typescript
 class CheckoutService {
@@ -35,6 +38,7 @@ class CheckoutService {
   }
 }
 ```
+:::
 
 Call `get()` only at the edge of the application, for example in a request
 handler or at startup. A [factory](/kizuna/guides/factories/#dependencies) can
@@ -46,7 +50,8 @@ runtime.
 This service collects messages while a request runs. At the end, the request
 handler takes them and sends one email.
 
-**Wrong:** all requests share the service, so they also share its messages.
+:::danger[Wrong]{icon="error"}
+All requests share the service, so they also share its messages.
 
 ```typescript
 class Notifications {
@@ -72,11 +77,13 @@ container.get('notifications').add('Order of Anna');
 // The request of Ben ends first
 container.get('notifications').takeAll(); // ['Order of Anna']
 ```
+:::
 
 Ben gets the message of Anna, and Anna gets no message. In a test with one
 request at a time, this error often stays hidden.
 
-**Better:** each request has its own scope and its own instance.
+:::tip[Better]{icon="approve-check-circle"}
+Each request has its own scope and its own instance.
 
 ```typescript
 class Notifications {
@@ -104,6 +111,7 @@ anna.get('notifications').add('Order of Anna');
 ben.get('notifications').takeAll();  // []
 anna.get('notifications').takeAll(); // ['Order of Anna']
 ```
+:::
 
 A singleton can still work with request data. It receives the data as a method
 argument and does not store it.
@@ -111,7 +119,8 @@ argument and does not store it.
 
 ## A class with many dependencies
 
-**Wrong:** one class calculates the price, saves the order, takes the payment, and
+:::danger[Wrong]{icon="error"}
+One class calculates the price, saves the order, takes the payment, and
 sends the email.
 
 ```typescript
@@ -126,11 +135,13 @@ class CheckoutService {
   ) {}
 }
 ```
+:::
 
 The class does too much. Dependency injection makes this visible, but it is not
 the cause. Do not hide the parameters in the container or in one large object.
 
-**Better:** the parameters that belong together move to a class of their own.
+:::tip[Better]{icon="approve-check-circle"}
+The parameters that belong together move to a class of their own.
 
 ```typescript
 class PriceCalculator {
@@ -150,10 +161,12 @@ class CheckoutService {
   ) {}
 }
 ```
+:::
 
 ## An interface for each class
 
-**Wrong:** the interface repeats the only class that implements it.
+:::danger[Wrong]{icon="error"}
+The interface repeats the only class that implements it.
 
 ```typescript
 interface IPriceCalculator {
@@ -172,11 +185,13 @@ const container = new ContainerBuilder()
   .registerSingletonInterface(Prices, PriceCalculator)
   .build();
 ```
+:::
 
 The interface is one more name to read and one more place to change. Kizuna does
 not need it.
 
-**Better:** register the class.
+:::tip[Better]{icon="approve-check-circle"}
+Register the class.
 
 ```typescript
 class PriceCalculator {
@@ -189,13 +204,15 @@ const container = new ContainerBuilder()
   .registerSingleton('prices', PriceCalculator)
   .build();
 ```
+:::
 
 Add an [interface](/kizuna/guides/service-registration/#interfaces) when a second
 implementation needs it, or when a module must not know the class.
 
 ## Everything in the container
 
-**Wrong:** a pure function and a data object are services.
+:::danger[Wrong]{icon="error"}
+A pure function and a data object are services.
 
 ```typescript
 class Order {
@@ -214,11 +231,13 @@ const order = container.get('order');
 order.cents = 1999;
 const price = container.get('formatPrice')(order.cents);
 ```
+:::
 
 Both get a key and a lifetime that they do not need. The order is also incomplete
 until the code sets its values.
 
-**Better:** call the function, and create the object with its values.
+:::tip[Better]{icon="approve-check-circle"}
+Call the function, and create the object with its values.
 
 ```typescript
 class Order {
@@ -232,6 +251,7 @@ function formatPrice(cents: number): string {
 const order = new Order(1999);
 const price = formatPrice(order.cents);
 ```
+:::
 
 Register an object if it has dependencies, holds a resource, or must be replaced
 in a test.

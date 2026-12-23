@@ -391,8 +391,8 @@ export type Used = ServiceContainer<Services>;
 
 		// Each of the five anti-patterns has a wrong and a better example.
 		expect(examples).toHaveLength(10);
-		expect(page.match(/^\*\*Wrong:\*\*/gm)).toHaveLength(5);
-		expect(page.match(/^\*\*Better:\*\*/gm)).toHaveLength(5);
+		expect(page.match(/^:::danger\[Wrong\]/gm)).toHaveLength(5);
+		expect(page.match(/^:::tip\[Better\]/gm)).toHaveLength(5);
 		expect(strictTypeErrors(source, "anti-patterns")).toEqual([]);
 	});
 
