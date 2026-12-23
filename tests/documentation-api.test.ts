@@ -248,6 +248,20 @@ export const service: SignupService = container
 		expect(strictTypeErrors(source, "introduction")).toEqual([]);
 	});
 
+	it("keeps the comparison example of the lifetimes guide type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
+			"utf8",
+		);
+		const source = codeBlockAfter(page, "## See the difference").replace(
+			"from '@shirudo/kizuna'",
+			'from "../src"',
+		);
+
+		expect(source).toContain('from "../src"');
+		expect(strictTypeErrors(source, "lifetimes")).toEqual([]);
+	});
+
 	it("states that constructor dependency keys are positional", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 

@@ -83,7 +83,7 @@ const container = new ContainerBuilder()
 From this list, Kizuna
 
 - creates each service when it is first needed, and shares it as long as its
-  [lifecycle](/kizuna/guides/registering-services/#lifecycles) says;
+  [lifetime](/kizuna/guides/service-lifetimes/) says;
 - gives each request its own [scope](/kizuna/guides/scopes/);
 - [cleans up](/kizuna/guides/disposal/) consumers before their dependencies;
 - [rejects](/kizuna/guides/validation/) a missing dependency, a cycle, and a
@@ -125,8 +125,8 @@ becomes hard to maintain.
   gets. You find that in the registrations.
 - **String keys.** TypeScript checks the keys, but renaming a class does not
   rename its key.
-- **New rules.** The team must know lifecycles, scopes, and disposal. A wrong
-  lifecycle is a real bug, for example request data in a singleton.
+- **New rules.** The team must know lifetimes, scopes, and disposal. A wrong
+  lifetime is a real bug, for example request data in a singleton.
 - **Lookups at runtime.** Kizuna cannot validate a lookup inside a factory that
   you do not [declare](/kizuna/guides/factories/#dependencies).
 

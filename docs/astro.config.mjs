@@ -27,7 +27,8 @@ export default defineConfig({
 				{
 					label: "Guides",
 					items: [
-						"guides/registering-services",
+						"guides/service-registration",
+						"guides/service-lifetimes",
 						"guides/factories",
 						"guides/scopes",
 						"guides/disposal",

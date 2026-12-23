@@ -215,8 +215,8 @@ container.get('Mailer')?.send(message);
 ## Promise values
 
 Factory methods are synchronous container operations. An `async` factory returns
-a `Promise`. Singleton and scoped lifecycles wrap this value in an observer
-`Promise` and cache it while it is pending or fulfilled.
+a `Promise`. For a singleton or scoped service, Kizuna wraps this value in an
+observer `Promise` and caches it while it is pending or fulfilled.
 
 All consumers share the stored `Promise`. It has the same result or rejection as
 the factory `Promise`, but it can have a different object identity.
@@ -250,9 +250,9 @@ cleans the resolved value with the standard cleanup-hook priority.
 
 ### Rejections and retries
 
-If a stored `Promise` rejects before its container starts disposal, the
-lifecycle removes it from the cache.
-The next `get()` call invokes the factory again. The lifecycle does not retry
+If a stored `Promise` rejects before its container starts disposal,
+Kizuna removes it from the cache.
+The next `get()` call invokes the factory again. Kizuna does not retry
 automatically. The stored `Promise` rethrows the original rejection. Consumers
 must handle it. An ignored rejection remains visible to the runtime.
 
@@ -313,7 +313,7 @@ class Repository {
 
 ### Disposal while a Promise is pending
 
-If disposal starts while a `Promise` is pending, the lifecycle keeps ownership.
+If disposal starts while a `Promise` is pending, the container keeps ownership.
 `disposeAsync()` reports a later rejection in its `DisposalError`, also when
 the rejection arrives while the cleanup still waits for a consumer or for a
 free slot.

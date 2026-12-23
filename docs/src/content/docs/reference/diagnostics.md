@@ -83,7 +83,7 @@ its code. The event object itself carries the structured fields.
   waits for the Promise and cleans up its value. A factory that returns a
   shared value, for example a singleton, also produces the event. The owner of that value still cleans it
   up.
-- `SERVICE_CREATED` reports each value that a lifecycle created. A cache hit
+- `SERVICE_CREATED` reports each value that Kizuna created. A cache hit
   reports nothing. `path` is the resolution chain, for example
   `['userService', 'database']`. `container` names the container that
   resolved the value. A singleton always reports `root`, also when a scope

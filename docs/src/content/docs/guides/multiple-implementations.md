@@ -37,7 +37,7 @@ const handlers = container.getAll('handlers'); // [HandlerA, HandlerB, HandlerC]
 handlers.forEach(h => h.handle(event));
 ```
 
-Each lifecycle has its methods: use `addSingleton`, `addScoped`, or `addTransient` for constructor-based registration, and `addSingletonFactory`, `addScopedFactory`, or `addTransientFactory` for factory-based registration:
+Each lifetime has its methods: use `addSingleton`, `addScoped`, or `addTransient` for constructor-based registration, and `addSingletonFactory`, `addScopedFactory`, or `addTransientFactory` for factory-based registration:
 
 ```typescript
 const container = new ContainerBuilder()

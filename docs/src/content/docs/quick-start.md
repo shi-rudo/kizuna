@@ -112,8 +112,10 @@ shows the complete code.
 
 ## Next steps
 
-- [Registering services](/kizuna/guides/registering-services/): interfaces
-  and lifecycles.
+- [Service registration](/kizuna/guides/service-registration/): classes and
+  interfaces.
+- [Service lifetimes](/kizuna/guides/service-lifetimes/): singleton, scoped, or
+  transient.
 - [Factories](/kizuna/guides/factories/): services that a function creates, also
   asynchronously.
 - [Disposal](/kizuna/guides/disposal/): cleanup hooks and cleanup order.

@@ -1,12 +1,16 @@
 ---
-title: Registering services
-description: Register classes and interfaces, and choose a lifecycle.
+title: Service registration
+description: Register classes and interfaces under typed keys.
 ---
 
 One builder registers classes, interfaces, and factories. Each call adds its key
 and its service type to the registry, and the next call can depend on it. For
 services that need a function to create them, read
 [Factories](/kizuna/guides/factories/).
+
+The method name also sets how long an instance lives, for example
+`registerSingleton`, `registerScoped`, or `registerTransient`. Read
+[Service lifetimes](/kizuna/guides/service-lifetimes/) to choose one.
 
 ## Classes
 
@@ -117,39 +121,6 @@ unions, and open template-literal patterns are not valid token keys.
 
 For more information, read the [typed interface dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-interface-dependencies.md).
 
-## Lifecycles
-
-- **Singleton**: One instance per container (application lifetime)
-- **Scoped**: One instance per scope (request/transaction lifetime). The root
-  container rejects it by default.
-- **Transient**: New instance every time requested
-
-Every registration pattern supports all three lifecycles:
-
-```typescript
-const LoggerService = interfaceToken<ILogger>()('Logger');
-const Cache = interfaceToken<ICache>()('Cache');
-const Validator = interfaceToken<IValidator>()('Validator');
-
-const container = new ContainerBuilder()
-  // Singleton services (shared across entire application)
-  .registerSingleton('Config', ConfigService)
-  .registerSingletonInterface(LoggerService, ConsoleLogger)
-  .registerSingletonFactory('Database', () => createConnection())
-  
-  // Scoped services (shared within scope, new per scope)
-  .registerScoped('RequestContext', RequestContext, LoggerService)
-  .registerScopedInterface(Cache, MemoryCache, LoggerService)
-  .registerScopedFactory('RequestId', () => crypto.randomUUID())
-  
-  // Transient services (new instance every time)
-  .registerTransient('EmailService', EmailService, LoggerService)
-  .registerTransientInterface(Validator, DefaultValidator)
-  .registerTransientFactory('Timestamp', () => Date.now())
-  
-  .build();
-```
-
 ## Lists of services
 
 Each key above has one service. For a list of services under one key, for
@@ -160,7 +131,5 @@ example plugins or event handlers, read
 
 | Do | Don't |
 | --- | --- |
-| Register data of one request as [scoped](#lifecycles). | Keep request data in a singleton. The next request can read it. |
-| Register a service with a cleanup hook as singleton or scoped. | Register it as transient. Kizuna [does not clean up transient values](/kizuna/guides/disposal/#transient-values). |
 | Register each dependency [before its consumer](#classes). | Silence a key error with a cast. The error then moves to `build()` or to the first resolution. |
 | Create each [interface token](#interface-tokens) once, and import it. | Create a second token with the same key and another interface. |
