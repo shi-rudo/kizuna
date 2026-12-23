@@ -14,17 +14,12 @@ const KiB = 1024;
 // npm pack and the tsup build start separate tools, which can be slow on a cold runner.
 const toolTimeout = 60_000;
 
-// The documented size budgets. docs/feature-evidence.md lists the same values.
-// Only minifiedEsmGzip is strict: a raise needs the approval of a maintainer.
-// The other budgets are 25 % above the values of 2026-11-16 and catch only
-// unexpected jumps. On 2026-12-16 the packed tarball budget was raised to
-// 288 KiB, the shipped bundle budget to 30 KiB, and the unpacked package
-// budget to 1280 KiB, for the 1.0 fixes and their documentation. Later that
-// day the packed tarball budget was raised again, to 320 KiB, and the
-// unpacked package budget to 1408 KiB, for the last fixes before 1.0 and their
-// documentation. On 2026-12-17 the shipped bundle budget was raised to 31 KiB,
-// for the builder modules and their declaration comments. On 2026-12-22 it was
-// raised to 32 KiB, for the delivery tracking of cached Promises.
+// The size budgets. They are not in the documentation, because they change often.
+// Only minifiedEsmGzip is strict: it is the code that a consumer bundle receives.
+// A raise needs the approval of a maintainer, in a change of its own. A feature
+// change does not raise it. The other budgets catch only unexpected jumps, for
+// example a file that the package includes by mistake. The Git history of these
+// lines has the reasons for each raise.
 const sizeBudgets = {
 	minifiedEsmGzip: 14 * KiB,
 	shippedEsmGzip: 32 * KiB,
@@ -191,31 +186,5 @@ describe("packed package", () => {
 			pack.unpackedSize,
 			`unpacked package: ${pack.unpackedSize} B`,
 		).toBeLessThanOrEqual(sizeBudgets.unpackedTarball);
-	});
-
-	it("documents each size budget", () => {
-		const evidence = readFileSync(
-			join(repositoryRoot, "docs", "feature-evidence.md"),
-			"utf8",
-		);
-		const undocumented = Object.values(sizeBudgets)
-			.map((budget) => `${budget / KiB} KiB`)
-			.filter((budget) => !evidence.includes(`budget ${budget}`));
-
-		expect(undocumented).toEqual([]);
-	});
-
-	it("documents that only the minified bundle has a strict budget", () => {
-		const evidence = readFileSync(
-			join(repositoryRoot, "docs", "feature-evidence.md"),
-			"utf8",
-		).replace(/\s+/g, " ");
-
-		expect(evidence).toContain(
-			"Only the minified root entry has a strict budget.",
-		);
-		expect(evidence).toContain(
-			"A raise of this budget needs the approval of a maintainer",
-		);
 	});
 });

@@ -28,9 +28,10 @@ A test keeps the documented Bun version and the CI version in sync.
 
 ### Deno
 
-Deno is another JavaScript runtime like Node.js. A third CI job runs the
-test suite and the built package on Deno `2.9.8`, on Linux amd64. Vitest runs its workers on Deno, so the code under test runs on Deno. A test
-keeps the documented Deno version and the CI version in sync.
+Deno is another JavaScript runtime like Node.js. A third CI job runs the test suite
+and the built package on Deno `2.9.8`, on Linux amd64. Vitest runs its workers on
+Deno, so the code under test runs on Deno. A test keeps the documented Deno version
+and the CI version in sync.
 
 ### Bundlers and module formats
 
@@ -48,21 +49,39 @@ platforms use it to run code near the users.
 The edge test runs the built package in workerd, the runtime of Cloudflare Workers.
 It does not enable `nodejs_compat`, the option that adds Node.js functions.
 
+### Compiled programs and runtimes without JIT
+
+A runtime usually translates the code that runs often into machine code while the
+program runs. This is just-in-time compilation (JIT). Some environments do not allow
+it, for example for security reasons. Ahead-of-time compilation (AOT) does a part of
+this work earlier, for example when you build your application as one executable file.
+
+Both can break a library that creates code from strings or reads the source code of
+your classes. Kizuna does neither, so you need no special setup. CI checks two cases:
+
+- the built package on Node.js 24 without JIT, with `node --jitless`
+- a minified executable file with precompiled bytecode, from
+  `bun build --compile --bytecode`
+
+`build()` creates no service. A program can therefore build its container early, and
+it opens no connection until it needs the service.
+
 ### Not tested
 
-CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno Deploy, a Bun
-version other than `1.5.0`, a Deno version other than `2.9.8`, or a Node.js version
-before 22.12. The Vite gate is
-a consumer build, not a browser-runtime test.
+CI does not run Kizuna in these environments:
 
-### Build target and size
+- a browser (the Vite test only builds an application, it does not run it)
+- React Native
+- AWS Lambda, Vercel Edge, and Deno Deploy
+- a Bun version other than `1.5.0`, or a Deno version other than `2.9.8`
+- a Node.js version before 22.12
+
+If you use one of them, run your own tests there before production use.
+
+### Build target
 
 The package build target is `esnext`. A consumer must transform this output for
 an older JavaScript target.
-
-The root entry with all exports is about 14 KiB after minification and gzip. CI
-fails when the package exceeds one of its
-[size budgets](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md#package-size).
 
 Read the
 [feature evidence matrix](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
@@ -109,10 +128,33 @@ object of a different request, Workers throws
 [`Cannot perform I/O on behalf of a different request`](https://developers.cloudflare.com/workers/observability/errors/).
 Workers also allows no I/O outside a request.
 
-For PostgreSQL and MySQL, Cloudflare recommends Hyperdrive. It keeps the
-connection pool outside your Worker, so a
-[new client for each request](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/)
-is fast.
+Each request then opens its own connection. Without a pooler, this is slow: your
+Worker and the database exchange several messages before the first query. A pooler is
+a service between your application and the database. It keeps database connections
+open and lends them.
+
+How much a pooler helps depends on its location:
+
+- **Hyperdrive** is the pooler that Cloudflare recommends for PostgreSQL and MySQL. It
+  [accepts the connection near your Worker](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/)
+  and keeps its open connections near the database. A new client for each request is
+  therefore fast.
+- **A pooler next to the database**, for example PgBouncer, protects the database from
+  too many connections. But each new client still needs the slow start between your
+  Worker and the pooler.
+
+### One client is not one database connection
+
+Hyperdrive works in
+[transaction mode](https://developers.cloudflare.com/hyperdrive/concepts/connection-pooling/).
+Many other poolers can do this too. The pooler then lends a database connection only
+for one transaction. Two queries of the same scoped client can use two different
+connections.
+
+- Put queries that belong together in one transaction.
+- Do not expect that a setting from `SET` still applies after the transaction.
+- Do not use a lock that belongs to the connection, such as `pg_advisory_lock`. Use
+  `pg_advisory_xact_lock` in a transaction.
 
 ## AWS Lambda
 

@@ -8,7 +8,7 @@ amd64 only. It does not deploy Kizuna to Vercel Edge or Deno Deploy. It also doe
 not run a browser test. Run Kizuna in each untested target runtime, and in other
 Bun and Deno versions or platforms.
 
-The repository does not enforce a compressed-size budget. Read the
+Read the
 [feature evidence matrix](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
 for all tested runtime limits.
 
