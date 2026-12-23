@@ -329,8 +329,8 @@ declare class PaymentClient {
 	constructor(config: Config);
 	charge(amount: number): Promise<void>;
 }
-declare class CurrentUser {
-	readonly id: string;
+declare class Notifications {
+	add(message: string): void;
 }
 declare class Transaction {
 	constructor(pool: DatabasePool);
@@ -345,7 +345,7 @@ declare class Stopwatch {
 }
 declare class CheckoutService {
 	constructor(
-		currentUser: CurrentUser,
+		notifications: Notifications,
 		orders: OrderRepository,
 		payments: PaymentClient,
 		stopwatch: Stopwatch,

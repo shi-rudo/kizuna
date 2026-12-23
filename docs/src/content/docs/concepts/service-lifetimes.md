@@ -72,6 +72,7 @@ needed.
 | Use case | Why |
 | --- | --- |
 | Current user or request context | Each request can come from another user. In a singleton, one user can see the data of another user. |
+| Service that collects data during a request, for example messages for an email | The data belongs to one request. In a singleton, one request can send the messages of another request. |
 | Database transaction | All changes of one request succeed or fail together. Two requests must not share a transaction. |
 | Repository that uses the transaction | It must write through the transaction of its own request. |
 | Service that handles a request, for example a checkout | It often has no data of its own, but it uses scoped services. |
@@ -119,17 +120,14 @@ const container = new ContainerBuilder()
   // Transient: each consumer measures its own time
   .registerTransient('stopwatch', Stopwatch)
 
-  // Scoped: each request has its own user and its own transaction
-  .registerScoped('currentUser', CurrentUser)
+  // Scoped: each request has its own transaction and its own messages
   .registerScoped('transaction', Transaction, ['pool'])
   .registerScoped('orders', OrderRepository, ['transaction'])
+  .registerScoped('notifications', Notifications)
   .registerScoped(
     'checkout',
     CheckoutService,
-    ['currentUser',
-    'orders',
-    'payments',
-    'stopwatch'],
+    ['notifications', 'orders', 'payments', 'stopwatch'],
   )
   .build();
 ```

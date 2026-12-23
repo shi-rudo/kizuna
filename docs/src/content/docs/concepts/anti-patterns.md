@@ -43,46 +43,70 @@ runtime.
 
 ## Request data in a singleton
 
-**Wrong:** all requests share the object that holds the current user.
+This service collects messages while a request runs. At the end, the request
+handler takes them and sends one email.
+
+**Wrong:** all requests share the service, so they also share its messages.
 
 ```typescript
-class CurrentUser {
-  id = '';
+class Notifications {
+  private readonly messages: string[] = [];
+
+  add(message: string): void {
+    this.messages.push(message);
+  }
+
+  /** Returns the collected messages and removes them. */
+  takeAll(): string[] {
+    return this.messages.splice(0);
+  }
 }
 
 const container = new ContainerBuilder()
-  .registerSingleton('currentUser', CurrentUser)
+  .registerSingleton('notifications', Notifications)
   .build();
 
-// The request of Anna
-container.get('currentUser').id = 'anna';
+// The request of Anna adds a message
+container.get('notifications').add('Order of Anna');
 
-// The request of Ben, at the same time
-container.get('currentUser').id = 'ben'; // Anna is now Ben
+// The request of Ben ends first
+container.get('notifications').takeAll(); // ['Order of Anna']
 ```
 
-One user can see the data of another user. In a test with one request at a time,
-this error often stays hidden.
+Ben gets the message of Anna, and Anna gets no message. In a test with one
+request at a time, this error often stays hidden.
 
-**Better:** each request has its own scope and its own object.
+**Better:** each request has its own scope and its own instance.
 
 ```typescript
-class CurrentUser {
-  id = '';
+class Notifications {
+  private readonly messages: string[] = [];
+
+  add(message: string): void {
+    this.messages.push(message);
+  }
+
+  /** Returns the collected messages and removes them. */
+  takeAll(): string[] {
+    return this.messages.splice(0);
+  }
 }
 
 const container = new ContainerBuilder()
-  .registerScoped('currentUser', CurrentUser)
+  .registerScoped('notifications', Notifications)
   .build();
 
 const anna = container.startScope();
 const ben = container.startScope();
 
-anna.get('currentUser').id = 'anna';
-ben.get('currentUser').id = 'ben'; // Anna is still Anna
+anna.get('notifications').add('Order of Anna');
+
+ben.get('notifications').takeAll();  // []
+anna.get('notifications').takeAll(); // ['Order of Anna']
 ```
 
-A singleton that needs request data receives it as a method argument.
+A singleton can still work with request data. It receives the data as a method
+argument and does not store it.
 [Service lifetimes](/kizuna/concepts/service-lifetimes/) explains the choice.
 
 ## A class with many dependencies
