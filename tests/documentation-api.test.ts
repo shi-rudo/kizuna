@@ -361,6 +361,40 @@ export const checkout: CheckoutService = container.startScope().get("checkout");
 		expect(strictTypeErrors(source, "shop")).toEqual([]);
 	});
 
+	it("keeps every example of the anti-patterns page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/concepts/anti-patterns.md"),
+			"utf8",
+		);
+		const examples = [...page.matchAll(/```typescript\s*\n([\s\S]*?)```/g)].map(
+			(match) => match[1] ?? "",
+		);
+		// A namespace for each example lets two examples use the same names.
+		const source = `
+import { ContainerBuilder, interfaceToken, type ServiceContainer } from "../src";
+
+declare class TaxTable { readonly taxes: number }
+declare class DiscountList { readonly discounts: number }
+declare class CurrencyConverter { readonly currencies: number }
+declare class OrderRepository { readonly orders: number }
+declare class Mailer { readonly mails: number }
+declare class PaymentClient {
+	charge(amount: number): Promise<void>;
+}
+type Services = { payments: PaymentClient };
+
+${examples.map((example, index) => `namespace Example${index} {\n${example}}`).join("\n")}
+export const used = [ContainerBuilder, interfaceToken];
+export type Used = ServiceContainer<Services>;
+`;
+
+		// Each of the five anti-patterns has a wrong and a better example.
+		expect(examples).toHaveLength(10);
+		expect(page.match(/^\*\*Wrong:\*\*/gm)).toHaveLength(5);
+		expect(page.match(/^\*\*Better:\*\*/gm)).toHaveLength(5);
+		expect(strictTypeErrors(source, "anti-patterns")).toEqual([]);
+	});
+
 	it("states that constructor dependency keys are positional", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 
