@@ -2165,7 +2165,7 @@ affect validation or cleanup order.
 
 ## ⚡ Concurrency Considerations
 
-Kizuna does not provide thread-safe lifecycle implementations. The application
+Kizuna is not thread-safe, and it has no locks. The application
 owns concurrency and shared-state rules.
 
 ### Safe Patterns ✅

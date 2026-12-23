@@ -7,8 +7,14 @@ Concurrency means that your application works on several things in the same peri
 for example on the requests of two customers. This page explains what they share,
 and how you keep them apart.
 
-Kizuna has no locks: it does not make one request wait for another. Your
-application owns these rules.
+**Kizuna is not thread-safe.** Thread-safe means that several threads can use the
+same object at the same time without errors. Kizuna does not promise this for a
+container. In JavaScript, you also cannot do it by accident: if you send a container
+to another thread, you [get an error](#do-not-send-a-container-or-a-service).
+
+The more common risk is inside one thread. Parallel requests share the singletons,
+and Kizuna does not make one request wait for another. It has no locks. Your
+application must protect the [state of a singleton](#state-in-a-singleton).
 
 ## Which situation do you have?
 

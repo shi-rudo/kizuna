@@ -9,5 +9,5 @@ The rules in short:
   them.
 - Start one scope for each request, job, or message. Dispose the scope after the
   work is complete.
-- All requests of a process share the singletons. Kizuna has no locks, so your
-  application protects their state.
+- Kizuna is not thread-safe, and it has no locks. All requests of a process share
+  the singletons, so your application protects their state.
