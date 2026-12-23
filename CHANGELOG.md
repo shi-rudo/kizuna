@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.0-rc.17
+
+### Patch Changes
+
+- e285b54: A value that a consumer returns from a dependency `Promise` is cleaned up once, also when that `Promise` got its own `then` method after its creation.
+- ac5a479: The README states the circular dependency guarantee correctly: only a singleton is detected through another container of the same root.
+- 61afd57: Documentation: request recipes log a failed scope disposal instead of failing the response, middleware for all handlers comes before the routes, and the transaction example keeps the outcome of the work. The README describes optional services. Stale statements about `startScope()`, cleanup hooks, validation results and the bundle size are corrected.
+- b421f55: Documentation: the README names the `rc` tag that installs the release candidate.
+- 9558570: The README tells you to annotate the builder parameter of an `include()` module. Without the annotation, the compile time can double with each module.
+- 696d4b8: A long chain that alternates `register*()` calls and `add*()` calls for one key no longer fails with TS2589 at about 95 pairs, if the services of that key have one common type.
+- ce68022: A class whose constructor has a `readonly` rest parameter, such as `constructor(...loggers: readonly Logger[])`, can be registered. It failed to type-check before.
+- 433f956: Fix the Vercel Edge, Next.js server action and TanStack Start recipes. They returned a Promise without `await`, so the scope was disposed while the work still ran. A pooled connection could go back to the pool in the middle of a transaction.
+- f28d29e: A failed resolution no longer hides a later rejection: when nothing else holds a cached `Promise` that the resolution received, the next `get()` returns a new one. A synchronous factory that looks up an `async` dependency with `get()` and then throws no longer leaves that `Promise` as an unhandled rejection.
+- fa9597e: Fix the `scopedStream` recipe. When the client cancelled while a read was pending, the scope was disposed before the producer's `finally` finished, so a cleanup such as a rollback could run on a connection that another request already used.
+
+  The helper also passes an `AbortSignal` to the producer, waits for a pending read of an iterator that does not queue `return()`, logs a producer failure that happens after the cancellation, and disposes the scope when `produce` throws.
+
+- 87d630d: The server shutdown recipes state their limit: an upload or a response that is still in transfer can be cut at shutdown. The Express recipes no longer call `server.closeIdleConnections()` after the drain, because it could cut a response that the drain had just waited for. The NestJS recipe starts a deadline at the signal, because Nest runs its shutdown hook only after the connections have closed.
+- 32e3414: - `ServiceContainerToken` is now the same symbol in all loaded copies of the package, for example the ESM and the CommonJS build. As a registered symbol, it cannot be a `WeakMap` key.
+  - `getAll()` with a key that is not a string throws an `InvalidServiceKeyError`, as `get()` does. It converted the key before.
+  - A factory error that cannot be converted to a string is now the `cause` of the `ServiceResolutionError`.
+  - The `typescript` peer dependency is optional, so a JavaScript project does not install it.
+- 181577e: The README states two limits of the type checks: a later `add*()` that widens a key is not checked against earlier consumers, and a factory alias of a registered thenable instance is typed `Promise` but returns the instance.
+- 2cf784d: A dependency that disposes the container during a resolution no longer leaves a resolved `async` argument as an unhandled rejection.
+- e9bafdd: An ignored rejection of a singleton, scoped, or borrowed factory `Promise` is visible to the runtime again, as the README states. The alias detection no longer attaches a handler to the `Promise` that the caller receives.
+
+  A resolution that fails before the factory receives its arguments observes the `Promise` values that it already resolved, so they do not end the process as unhandled rejections.
+
 ## 1.0.0-rc.16
 
 ### Major Changes
