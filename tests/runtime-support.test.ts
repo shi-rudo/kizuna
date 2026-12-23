@@ -145,3 +145,41 @@ describe("Bun support", () => {
 		expect(missing).toEqual([]);
 	});
 });
+
+describe("Deno support", () => {
+	const denoVersions = (file: string): string[] =>
+		[
+			...read(".github", "workflows", file).matchAll(/deno-version:\s*(.+)/g),
+		].map((match) => match[1].trim().replace(/['"]/g, ""));
+
+	it("pins one exact Deno version in CI", () => {
+		const versions = denoVersions("ci.yml");
+
+		expect(versions).toHaveLength(1);
+		expect(versions[0]).toMatch(/^\d+\.\d+\.\d+$/);
+	});
+
+	it("runs the suite on the pinned Deno version when CI asks for Deno", () => {
+		// The Deno CI job sets KIZUNA_TEST_RUNTIME=deno. Without it, the test only
+		// compares the runtime with itself, as in the Bun test above.
+		const denoVersion = process.versions.deno;
+		const expected =
+			process.env.KIZUNA_TEST_RUNTIME === "deno"
+				? (denoVersions("ci.yml")[0] ?? "no Deno version in ci.yml")
+				: denoVersion;
+
+		expect(denoVersion).toBe(expected);
+	});
+
+	it("names the tested Deno version in the README, the evidence matrix, and the site", () => {
+		const version = `Deno \`${denoVersions("ci.yml")[0]}\``;
+		const missing = [
+			"README.md",
+			"docs/feature-evidence.md",
+			"skills/kizuna/references/edge-runtimes.md",
+			runtimesPage,
+		].filter((name) => !read(name).replace(/\s+/g, " ").includes(version));
+
+		expect(missing).toEqual([]);
+	});
+});

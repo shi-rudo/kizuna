@@ -42,6 +42,7 @@
 		"check:fix": "biome check --write",
 		"test": "vitest",
 		"test:bun": "bunx --bun vitest run",
+		"test:deno": "deno run --allow-all --no-lock --node-modules-dir=manual node_modules/vitest/vitest.mjs run",
 		"test:postgres": "bunx --bun vitest run tests/integration",
 		"test:soak": "node --expose-gc tests/soak/lifecycle-soak.mjs",
 		"test:mutation": "pnpm build && stryker run && node scripts/check-mutation-report.mjs",

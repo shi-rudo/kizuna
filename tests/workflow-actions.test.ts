@@ -6,6 +6,7 @@ const approvedNode24Revisions: Record<string, string> = {
 	"actions/deploy-pages": "368f82528645a54fb793d4d04e342629a3f51346",
 	"actions/setup-node": "820762786026740c76f36085b0efc47a31fe5020",
 	"changesets/action": "a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d",
+	"denoland/setup-deno": "22d081ff2d3a40755e97629de92e3bcbfa7cf2ed",
 	"oven-sh/setup-bun": "0c5077e51419868618aeaa5fe8019c62421857d6",
 	"pnpm/action-setup": "0977fd99725f1db4007ccb2928dbb4e90d06cc86",
 	"actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",

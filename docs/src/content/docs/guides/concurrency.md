@@ -7,8 +7,14 @@ Concurrency means that your application works on several things in the same peri
 for example on the requests of two customers. This page explains what they share,
 and how you keep them apart.
 
-Kizuna has no locks: it does not make one request wait for another. Your
-application owns these rules.
+**Kizuna is not thread-safe.** Thread-safe means that several threads can use the
+same object at the same time without errors. Kizuna does not promise this for a
+container. In JavaScript, you also cannot do it by accident: if you send a container
+to another thread, you [get an error](#do-not-send-a-container-or-a-service).
+
+The more common risk is inside one thread. Parallel requests share the singletons,
+and Kizuna does not make one request wait for another. It has no locks. Your
+application must protect the [state of a singleton](#state-in-a-singleton).
 
 ## Which situation do you have?
 
@@ -22,8 +28,9 @@ runs in one thread, and a long calculation blocks it. A worker is an additional
 thread that you start with `new Worker()`, so that such a calculation runs at the
 same time. If your code and your libraries never do this, you have no workers.
 
-**Several processes.** A process is one running copy of your program. If you start
-`node server.js` twice, you have two processes. Each one has its own memory, so they
+**Several processes.** A process is one running copy of your program. If you run
+`node server.js` in two terminals at the same time, you have two processes. A restart
+does not add a process, because it ends the old one first. Each one has its own memory, so they
 do not see the variables of each other. The next section shows when you have them.
 
 An application can have more than one of these situations. Then all of their rules
@@ -56,10 +63,10 @@ that run JavaScript outside a browser. All three start one process by default:
 
 | How you run it | By default | Several processes when |
 | --- | --- | --- |
-| `node server.js` | One | You start it again, or your code uses the `cluster` module |
-| `bun server.ts` | One | You start it again, for example with [`reusePort`](https://bun.com/docs/guides/http/cluster), or your code uses the `cluster` module |
-| `deno run` or `deno serve` | One | You start it again |
-| One Docker container | One | You start more containers of the same image |
+| `node server.js` | One | You run several copies at the same time, or your code uses the `cluster` module |
+| `bun server.ts` | One | You run several copies at the same time, for example with [`reusePort`](https://bun.com/docs/guides/http/cluster), or your code uses the `cluster` module |
+| `deno run` or `deno serve` | One | You run several copies at the same time |
+| One Docker container | One | You run several containers of the same image at the same time |
 | PM2 | One | You set `instances` or `-i` |
 | Kubernetes Deployment | [One](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#replicas) | You set `replicas` or use autoscaling |
 | Fly.io | [Two](https://fly.io/docs/reference/app-availability/) | Already by default |
@@ -85,9 +92,29 @@ one.
 
 ## Parallel jobs in one process
 
-Start one scope for each job. The jobs then share the singletons, but each job
-has its own scoped services, for example its own transaction. A transaction is a
-group of database changes that succeed or fail together.
+A scope decides what jobs share. All jobs in one scope use the same scoped services,
+and that includes the database transaction. A transaction is a group of database
+changes that succeed or fail together. Two jobs in one transaction therefore succeed
+or fail together too, although they have nothing to do with each other.
+
+This example imports a file with customers and a file with products at the same time.
+
+:::danger[Wrong]{icon="error"}
+Both imports use one scope, so they write in the same transaction.
+
+```typescript
+await using scope = container.startScope();
+
+await Promise.all(files.map((file) => scope.get('importer').run(file)));
+```
+:::
+
+If the product file has an error, its import rolls the transaction back. This also
+removes the customers, although their file was correct. The reverse is also bad: if
+the customer import finishes first and commits, it saves half of the products.
+
+:::tip[Better]{icon="approve-check-circle"}
+Each import has its own scope, and therefore its own transaction.
 
 ```typescript
 async function importFile(file: string): Promise<void> {
@@ -97,9 +124,11 @@ async function importFile(file: string): Promise<void> {
 
 await Promise.all(files.map((file) => importFile(file)));
 ```
+:::
 
-If the jobs share one scope, they also share the transaction. When one job rolls
-back, it then removes the changes of the other jobs.
+Now each import succeeds or fails alone. The imports still share the singletons, for
+example the connection pool. The same rule applies to requests: each request gets
+its own scope.
 
 ## State in a singleton
 
