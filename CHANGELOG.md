@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-rc.18
+
+### Major Changes
+
+- 6731272: Take the dependencies of a class registration as one key array, as the factory methods do: `registerScoped('userService', UserService, ['database', 'logger'])`. Before, the keys were separate arguments after the class.
+
+  - This applies to `registerSingleton()`, `registerScoped()`, `registerTransient()`, their `*Interface()` variants, `addSingleton()`, `addScoped()`, and `addTransient()`.
+  - The keys stay positional, and TypeScript checks them as before. The array is optional when the constructor needs no argument.
+  - The old form does not compile. In JavaScript, it throws an `InvalidRegistrationError` at the registration.
+  - Read the [migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/class-dependency-key-array.md) for a regular expression that changes most registrations.
+
+### Patch Changes
+
+- 190b1cc: Documentation: four README examples are corrected. The compile-time example registers the `Logger` that it needs, the environment example has the `smtp` setting that it reads, the `tsconfig.json` example works with TypeScript 7 and includes the `lib` entries that the types of Kizuna need, and the worker example names the `DataCloneError` that `postMessage()` throws for a container. Long sentences in the README are split into shorter ones, with the same meaning. The README and the skill no longer recommend a singleton for database clients in edge runtimes: Cloudflare Workers rejects an I/O object of another request, so register the client as scoped. Both also say that Vercel deprecated standalone Edge functions.
+- 106b75e: A dependency key array with a hole, such as `[, 'config']`, throws an `InvalidServiceKeyError` at the registration, as an `undefined` key does. Before, `build()` reported a missing service `undefined`.
+
 ## 1.0.0-rc.17
 
 ### Patch Changes
