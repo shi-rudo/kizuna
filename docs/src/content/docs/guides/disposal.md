@@ -334,3 +334,13 @@ signal stops its own wait when that signal aborts and rejects with its
 `signal.reason`; the running disposal goes on. The signal does not tell a
 disposal that waits for itself from a slow cleanup, but the shutdown ends,
 and the error names the services.
+
+## Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Use [`disposeAsync()`](#choose-the-disposal-api) by default. | Use `dispose()` when a service has asynchronous cleanup. It throws a `DisposalError`. |
+| Dispose [scopes first, then the root](#shutdown-order). | Dispose the root while requests still run. |
+| [Declare the keys](#lookups-that-kizuna-cannot-see) that a factory looks up after an `await`. | Expect the right cleanup order for a lookup that Kizuna cannot see. |
+| Throw an error when an `async` factory fails. | Await `disposeAsync()` of the same container [in its factory or cleanup hook](#when-disposeasync-never-settles). It never settles. |
+| Pass a signal to [limit the shutdown time](#limit-the-shutdown-time). | Use `AbortSignal.timeout()` for the limit. Its timer does not keep the process alive. |

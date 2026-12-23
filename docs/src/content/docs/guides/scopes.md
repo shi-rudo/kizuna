@@ -255,3 +255,13 @@ await withTransaction(async (txScope) => {
   await orderRepo.create({ userId: user.id, total: 100 });
 });
 ```
+
+## Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Start one scope for each request, job, or transaction. | Share one scope between requests. |
+| Dispose the scope in [`finally`](#when-to-dispose-a-scope), after the handler has finished. | Dispose it in a [response event](#do-not-use-response-events) such as `close` or `finish`. |
+| Write `return await work(scope)` in a function that disposes the scope. | Return the Promise without `await`. The scope then ends before the work. |
+| Dispose the scope of a [streaming response](#streaming-responses) when the stream ends. | Dispose it when the handler returns the response object. |
+| At shutdown, [wait for the running requests](#shut-down-a-server), and then dispose the root. | Rely on `server.close()` alone. It waits for connections, not for handlers. |

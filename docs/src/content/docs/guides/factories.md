@@ -340,3 +340,12 @@ contains a `TypeError` that tells the caller to use `disposeAsync()`.
 
 Transient values are not tracked. The container cannot clean a value from a
 transient Promise factory.
+
+## Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Put the [dependency keys before the factory](#dependencies). | Look up a fixed dependency in the container without declaring its key. |
+| Register a [shared object](#objects-from-outside-the-container) once as a singleton, and depend on its key. | Return a shared pool or client from a scoped factory. The first scope that ends closes it. |
+| Make the [consumer of an `async` service](#consumers-of-an-async-service) an `async` factory that awaits it. | Keep the Promise in a singleton. A rejected Promise stays there until the application restarts. |
+| Start a [scope for one operation](#the-container-that-a-factory-receives) when a singleton needs a scoped service. | Resolve a scoped service in a singleton factory. It throws a `CaptiveDependencyError`. |

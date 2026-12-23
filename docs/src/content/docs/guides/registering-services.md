@@ -155,3 +155,12 @@ const container = new ContainerBuilder()
 Each key above has one service. For a list of services under one key, for
 example plugins or event handlers, read
 [Multiple implementations](/kizuna/guides/multiple-implementations/).
+
+## Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Register data of one request as [scoped](#lifecycles). | Keep request data in a singleton. The next request can read it. |
+| Register a service with a cleanup hook as singleton or scoped. | Register it as transient. Kizuna [does not clean up transient values](/kizuna/guides/disposal/#transient-values). |
+| Register each dependency [before its consumer](#classes). | Silence a key error with a cast. The error then moves to `build()` or to the first resolution. |
+| Create each [interface token](#interface-tokens) once, and import it. | Create a second token with the same key and another interface. |
