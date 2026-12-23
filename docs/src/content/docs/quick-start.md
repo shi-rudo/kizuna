@@ -117,15 +117,16 @@ shows the complete code.
 
 ## Next steps
 
-- [Why dependency injection?](/kizuna/concepts/why-dependency-injection/): what
-  it solves, and when you do not need it.
 - [Service registration](/kizuna/guides/service-registration/): classes and
   interfaces.
-- [Service lifetimes](/kizuna/concepts/service-lifetimes/): singleton, scoped, or
+- [Service lifetimes](/kizuna/guides/service-lifetimes/): singleton, scoped, or
   transient.
 - [Factories](/kizuna/guides/factories/): services that a function creates, also
   asynchronously.
+- [Scopes](/kizuna/guides/scopes/): own services for each request or job.
 - [Disposal](/kizuna/guides/disposal/): cleanup hooks and cleanup order.
 - [Testing](/kizuna/guides/testing/): typed test doubles.
 - [Examples](https://github.com/shi-rudo/kizuna/tree/main/examples): complete
   programs in the repository.
+- [Why dependency injection?](/kizuna/concepts/why-dependency-injection/): what
+  it solves, and when you do not need it.

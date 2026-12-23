@@ -26,17 +26,10 @@ export default defineConfig({
 			sidebar: [
 				{ label: "Start", items: ["quick-start"] },
 				{
-					label: "Concepts",
-					items: [
-						"concepts/why-dependency-injection",
-						"concepts/service-lifetimes",
-						"concepts/anti-patterns",
-					],
-				},
-				{
 					label: "Guides",
 					items: [
 						"guides/service-registration",
+						"guides/service-lifetimes",
 						"guides/factories",
 						"guides/scopes",
 						"guides/disposal",
@@ -46,6 +39,13 @@ export default defineConfig({
 						"guides/testing",
 						"guides/concurrency",
 						"guides/runtimes",
+					],
+				},
+				{
+					label: "Concepts",
+					items: [
+						"concepts/why-dependency-injection",
+						"concepts/anti-patterns",
 					],
 				},
 				{

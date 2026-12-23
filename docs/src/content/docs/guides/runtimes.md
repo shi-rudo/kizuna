@@ -235,7 +235,7 @@ environment with its own memory. One isolate can handle many requests, and a
 If a singleton stores request data, a later request can read that data. Use a
 scoped registration for request data.
 
-Choose the [lifetime](/kizuna/concepts/service-lifetimes/#typical-use-cases) by this rule:
+Choose the [lifetime](/kizuna/guides/service-lifetimes/#typical-use-cases) by this rule:
 
 - `Singleton`: stateless services, configuration, loggers, KV bindings
 - `Scoped`: anything touching the current request (`RequestContext`, database clients and transactions, auth state)
