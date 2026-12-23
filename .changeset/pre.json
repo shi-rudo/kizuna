@@ -29,6 +29,7 @@
     "dispose-during-async-disposal",
     "dispose-during-creation",
     "dispose-function-values",
+    "docs-chapters",
     "docs-observed-lookups",
     "docs-recipes",
     "docs-site",
