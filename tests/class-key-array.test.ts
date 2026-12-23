@@ -110,6 +110,32 @@ describe("the key array of a class registration", () => {
 		);
 	});
 
+	it.each(methods)("%s rejects a hole in the array", (method, key) => {
+		// biome-ignore lint/suspicious/noSparseArray: the hole is the case
+		expect(() => register(method, key, [, "logger"])).toThrow(
+			"Dependency at index 0 for service 'repository' must be a non-empty string",
+		);
+	});
+
+	it.each([
+		"registerSingletonFactory",
+		"registerScopedFactory",
+		"registerTransientFactory",
+		"addSingletonFactory",
+		"addScopedFactory",
+		"addTransientFactory",
+	] as const)("%s rejects a hole in its key array", (method) => {
+		const builder = base() as unknown as Record<
+			string,
+			(...args: unknown[]) => unknown
+		>;
+
+		expect(() =>
+			// biome-ignore lint/suspicious/noSparseArray: the hole is the case
+			builder[method]("repository", ["logger", , "database"], () => ({})),
+		).toThrow(InvalidServiceKeyError);
+	});
+
 	it("reads the array only during the registration", () => {
 		const keys = ["logger"];
 		const builder = register("registerSingleton", "repository", keys);
