@@ -86,9 +86,29 @@ one.
 
 ## Parallel jobs in one process
 
-Start one scope for each job. The jobs then share the singletons, but each job
-has its own scoped services, for example its own transaction. A transaction is a
-group of database changes that succeed or fail together.
+A scope decides what jobs share. All jobs in one scope use the same scoped services,
+and that includes the database transaction. A transaction is a group of database
+changes that succeed or fail together. Two jobs in one transaction therefore succeed
+or fail together too, although they have nothing to do with each other.
+
+This example imports a file with customers and a file with products at the same time.
+
+:::danger[Wrong]{icon="error"}
+Both imports use one scope, so they write in the same transaction.
+
+```typescript
+await using scope = container.startScope();
+
+await Promise.all(files.map((file) => scope.get('importer').run(file)));
+```
+:::
+
+If the product file has an error, its import rolls the transaction back. This also
+removes the customers, although their file was correct. The reverse is also bad: if
+the customer import finishes first and commits, it saves half of the products.
+
+:::tip[Better]{icon="approve-check-circle"}
+Each import has its own scope, and therefore its own transaction.
 
 ```typescript
 async function importFile(file: string): Promise<void> {
@@ -98,9 +118,11 @@ async function importFile(file: string): Promise<void> {
 
 await Promise.all(files.map((file) => importFile(file)));
 ```
+:::
 
-If the jobs share one scope, they also share the transaction. When one job rolls
-back, it then removes the changes of the other jobs.
+Now each import succeeds or fails alone. The imports still share the singletons, for
+example the connection pool. The same rule applies to requests: each request gets
+its own scope.
 
 ## State in a singleton
 

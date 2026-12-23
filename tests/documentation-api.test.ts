@@ -516,8 +516,11 @@ export namespace Jobs {
 	const container = new ContainerBuilder()
 		.registerScoped("importer", Importer)
 		.build();
-	export async function run(): Promise<void> {
-${only("Promise.all(files")}
+	export async function shared(): Promise<void> {
+${only("=> scope.get('importer')")}
+	}
+	export async function separate(): Promise<void> {
+${only("=> importFile(file)")}
 	}
 }
 ${stock.map((example, index) => `export namespace Stock${index} {\nexport ${example}}`).join("\n")}
