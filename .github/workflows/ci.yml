@@ -74,6 +74,11 @@ jobs:
       - name: Check examples
         run: pnpm test:examples
 
+      - name: Check the built package without a JIT compiler
+        # The fixture uses `await using`, which Node.js 22 cannot parse.
+        if: matrix.node-version == '24.x'
+        run: node --jitless tests/fixtures/package-lifecycle.mjs
+
       - name: Run benchmark smoke test
         if: matrix.node-version == '24.x'
         run: pnpm benchmark
@@ -146,6 +151,11 @@ jobs:
           bun tests/fixtures/package-lifecycle.mjs
           bun tests/fixtures/package-validation.mjs
           bun tests/fixtures/package-interop.mjs
+
+      - name: Check the built package in a compiled program
+        run: |
+          bun build --compile --minify --bytecode --format=esm tests/fixtures/package-lifecycle.mjs --outfile "$RUNNER_TEMP/kizuna-app"
+          "$RUNNER_TEMP/kizuna-app"
 
   test-deno:
     # Runs the test suite and the built package on Deno.

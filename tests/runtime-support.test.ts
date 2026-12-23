@@ -183,3 +183,15 @@ describe("Deno support", () => {
 		expect(missing).toEqual([]);
 	});
 });
+
+describe("Compiled programs and runtimes without JIT", () => {
+	it("runs in CI what the site documents", () => {
+		const ci = read(".github", "workflows", "ci.yml");
+		const page = read(runtimesPage);
+
+		expect(page).toContain("`node --jitless`");
+		expect(ci).toMatch(/run: node --jitless tests\/fixtures\//);
+		expect(page).toContain("`bun build --compile --bytecode`");
+		expect(ci).toMatch(/bun build --compile .*--bytecode .*tests\/fixtures\//);
+	});
+});

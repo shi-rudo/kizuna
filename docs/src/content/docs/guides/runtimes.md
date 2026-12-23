@@ -28,9 +28,10 @@ A test keeps the documented Bun version and the CI version in sync.
 
 ### Deno
 
-Deno is another JavaScript runtime like Node.js. A third CI job runs the
-test suite and the built package on Deno `2.9.8`, on Linux amd64. Vitest runs its workers on Deno, so the code under test runs on Deno. A test
-keeps the documented Deno version and the CI version in sync.
+Deno is another JavaScript runtime like Node.js. A third CI job runs the test suite
+and the built package on Deno `2.9.8`, on Linux amd64. Vitest runs its workers on
+Deno, so the code under test runs on Deno. A test keeps the documented Deno version
+and the CI version in sync.
 
 ### Bundlers and module formats
 
@@ -48,12 +49,34 @@ platforms use it to run code near the users.
 The edge test runs the built package in workerd, the runtime of Cloudflare Workers.
 It does not enable `nodejs_compat`, the option that adds Node.js functions.
 
+### Compiled programs and runtimes without JIT
+
+A runtime usually translates the code that runs often into machine code while the
+program runs. This is just-in-time compilation (JIT). Some environments do not allow
+it, for example for security reasons. Ahead-of-time compilation (AOT) does a part of
+this work earlier, for example when you build your application as one executable file.
+
+Both can break a library that creates code from strings or reads the source code of
+your classes. Kizuna does neither, so you need no special setup. CI checks two cases:
+
+- the built package on Node.js 24 without JIT, with `node --jitless`
+- a minified executable file with precompiled bytecode, from
+  `bun build --compile --bytecode`
+
+`build()` creates no service. A program can therefore build its container early, and
+it opens no connection until it needs the service.
+
 ### Not tested
 
-CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno Deploy, a Bun
-version other than `1.5.0`, a Deno version other than `2.9.8`, or a Node.js version
-before 22.12. The Vite gate is
-a consumer build, not a browser-runtime test.
+CI does not run Kizuna in these environments:
+
+- a browser (the Vite test only builds an application, it does not run it)
+- React Native
+- AWS Lambda, Vercel Edge, and Deno Deploy
+- a Bun version other than `1.5.0`, or a Deno version other than `2.9.8`
+- a Node.js version before 22.12
+
+If you use one of them, run your own tests there before production use.
 
 ### Build target and size
 

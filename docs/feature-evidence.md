@@ -83,6 +83,10 @@ job then runs the same three checks of the built package as the Bun job. It skip
 one test: Deno itself fails at its exit when the global object is frozen. The
 property search and the soak run do not use Deno.
 
+On Node.js `24.x`, the CI also runs the built package lifecycle check with
+`node --jitless`, so without a JIT compiler. The Bun job compiles the same check
+with `bun build --compile --minify --bytecode` and runs the executable file.
+
 The property tests use a fixed seed in these jobs, so each run checks the same
 cases. The [property search workflow](../.github/workflows/property-search.yml)
 runs them every night with a random seed and 20,000 runs per test, on Node.js
