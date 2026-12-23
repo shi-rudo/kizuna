@@ -248,20 +248,6 @@ export const service: SignupService = container
 		expect(strictTypeErrors(source, "introduction")).toEqual([]);
 	});
 
-	it("keeps the comparison example of the lifetimes guide type-safe", () => {
-		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
-			"utf8",
-		);
-		const source = codeBlockAfter(page, "## See the difference").replace(
-			"from '@shirudo/kizuna'",
-			'from "../src"',
-		);
-
-		expect(source).toContain('from "../src"');
-		expect(strictTypeErrors(source, "lifetimes")).toEqual([]);
-	});
-
 	it("keeps the shop example of the lifetimes guide type-safe", () => {
 		const page = readFileSync(
 			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
@@ -306,7 +292,8 @@ declare class CheckoutService {
 	placeOrder(): Promise<void>;
 }
 
-${codeBlockAfter(page, "### Example: the checkout of an online shop")}
+${codeBlockAfter(page, "## Example: the checkout of an online shop")}
+${codeBlockAfter(page, "Two customers send an order at the same time.")}
 export const checkout: CheckoutService = container.startScope().get("checkout");
 `;
 

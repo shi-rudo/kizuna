@@ -1,21 +1,95 @@
 ---
 title: Service lifetimes
-description: Choose between singleton, scoped, and transient, and see which lifetimes can depend on each other.
+description: What singleton, scoped, and transient mean, when to use each one, and which lifetimes can depend on each other.
 ---
 
 The lifetime of a service decides how many instances exist, who shares them, and
 who cleans them up. You choose it with the name of the registration method.
 
+## The three lifetimes
+
+### Singleton
+
+The container creates one instance, and the whole application shares it. All
+scopes get this same instance.
+
+The instance lives until you dispose the root container. Kizuna then cleans it
+up. Many requests use it at the same time, so it must not hold the data of one
+request.
+
+Register it with `registerSingleton()`.
+
+### Scoped
+
+Each [scope](/kizuna/guides/scopes/) creates its own instance. A scope belongs to
+one unit of work, for example a request, a job, or a message from a queue. Inside
+the scope, all services share the instance. Another scope gets another instance.
+
+The instance lives until you dispose the scope. Kizuna then cleans it up. By
+default, the root container
+[rejects a scoped service](/kizuna/guides/scopes/#scoped-services-and-the-root-container),
+so resolve it from a scope.
+
+Register it with `registerScoped()`.
+
+### Transient
+
+Kizuna creates a new instance for each `get()` call and for each service that
+depends on it. Nobody shares the instance.
+
+The instance lives as long as its consumer keeps it. Kizuna
+[does not clean it up](/kizuna/guides/disposal/#transient-values).
+
+Register it with `registerTransient()`.
+
+### Comparison
+
 | | Singleton | Scoped | Transient |
 | --- | --- | --- | --- |
-| **Instances** | One for each root container | One for each scope | A new one for each `get()` call and for each consumer |
-| **Shared by** | The root container and all its scopes | All services of one scope | Nobody |
-| **Resolve it from** | The root container or a scope | A scope. The root container [rejects it by default](/kizuna/guides/scopes/#scoped-services-and-the-root-container). | The root container or a scope |
-| **Cleaned up** | When you dispose the root container | When you dispose the scope | Never by Kizuna |
+| **Instances** | One for each root container | One for each scope | One for each `get()` call and each consumer |
+| **Shared by** | The whole application | All services of one scope | Nobody |
+| **Resolve it from** | The root container or a scope | A scope | The root container or a scope |
+| **Cleaned up** | With the root container | With the scope | Never by Kizuna |
 
-`build()` creates no instance. Kizuna creates a service when it is first needed.
+`build()` creates no instance. Kizuna creates each service when it is first
+needed.
 
-## Choose a lifetime
+## Typical use cases
+
+### Use singleton for
+
+| Use case | Why |
+| --- | --- |
+| Configuration | The values do not change while the program runs. |
+| Database connection pool | All requests share its connections. With one pool for each request, the database can run out of connections. |
+| Logger | All services write to the same output, and the logger holds no data of a request. |
+| Client for an external service, for example a payment provider | The client holds the API key of your application, but no data of a user. |
+| Cache for shared data, for example a product catalog | All users see the same data. The next request can use the cache only if the cache outlives the first request. |
+| Service without state, for example a price calculation | It has no data that can mix, so a second instance has no benefit. |
+
+### Use scoped for
+
+| Use case | Why |
+| --- | --- |
+| Current user or request context | Each request can come from another user. In a singleton, one user can see the data of another user. |
+| Database transaction | All changes of one request succeed or fail together. Two requests must not share a transaction. |
+| Repository that uses the transaction | It must write through the transaction of its own request. |
+| Service that handles a request, for example a checkout | It often has no data of its own, but it uses scoped services. |
+| Logger that adds the request ID | The ID belongs to one request. This logger can use the singleton logger for the output. |
+| Client that stores the token of the user | The token belongs to one user. If each method receives the token as an argument, the client can be a singleton. |
+
+### Use transient for
+
+| Use case | Why |
+| --- | --- |
+| Stopwatch | Each service measures its own time. A shared stopwatch mixes the measurements. |
+| Builder that collects values, for example for an email | Two services must not add values to the same email. |
+| Timestamp or random ID from a factory | Each lookup must return a new value. |
+
+A transient service gives each consumer one instance, not each method call. If a
+method needs a new object each time, create the object in the method.
+
+### If your case is not in the list
 
 Ask these questions in this order:
 
@@ -26,14 +100,14 @@ Ask these questions in this order:
 4. Must each consumer get its own instance, and does the instance need no
    cleanup? Use **transient**.
 
-### Example: the checkout of an online shop
+## Example: the checkout of an online shop
 
 A customer sends an order. The shop saves the order in a database and charges
 the credit card through a payment provider.
 
 ```typescript
 const container = new ContainerBuilder()
-  // One for the application
+  // Singleton: the whole shop shares these services
   .registerSingleton('config', Config)
   .registerSingletonFactory(
     'pool',
@@ -42,15 +116,13 @@ const container = new ContainerBuilder()
   )
   .registerSingleton('payments', PaymentClient, 'config')
 
-  // One for each request
+  // Transient: each consumer measures its own time
+  .registerTransient('stopwatch', Stopwatch)
+
+  // Scoped: each request has its own user and its own transaction
   .registerScoped('currentUser', CurrentUser)
   .registerScoped('transaction', Transaction, 'pool')
   .registerScoped('orders', OrderRepository, 'transaction')
-
-  // One for each consumer
-  .registerTransient('stopwatch', Stopwatch)
-
-  // Uses scoped services, so it is scoped too
   .registerScoped(
     'checkout',
     CheckoutService,
@@ -62,59 +134,26 @@ const container = new ContainerBuilder()
   .build();
 ```
 
-| Service | Lifetime | Reason |
-| --- | --- | --- |
-| `config` | Singleton | The values do not change while the program runs. |
-| `pool` | Singleton | Requests share the connections of the pool. With one pool for each request, the database can run out of connections. |
-| `payments` | Singleton | The client holds the API key of the shop, but no data of a customer. |
-| `currentUser` | Scoped | Each request can come from another user. In a singleton, one customer can see the orders of another customer. |
-| `transaction` | Scoped | All changes of one request succeed or fail together. Two requests must not share a transaction. |
-| `orders` | Scoped | The repository writes through the transaction of the request. |
-| `checkout` | Scoped | The service has no data of its own, but it uses scoped services. |
-| `stopwatch` | Transient | Each service measures its own time. A shared stopwatch mixes the measurements. |
-
-### Cases that are easy to get wrong
-
-- **A cache.** A cache for the product catalog is a singleton, because all
-  customers see the same products. A cache for data of the current user is
-  scoped. If a singleton cache stores data of users, the user ID must be part of
-  each cache key.
-- **A logger with a request ID.** Keep the logger that writes the output a
-  singleton. Register a second, scoped logger that adds the request ID and uses
-  the first one.
-- **A client with the token of the user.** If the client stores the token, it is
-  scoped. If each method receives the token as an argument, the client can be a
-  singleton.
-- **A queue worker.** A message is one unit of work, like a request. Start one
-  scope for each message. Then you can use the same scoped services as in the web
-  server.
-- **A new object for each call.** A transient service gives each consumer one
-  instance, not each method call. If a method needs a new object each time, create
-  the object in the method.
-
-## See the difference
+Two customers send an order at the same time. Each request starts its own scope:
 
 ```typescript
-import { ContainerBuilder } from '@shirudo/kizuna';
+const anna = container.startScope();
+const ben = container.startScope();
 
-class ConnectionPool {}
-class RequestContext {}
-class QueryBuilder {}
+// Singleton: both requests use the same pool
+anna.get('pool') === ben.get('pool'); // true
 
-const container = new ContainerBuilder()
-  .registerSingleton('pool', ConnectionPool)
-  .registerScoped('context', RequestContext)
-  .registerTransient('query', QueryBuilder)
-  .build();
+// Scoped: one transaction inside a request, another one in the other request
+anna.get('transaction') === anna.get('transaction'); // true
+anna.get('transaction') === ben.get('transaction');  // false
 
-const first = container.startScope();
-const second = container.startScope();
-
-first.get('pool') === second.get('pool');       // true: one for the application
-first.get('context') === first.get('context');  // true: one for each scope
-first.get('context') === second.get('context'); // false: another scope
-first.get('query') === first.get('query');      // false: always a new one
+// Transient: always a new stopwatch
+anna.get('stopwatch') === anna.get('stopwatch'); // false
 ```
+
+The order of Anna and the order of Ben use the same connection pool, but they
+never share a transaction. If the payment of Ben fails, the shop can roll back
+that order, and the order of Anna stays.
 
 ## Dependencies between lifetimes
 

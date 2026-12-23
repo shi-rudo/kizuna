@@ -119,7 +119,7 @@ the isolate lifetime and can serve multiple users.
 If a singleton stores request data, a later request can read that data. Use a
 scoped registration for request data.
 
-Choose the [lifetime](/kizuna/guides/service-lifetimes/#choose-a-lifetime) by this rule:
+Choose the [lifetime](/kizuna/guides/service-lifetimes/#typical-use-cases) by this rule:
 
 - `Singleton`: stateless services, configuration, infrastructure clients with their own pooling (DB clients, KV bindings, loggers)
 - `Scoped`: anything touching the current request (`RequestContext`, per-request DB transactions, auth state)
