@@ -287,7 +287,7 @@ export {};
 		);
 		const [wrongKey = "", captive = ""] = [
 			...page
-				.slice(page.indexOf("## Mistakes show before the first request"))
+				.slice(page.indexOf("## Catch mistakes before the first request"))
 				.matchAll(/```typescript[^\n]*\n([\s\S]*?)```/g),
 		].map((match) => match[1] ?? "");
 		// The page shortens a message with "…" and breaks it into lines.
