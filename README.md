@@ -10,8 +10,6 @@ builder infers service keys and values across the registration chain.
 [Feature claims and evidence](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
 lists the automated evidence and the exact limit for each retained claim.
 
-The [documentation site](https://shi-rudo.github.io/kizuna/) describes version 1.0.
-
 ## ✨ Features
 
 - **🎯 Registry Type Inference**: The builder infers registered keys and service values

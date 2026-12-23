@@ -9,11 +9,6 @@ description: Install Kizuna, register services, and resolve them from a scope.
 npm install @shirudo/kizuna
 ```
 
-:::note
-Version 1.0 is not released yet. Until then, install the release candidate with
-`npm install @shirudo/kizuna@rc`.
-:::
-
 TypeScript projects must use TypeScript 5.2 or newer. A CommonJS project with
 `module: "nodenext"` needs TypeScript 5.8 or newer.
 
