@@ -2046,7 +2046,7 @@ The CI workflow builds and tests Kizuna on these Node.js versions:
 
 A test keeps `engines` and the CI matrix in sync.
 
-A second CI job runs the test suite on Bun `1.4.4`, on Linux amd64 and Linux
+A second CI job runs the test suite on Bun `1.5.0`, on Linux amd64 and Linux
 arm64. Vitest runs its workers on Bun, so the code under test runs on Bun.
 The job also runs the built package on Bun. It builds a container, resolves
 services, uses scopes, and disposes values with sync and async cleanup hooks.
@@ -2066,7 +2066,7 @@ The edge test runs the built ESM bundle in workerd through Miniflare. It does
 not enable `nodejs_compat`.
 
 CI does not run Kizuna in a browser, AWS Lambda, Vercel Edge, Deno Deploy, a Bun
-version other than `1.4.4`, a Deno version other than `2.9.8`, or a Node.js version
+version other than `1.5.0`, a Deno version other than `2.9.8`, or a Node.js version
 before 22.12. The Vite gate is
 a consumer build, not a browser-runtime test.
 

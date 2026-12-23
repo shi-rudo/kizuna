@@ -3,7 +3,7 @@
 The automated edge suite runs the built ESM bundle in workerd through
 Miniflare. It does not enable `nodejs_compat`.
 
-CI tests Bun `1.4.4` on Linux amd64 and arm64 only, and Deno `2.9.8` on Linux
+CI tests Bun `1.5.0` on Linux amd64 and arm64 only, and Deno `2.9.8` on Linux
 amd64 only. It does not deploy Kizuna to Vercel Edge or Deno Deploy. It also does
 not run a browser test. Run Kizuna in each untested target runtime, and in other
 Bun and Deno versions or platforms.
