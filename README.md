@@ -10,6 +10,8 @@ builder infers service keys and values across the registration chain.
 [Feature claims and evidence](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
 lists the automated evidence and the exact limit for each retained claim.
 
+The [documentation site](https://shi-rudo.github.io/kizuna/) describes version 1.0.
+
 ## ✨ Features
 
 - **🎯 Registry Type Inference**: The builder infers registered keys and service values
@@ -27,6 +29,9 @@ lists the automated evidence and the exact limit for each retained claim.
 ```bash
 npm install @shirudo/kizuna
 ```
+
+Version 1.0 is not released yet. Until then, install the release candidate with
+`npm install @shirudo/kizuna@rc`.
 
 TypeScript projects must use TypeScript 5.2 or newer, the first version with `Symbol.dispose` and `using`. Kizuna declares this range as a peer dependency. Its declarations check without `skipLibCheck` from that version on, when `lib` includes `esnext`, or `es2022` and `esnext.disposable`. A CommonJS project with `module: "nodenext"` needs TypeScript 5.8 or newer, because the declarations are ES modules.
 

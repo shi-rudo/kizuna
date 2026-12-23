@@ -14,12 +14,15 @@ import vitestConfig from "../vitest.config";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 
+/** Installed packages and build output of the documentation site in docs/. */
+const generatedDirectories = new Set(["node_modules", "dist", ".astro"]);
+
 function markdownFiles(directory: string): string[] {
 	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(directory, entry.name);
 
 		if (entry.isDirectory()) {
-			return markdownFiles(path);
+			return generatedDirectories.has(entry.name) ? [] : markdownFiles(path);
 		}
 
 		return entry.name.endsWith(".md") ? [path] : [];
@@ -150,6 +153,18 @@ describe("published TypeScript examples", () => {
 			".registerScoped('userService', UserService, 'db', 'logger')",
 		);
 		expect(strictTypeErrors(source, "quick-start")).toEqual([]);
+	});
+
+	it("shows the README Quick Start example on the documentation site", () => {
+		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			"utf8",
+		);
+
+		expect(codeBlockAfter(page, "## Example")).toBe(
+			codeBlockAfter(readme, "## 🚀 Quick Start"),
+		);
 	});
 
 	it("states that constructor dependency keys are positional", () => {
