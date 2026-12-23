@@ -128,10 +128,33 @@ object of a different request, Workers throws
 [`Cannot perform I/O on behalf of a different request`](https://developers.cloudflare.com/workers/observability/errors/).
 Workers also allows no I/O outside a request.
 
-For PostgreSQL and MySQL, Cloudflare recommends Hyperdrive. It keeps the
-connection pool outside your Worker, so a
-[new client for each request](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/)
-is fast.
+Each request then opens its own connection. Without a pooler, this is slow: your
+Worker and the database exchange several messages before the first query. A pooler is
+a service between your application and the database. It keeps database connections
+open and lends them.
+
+How much a pooler helps depends on its location:
+
+- **Hyperdrive** is the pooler that Cloudflare recommends for PostgreSQL and MySQL. It
+  [accepts the connection near your Worker](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/)
+  and keeps its open connections near the database. A new client for each request is
+  therefore fast.
+- **A pooler next to the database**, for example PgBouncer, protects the database from
+  too many connections. But each new client still needs the slow start between your
+  Worker and the pooler.
+
+### One client is not one database connection
+
+Hyperdrive works in
+[transaction mode](https://developers.cloudflare.com/hyperdrive/concepts/connection-pooling/).
+Many other poolers can do this too. The pooler then lends a database connection only
+for one transaction. Two queries of the same scoped client can use two different
+connections.
+
+- Put queries that belong together in one transaction.
+- Do not expect that a setting from `SET` still applies after the transaction.
+- Do not use a lock that belongs to the connection, such as `pg_advisory_lock`. Use
+  `pg_advisory_xact_lock` in a transaction.
 
 ## AWS Lambda
 
