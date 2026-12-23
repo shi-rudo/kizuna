@@ -114,22 +114,22 @@ const container = new ContainerBuilder()
     ['config'],
     (config) => new DatabasePool(config.databaseUrl),
   )
-  .registerSingleton('payments', PaymentClient, 'config')
+  .registerSingleton('payments', PaymentClient, ['config'])
 
   // Transient: each consumer measures its own time
   .registerTransient('stopwatch', Stopwatch)
 
   // Scoped: each request has its own user and its own transaction
   .registerScoped('currentUser', CurrentUser)
-  .registerScoped('transaction', Transaction, 'pool')
-  .registerScoped('orders', OrderRepository, 'transaction')
+  .registerScoped('transaction', Transaction, ['pool'])
+  .registerScoped('orders', OrderRepository, ['transaction'])
   .registerScoped(
     'checkout',
     CheckoutService,
-    'currentUser',
+    ['currentUser',
     'orders',
     'payments',
-    'stopwatch',
+    'stopwatch'],
   )
   .build();
 ```
@@ -239,12 +239,12 @@ const container = new ContainerBuilder()
   .registerSingletonFactory('Database', () => createConnection())
   
   // Scoped services (shared within scope, new per scope)
-  .registerScoped('RequestContext', RequestContext, LoggerService)
-  .registerScopedInterface(Cache, MemoryCache, LoggerService)
+  .registerScoped('RequestContext', RequestContext, [LoggerService])
+  .registerScopedInterface(Cache, MemoryCache, [LoggerService])
   .registerScopedFactory('RequestId', () => crypto.randomUUID())
   
   // Transient services (new instance every time)
-  .registerTransient('EmailService', EmailService, LoggerService)
+  .registerTransient('EmailService', EmailService, [LoggerService])
   .registerTransientInterface(Validator, DefaultValidator)
   .registerTransientFactory('Timestamp', () => Date.now())
   

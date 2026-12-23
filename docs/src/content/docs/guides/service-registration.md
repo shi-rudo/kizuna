@@ -14,6 +14,9 @@ The method name also sets how long an instance lives, for example
 
 ## Classes
 
+Pass the dependency keys as one array after the class. Omit the array when the
+constructor needs no argument.
+
 Dependency keys are positional. The first key provides the first constructor
 parameter. The second key provides the second constructor parameter.
 
@@ -35,8 +38,8 @@ Any declared parameter tuple is valid. Different overload result types produce a
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('Config', ConfigService)
-  .registerScoped('UserService', UserService, 'Config')      // 'Config' must provide the first parameter type
-  .registerTransient('EmailService', EmailService, 'Config')
+  .registerScoped('UserService', UserService, ['Config']) // 'Config' must provide the first parameter type
+  .registerTransient('EmailService', EmailService, ['Config'])
   .build();
 
 // IDE suggests: 'Config', 'UserService', 'EmailService'
@@ -44,7 +47,7 @@ const scope = container.startScope();
 const userService = scope.get('UserService'); // Type: UserService ✨
 ```
 
-If an existing registration fails compilation, read the [typed constructor dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-constructor-dependencies.md).
+If an existing registration fails compilation, read the [key array migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-constructor-dependencies.md).
 
 ## Interfaces
 
@@ -89,8 +92,8 @@ const Cache = interfaceToken<ICache>()('Cache');
 
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingletonInterface(EmailService, SMTPEmailService, 'Logger')
-  .registerScopedInterface(Cache, RedisCache, 'Logger')
+  .registerSingletonInterface(EmailService, SMTPEmailService, ['Logger'])
+  .registerScopedInterface(Cache, RedisCache, ['Logger'])
   .build();
 
 const emailService = container.get(EmailService); // Type: IEmailService ✨
@@ -109,7 +112,7 @@ const EmailService = interfaceToken<IEmailService>()('EmailService');
 
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
-  .registerSingletonInterface(EmailService, SMTPEmailService, 'Logger')
+  .registerSingletonInterface(EmailService, SMTPEmailService, ['Logger'])
   .build();
 
 container.get(EmailService); // IEmailService

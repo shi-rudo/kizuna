@@ -10,8 +10,8 @@ class Consumer {
 describe("multi-registration graph validation", () => {
 	it("reports each missing dependency with its registration index", () => {
 		const issues = new ContainerBuilder()
-			.addSingleton("consumers", Consumer, "firstMissing" as never)
-			.addSingleton("consumers", Consumer, "secondMissing" as never)
+			.addSingleton("consumers", Consumer, ["firstMissing" as never])
+			.addSingleton("consumers", Consumer, ["secondMissing" as never])
 			.validate()
 			.filter((issue) => issue.code === "MISSING_DEPENDENCY");
 
@@ -32,8 +32,8 @@ describe("multi-registration graph validation", () => {
 	it("reports each captive multi-registration root separately", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("dependency", Leaf)
-			.addSingleton("consumers", Consumer, "dependency")
-			.addSingleton("consumers", Consumer, "dependency")
+			.addSingleton("consumers", Consumer, ["dependency"])
+			.addSingleton("consumers", Consumer, ["dependency"])
 			.validate()
 			.filter((issue) => issue.code === "CAPTIVE_DEPENDENCY");
 
@@ -53,7 +53,7 @@ describe("multi-registration graph validation", () => {
 		const issues = new ContainerBuilder()
 			.addSingleton("dependencies", Leaf)
 			.addScoped("dependencies", Leaf)
-			.registerSingleton("consumer", Consumer, "dependencies")
+			.registerSingleton("consumer", Consumer, ["dependencies"])
 			.validate()
 			.filter((issue) => issue.code === "CAPTIVE_DEPENDENCY");
 
@@ -68,9 +68,9 @@ describe("multi-registration graph validation", () => {
 
 	it("identifies the multi-registration that closes a cycle", () => {
 		const issues = new ContainerBuilder()
-			.addSingleton("first", Consumer, "second" as never)
+			.addSingleton("first", Consumer, ["second" as never])
 			.addSingleton("first", Leaf)
-			.addSingleton("second", Consumer, "first")
+			.addSingleton("second", Consumer, ["first"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -86,8 +86,8 @@ describe("multi-registration graph validation", () => {
 	it("identifies the multi-registration that starts a cycle as its dependency", () => {
 		const issues = new ContainerBuilder()
 			.addSingleton("first", Leaf)
-			.addSingleton("first", Consumer, "second" as never)
-			.addSingleton("second", Consumer, "first")
+			.addSingleton("first", Consumer, ["second" as never])
+			.addSingleton("second", Consumer, ["first"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -111,9 +111,9 @@ describe("multi-registration graph validation", () => {
 
 	it("preserves an intermediate multi-registration identity in a cycle path", () => {
 		const issues = new ContainerBuilder()
-			.registerSingleton("root", Consumer, "group" as never)
+			.registerSingleton("root", Consumer, ["group" as never])
 			.addSingleton("group", Leaf)
-			.addSingleton("group", Consumer, "root")
+			.addSingleton("group", Consumer, ["root"])
 			.validate()
 			.filter((issue) => issue.code === "CIRCULAR_DEPENDENCY");
 
@@ -133,8 +133,8 @@ describe("multi-registration graph validation", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("scoped", Leaf)
 			.addTransient("group", Leaf)
-			.addTransient("group", Consumer, "scoped")
-			.registerSingleton("root", Consumer, "group")
+			.addTransient("group", Consumer, ["scoped"])
+			.registerSingleton("root", Consumer, ["group"])
 			.validate()
 			.filter((issue) => issue.code === "CAPTIVE_DEPENDENCY");
 

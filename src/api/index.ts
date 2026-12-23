@@ -16,10 +16,10 @@
  * const container = new ContainerBuilder()
  *   // Constructor-based
  *   .registerSingleton('Logger', ConsoleLogger)
- *   .registerScoped('UserService', UserService, 'Logger')
+ *   .registerScoped('UserService', UserService, ['Logger'])
  *
  *   // Interface-based
- *   .registerSingletonInterface(Database, DatabaseService, 'Logger')
+ *   .registerSingletonInterface(Database, DatabaseService, ['Logger'])
  *
  *   // Factory-based
  *   .registerSingletonFactory('Config', ['Logger'], (logger) => {

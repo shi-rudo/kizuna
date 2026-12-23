@@ -299,7 +299,7 @@ class Repository {
 }
 
 .registerSingletonFactory('db', async () => connect())
-.registerSingleton('repository', Repository, 'db')
+.registerSingleton('repository', Repository, ['db'])
 ```
 
 ```typescript

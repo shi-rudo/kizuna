@@ -67,7 +67,7 @@ export default {
 			const b = new ContainerBuilder().registerSingleton(
 				"UserService",
 				UserService,
-				"Logger",
+				["Logger"],
 			);
 			const issues = b.validate();
 			return Response.json({

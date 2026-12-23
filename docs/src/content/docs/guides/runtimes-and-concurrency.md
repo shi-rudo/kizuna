@@ -66,7 +66,7 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
   .registerScoped('RequestContext', RequestContext)
-  .registerScoped('UserService', UserService, 'Logger', 'RequestContext')
+  .registerScoped('UserService', UserService, ['Logger', 'RequestContext'])
   .build();
 
 export default {
@@ -115,7 +115,7 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
   .registerScoped('RequestContext', RequestContext)
-  .registerScoped('OrderService', OrderService, 'Logger', 'RequestContext')
+  .registerScoped('OrderService', OrderService, ['Logger', 'RequestContext'])
   .build();
 
 export const handler = async (event: OrderEvent): Promise<OrderResult> => {

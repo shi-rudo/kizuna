@@ -20,7 +20,7 @@ import { ContainerBuilder } from '@shirudo/kizuna';
 const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
   .registerScoped('RequestContext', RequestContext)
-  .registerScoped('UserService', UserService, 'Logger', 'RequestContext')
+  .registerScoped('UserService', UserService, ['Logger', 'RequestContext'])
   .build();
 
 export default {

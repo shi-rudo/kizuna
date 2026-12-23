@@ -109,7 +109,7 @@ export interface BenchmarkBuilder {
 	registerSingleton(
 		key: string,
 		serviceType: BenchmarkConstructor,
-		...dependencies: string[]
+		dependencies?: readonly string[],
 	): BenchmarkBuilder;
 	registerSingletonFactory(
 		key: string,
@@ -214,7 +214,7 @@ export const createWarmConstructorResolutionContainer = (
 		builder.registerSingletonFactory(key, () => staticValue);
 		dependencies.push(key);
 	}
-	builder.registerSingleton("target", DependentService, ...dependencies);
+	builder.registerSingleton("target", DependentService, dependencies);
 	const container = builder.build();
 	container.get("target");
 	return container;

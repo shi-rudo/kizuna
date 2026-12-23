@@ -134,7 +134,7 @@ describe("resolution error contracts", () => {
 			constructor(readonly logger: Logger) {}
 		}
 		const container = new ContainerBuilder()
-			.registerSingleton("consumer", Consumer, "logger" as never)
+			.registerSingleton("consumer", Consumer, ["logger" as never])
 			.build({ validation: "deferred" });
 
 		const error = captureError(() => container.get("consumer"));
@@ -330,7 +330,7 @@ describe("registration error contracts", () => {
 		const error = captureError(() =>
 			new ContainerBuilder()
 				.registerSingleton("logger", Logger)
-				.registerSingleton("consumer", Consumer, "" as never),
+				.registerSingleton("consumer", Consumer, ["" as never]),
 		);
 
 		expect(error).toBeInstanceOf(InvalidServiceKeyError);

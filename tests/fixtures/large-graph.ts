@@ -185,8 +185,8 @@ export function createApplicationBuilder(
 			.borrowSingletonFrom(platform, "metrics")
 			// Infrastructure
 			.registerSingletonFactory("appConfig", () => node("appConfig"))
-			.registerSingleton("featureFlags", FeatureFlags, "probe", "appConfig")
-			.registerSingletonInterface(Tracing, Tracer, "probe", "logger")
+			.registerSingleton("featureFlags", FeatureFlags, ["probe", "appConfig"])
+			.registerSingletonInterface(Tracing, Tracer, ["probe", "logger"])
 			.registerSingletonFactory("pool", ["appConfig", "logger"], (c, l) =>
 				node("pool", c, l),
 			)
@@ -430,9 +430,9 @@ export function createApplicationBuilder(
 				"waitlistService",
 				"eventBus",
 			)
-			.addSingleton("healthChecks", PoolHealthCheck, "probe", "pool")
-			.addSingleton("healthChecks", CacheHealthCheck, "probe", "cache")
-			.addSingleton("healthChecks", MailerHealthCheck, "probe", "mailer")
+			.addSingleton("healthChecks", PoolHealthCheck, ["probe", "pool"])
+			.addSingleton("healthChecks", CacheHealthCheck, ["probe", "cache"])
+			.addSingleton("healthChecks", MailerHealthCheck, ["probe", "mailer"])
 			// Consumers of the groups
 			.registerSingletonFactory(
 				"healthMonitor",
@@ -480,7 +480,7 @@ export function createApplicationBuilder(
 				node("guestMapper", i),
 			)
 			// Request scope
-			.registerScoped("requestContext", RequestContext, "probe", "clock")
+			.registerScoped("requestContext", RequestContext, ["probe", "clock"])
 			.registerScopedFactory("unitOfWork", ["pool", "requestContext"], (p, r) =>
 				node("unitOfWork", p, r),
 			)
@@ -489,12 +489,10 @@ export function createApplicationBuilder(
 				["requestContext", "staffService"],
 				(r, s) => node("currentUser", r, s),
 			)
-			.registerScopedInterface(
-				Authorization,
-				RequestAuthorization,
+			.registerScopedInterface(Authorization, RequestAuthorization, [
 				"probe",
 				"currentUser",
-			)
+			])
 			.registerScopedFactory(
 				"createReservation",
 				[

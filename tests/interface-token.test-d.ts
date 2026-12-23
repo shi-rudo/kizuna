@@ -91,10 +91,10 @@ const ValidatorService = interfaceToken<ValidatorContract>()("Validator");
 test("interface tokens infer interface registration keys and service types", () => {
 	const provider = new ContainerBuilder()
 		.registerSingleton("Logger", Logger)
-		.registerSingletonInterface(EmailService, SMTPEmailService, "Logger")
-		.registerScopedInterface(Cache, RedisCache, "Logger")
+		.registerSingletonInterface(EmailService, SMTPEmailService, ["Logger"])
+		.registerScopedInterface(Cache, RedisCache, ["Logger"])
 		.registerTransientInterface(ValidatorService, Validator)
-		.registerSingleton("EmailConsumer", EmailConsumer, EmailService)
+		.registerSingleton("EmailConsumer", EmailConsumer, [EmailService])
 		.build();
 
 	expectTypeOf(provider.get(EmailService)).toEqualTypeOf<EmailContract>();
@@ -193,9 +193,15 @@ test("interface token dependencies match implementation parameters", () => {
 		interfaceToken<ConsumerContract>()("TransientConsumer");
 
 	const provider = builder
-		.registerSingletonInterface(SingletonConsumer, Consumer, "Logger", "Config")
-		.registerScopedInterface(ScopedConsumer, Consumer, "Logger", "Config")
-		.registerTransientInterface(TransientConsumer, Consumer, "Logger", "Config")
+		.registerSingletonInterface(SingletonConsumer, Consumer, [
+			"Logger",
+			"Config",
+		])
+		.registerScopedInterface(ScopedConsumer, Consumer, ["Logger", "Config"])
+		.registerTransientInterface(TransientConsumer, Consumer, [
+			"Logger",
+			"Config",
+		])
 		.build();
 
 	expectTypeOf(
@@ -233,61 +239,61 @@ test("interface token dependencies match implementation parameters", () => {
 	const TransientMixed = interfaceToken<ConsumerContract>()("TransientMixed");
 	// biome-ignore format: Keep the expected TypeScript error on the next line.
 	// @ts-expect-error Every singleton constructor result must satisfy the token interface.
-	builder.registerSingletonInterface(SingletonMixed, MixedConsumer, "Logger");
+	builder.registerSingletonInterface(SingletonMixed, MixedConsumer, ["Logger"]);
 	// biome-ignore format: Keep the expected TypeScript error on the next line.
 	// @ts-expect-error Every scoped constructor result must satisfy the token interface.
-	builder.registerScopedInterface(ScopedMixed, MixedConsumer, "Logger");
+	builder.registerScopedInterface(ScopedMixed, MixedConsumer, ["Logger"]);
 	// biome-ignore format: Keep the expected TypeScript error on the next line.
 	// @ts-expect-error Every transient constructor result must satisfy the token interface.
-	builder.registerTransientInterface(TransientMixed, MixedConsumer, "Logger");
+	builder.registerTransientInterface(TransientMixed, MixedConsumer, ["Logger"]);
 
 	const SingletonInvalid =
 		interfaceToken<ConsumerContract>()("SingletonInvalid");
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Singleton dependencies reject unknown keys.
-	builder.registerSingletonInterface(SingletonInvalid, Consumer, "Logger", "Missing");
+	builder.registerSingletonInterface(SingletonInvalid, Consumer, ["Logger", "Missing"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Singleton dependencies reject the wrong service type.
-	builder.registerSingletonInterface(SingletonInvalid, Consumer, "Logger", "Logger");
+	builder.registerSingletonInterface(SingletonInvalid, Consumer, ["Logger", "Logger"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Singleton dependencies follow the constructor parameter order.
-	builder.registerSingletonInterface(SingletonInvalid, Consumer, "Config", "Logger");
+	builder.registerSingletonInterface(SingletonInvalid, Consumer, ["Config", "Logger"]);
 	// @ts-expect-error Singleton dependencies include every required parameter.
-	builder.registerSingletonInterface(SingletonInvalid, Consumer, "Logger");
+	builder.registerSingletonInterface(SingletonInvalid, Consumer, ["Logger"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Singleton dependencies reject additional keys.
-	builder.registerSingletonInterface(SingletonInvalid, Consumer, "Logger", "Config", "Config");
+	builder.registerSingletonInterface(SingletonInvalid, Consumer, ["Logger", "Config", "Config"]);
 
 	const ScopedInvalid = interfaceToken<ConsumerContract>()("ScopedInvalid");
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Scoped dependencies reject unknown keys.
-	builder.registerScopedInterface(ScopedInvalid, Consumer, "Logger", "Missing");
+	builder.registerScopedInterface(ScopedInvalid, Consumer, ["Logger", "Missing"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Scoped dependencies reject the wrong service type.
-	builder.registerScopedInterface(ScopedInvalid, Consumer, "Logger", "Logger");
+	builder.registerScopedInterface(ScopedInvalid, Consumer, ["Logger", "Logger"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Scoped dependencies follow the constructor parameter order.
-	builder.registerScopedInterface(ScopedInvalid, Consumer, "Config", "Logger");
+	builder.registerScopedInterface(ScopedInvalid, Consumer, ["Config", "Logger"]);
 	// @ts-expect-error Scoped dependencies include every required parameter.
-	builder.registerScopedInterface(ScopedInvalid, Consumer, "Logger");
+	builder.registerScopedInterface(ScopedInvalid, Consumer, ["Logger"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Scoped dependencies reject additional keys.
-	builder.registerScopedInterface(ScopedInvalid, Consumer, "Logger", "Config", "Config");
+	builder.registerScopedInterface(ScopedInvalid, Consumer, ["Logger", "Config", "Config"]);
 
 	const TransientInvalid =
 		interfaceToken<ConsumerContract>()("TransientInvalid");
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Transient dependencies reject unknown keys.
-	builder.registerTransientInterface(TransientInvalid, Consumer, "Logger", "Missing");
+	builder.registerTransientInterface(TransientInvalid, Consumer, ["Logger", "Missing"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Transient dependencies reject the wrong service type.
-	builder.registerTransientInterface(TransientInvalid, Consumer, "Logger", "Logger");
+	builder.registerTransientInterface(TransientInvalid, Consumer, ["Logger", "Logger"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Transient dependencies follow the constructor parameter order.
-	builder.registerTransientInterface(TransientInvalid, Consumer, "Config", "Logger");
+	builder.registerTransientInterface(TransientInvalid, Consumer, ["Config", "Logger"]);
 	// @ts-expect-error Transient dependencies include every required parameter.
-	builder.registerTransientInterface(TransientInvalid, Consumer, "Logger");
+	builder.registerTransientInterface(TransientInvalid, Consumer, ["Logger"]);
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Transient dependencies reject additional keys.
-	builder.registerTransientInterface(TransientInvalid, Consumer, "Logger", "Config", "Config");
+	builder.registerTransientInterface(TransientInvalid, Consumer, ["Logger", "Config", "Config"]);
 });

@@ -19,7 +19,7 @@ import {
 } from '@shirudo/kizuna';
 
 const builder = new ContainerBuilder()
-  .registerSingleton('userService', UserService, 'database' as never);
+  .registerSingleton('userService', UserService, ['database' as never]);
 
 try {
   builder.build();

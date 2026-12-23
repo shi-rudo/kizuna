@@ -422,7 +422,7 @@ describe("borrowSingletonFrom()", () => {
 		const borrowerBuilder = new ContainerBuilder()
 			.borrowSingletonFrom(source, "shared")
 			.registerScoped("repository", Repository)
-			.registerScoped("service", Service, "repository", "shared");
+			.registerScoped("service", Service, ["repository", "shared"]);
 		expect(borrowerBuilder.validate()).toEqual([]);
 		const borrower = borrowerBuilder.build({ rootScopedServices: "allow" });
 
@@ -472,7 +472,7 @@ describe("borrowSingletonFrom()", () => {
 		const borrower = new ContainerBuilder()
 			.borrowSingletonFrom(source, "shared")
 			.registerScoped("repository", Repository)
-			.registerScoped("service", Service, "repository", "shared")
+			.registerScoped("service", Service, ["repository", "shared"])
 			.build({ rootScopedServices: "allow" });
 
 		borrower.get("service");

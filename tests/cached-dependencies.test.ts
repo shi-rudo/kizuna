@@ -43,7 +43,7 @@ describe("dependencies of a cached service", () => {
 		resetCounters();
 		const container = new ContainerBuilder()
 			.registerTransient("connection", Connection)
-			.registerSingleton("repository", Repository, "connection")
+			.registerSingleton("repository", Repository, ["connection"])
 			.build();
 		container.get("repository");
 		container.get("repository");
@@ -57,7 +57,7 @@ describe("dependencies of a cached service", () => {
 		resetCounters();
 		const container = new ContainerBuilder()
 			.registerTransient("connection", Connection)
-			.registerScoped("repository", Repository, "connection")
+			.registerScoped("repository", Repository, ["connection"])
 			.build();
 		const scope = container.startScope();
 		scope.get("repository");
@@ -71,7 +71,7 @@ describe("dependencies of a cached service", () => {
 		resetCounters();
 		const container = new ContainerBuilder()
 			.registerTransient("connection", Connection)
-			.registerSingleton("repository", Repository, "connection")
+			.registerSingleton("repository", Repository, ["connection"])
 			.build();
 		const scope = container.startScope();
 		const pending = container.disposeAsync();
@@ -90,7 +90,7 @@ describe("dependencies of a cached service", () => {
 				current.dispose();
 				return new Connection();
 			})
-			.registerSingleton("repository", Repository, "connection")
+			.registerSingleton("repository", Repository, ["connection"])
 			.build();
 
 		const error = captureError(() => container.get("repository"));
@@ -106,7 +106,7 @@ describe("dependencies of a cached service", () => {
 				current.dispose();
 				return new Connection();
 			})
-			.registerTransient("repository", Repository, "connection")
+			.registerTransient("repository", Repository, ["connection"])
 			.build();
 
 		const error = captureError(() => container.get("repository"));
@@ -123,8 +123,8 @@ describe("dependencies of a cached service", () => {
 				pending = current.disposeAsync();
 				return new Connection();
 			})
-			.registerTransient("repository", Repository, "connection")
-			.registerSingleton("service", Service, "repository")
+			.registerTransient("repository", Repository, ["connection"])
+			.registerSingleton("service", Service, ["repository"])
 			.build();
 
 		const error = captureError(() => container.get("repository"));
@@ -145,7 +145,7 @@ describe("dependencies of a cached service", () => {
 				}
 				return new Connection();
 			})
-			.registerSingleton("repository", Repository, "connection")
+			.registerSingleton("repository", Repository, ["connection"])
 			.build();
 		const scope = root.startScope();
 

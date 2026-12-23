@@ -170,42 +170,39 @@ test("constructor dependency keys match parameter types and positions", () => {
 		.registerSingleton("config", Config);
 
 	const provider = builder
-		.registerSingleton("singleton", Consumer, "logger", "config")
-		.registerScoped("scoped", Consumer, "logger", "config")
-		.registerTransient("transient", Consumer, "logger", "config")
+		.registerSingleton("singleton", Consumer, ["logger", "config"])
+		.registerScoped("scoped", Consumer, ["logger", "config"])
+		.registerTransient("transient", Consumer, ["logger", "config"])
 		.build();
 
 	expectTypeOf(provider.get("singleton")).toEqualTypeOf<Consumer>();
 	expectTypeOf(provider.get("scoped")).toEqualTypeOf<Consumer>();
 	expectTypeOf(provider.get("transient")).toEqualTypeOf<Consumer>();
 
-	builder.registerSingleton<"explicit", typeof Consumer>(
-		"explicit",
-		Consumer,
+	builder.registerSingleton<"explicit", typeof Consumer>("explicit", Consumer, [
 		"logger",
 		"config",
-	);
+	]);
 	// @ts-expect-error The second generic argument is the constructor type, not its instance type.
 	builder.registerSingleton<"old-explicit", Consumer>(
 		"old-explicit",
 		Consumer,
-		"logger",
-		"config",
+		["logger", "config"],
 	);
 
 	// @ts-expect-error Unknown dependency keys must not compile.
-	builder.registerSingleton("unknown", Consumer, "logger", "missing");
+	builder.registerSingleton("unknown", Consumer, ["logger", "missing"]);
 	// @ts-expect-error Dependency keys must follow the constructor parameter order.
-	builder.registerSingleton("wrong-order", Consumer, "config", "logger");
+	builder.registerSingleton("wrong-order", Consumer, ["config", "logger"]);
 	// @ts-expect-error Every required constructor parameter needs a dependency key.
-	builder.registerSingleton("missing", Consumer, "logger");
+	builder.registerSingleton("missing", Consumer, ["logger"]);
 	// @ts-expect-error Zero-argument constructors reject extra dependency keys.
-	builder.registerSingleton("extra", Logger, "config");
+	builder.registerSingleton("extra", Logger, ["config"]);
 
 	// @ts-expect-error Scoped registrations reject the wrong dependency type.
-	builder.registerScoped("wrong-scoped", Consumer, "logger", "logger");
+	builder.registerScoped("wrong-scoped", Consumer, ["logger", "logger"]);
 	// @ts-expect-error Transient registrations reject the wrong dependency type.
-	builder.registerTransient("wrong-transient", Consumer, "config", "config");
+	builder.registerTransient("wrong-transient", Consumer, ["config", "config"]);
 });
 
 test("constructor overloads accept every declared parameter tuple", () => {
@@ -215,9 +212,9 @@ test("constructor overloads accept every declared parameter tuple", () => {
 		.registerSingleton("feature", Feature);
 
 	const provider = builder
-		.registerSingleton("logger-overload", OverloadedConsumer, "logger")
-		.registerSingleton("config-overload", OverloadedConsumer, "config")
-		.registerSingleton("variant", VariantService, "logger")
+		.registerSingleton("logger-overload", OverloadedConsumer, ["logger"])
+		.registerSingleton("config-overload", OverloadedConsumer, ["config"])
+		.registerSingleton("variant", VariantService, ["logger"])
 		.build();
 
 	expectTypeOf(
@@ -231,7 +228,9 @@ test("constructor overloads accept every declared parameter tuple", () => {
 	>();
 
 	// @ts-expect-error No constructor overload accepts Feature.
-	builder.registerSingleton("invalid-overload", OverloadedConsumer, "feature");
+	builder.registerSingleton("invalid-overload", OverloadedConsumer, [
+		"feature",
+	]);
 });
 
 test("constructor dependency checks accept overloads beyond the former limit", () => {
@@ -244,16 +243,12 @@ test("constructor dependency checks accept overloads beyond the former limit", (
 		}));
 
 	const provider = builder
-		.registerSingleton(
-			"first-overload",
-			ElevenOverloadConsumer,
+		.registerSingleton("first-overload", ElevenOverloadConsumer, [
 			"first-dependency",
-		)
-		.registerSingleton(
-			"last-overload",
-			ElevenOverloadConsumer,
+		])
+		.registerSingleton("last-overload", ElevenOverloadConsumer, [
 			"last-dependency",
-		)
+		])
 		.build();
 
 	expectTypeOf(
@@ -276,14 +271,14 @@ test("optional and rest constructor parameters keep their tuple semantics", () =
 	const builder = new ContainerBuilder().registerSingleton("logger", Logger);
 
 	builder.registerSingleton("optional-empty", OptionalConsumer);
-	builder.registerSingleton("optional-value", OptionalConsumer, "logger");
+	builder.registerSingleton("optional-value", OptionalConsumer, ["logger"]);
 	builder.registerSingleton("rest-empty", RestConsumer);
-	builder.registerSingleton("rest-values", RestConsumer, "logger", "logger");
+	builder.registerSingleton("rest-values", RestConsumer, ["logger", "logger"]);
 
 	// @ts-expect-error Optional parameters still reject incompatible services.
-	builder.registerSingleton("optional-wrong", OptionalConsumer, "missing");
+	builder.registerSingleton("optional-wrong", OptionalConsumer, ["missing"]);
 	// @ts-expect-error Every rest dependency must match the rest parameter type.
-	builder.registerSingleton("rest-wrong", RestConsumer, "logger", "missing");
+	builder.registerSingleton("rest-wrong", RestConsumer, ["logger", "missing"]);
 });
 
 test("constructor-based multi-registrations use the same dependency checks", () => {
@@ -291,14 +286,14 @@ test("constructor-based multi-registrations use the same dependency checks", () 
 		.registerSingleton("logger", Logger)
 		.registerSingleton("config", Config);
 
-	builder.addSingleton("consumers", Consumer, "logger", "config");
-	builder.addScoped("consumers", Consumer, "logger", "config");
-	builder.addTransient("consumers", Consumer, "logger", "config");
+	builder.addSingleton("consumers", Consumer, ["logger", "config"]);
+	builder.addScoped("consumers", Consumer, ["logger", "config"]);
+	builder.addTransient("consumers", Consumer, ["logger", "config"]);
 
 	// @ts-expect-error Singleton multi-registrations reject the wrong order.
-	builder.addSingleton("bad-singletons", Consumer, "config", "logger");
+	builder.addSingleton("bad-singletons", Consumer, ["config", "logger"]);
 	// @ts-expect-error Scoped multi-registrations reject missing dependencies.
-	builder.addScoped("bad-scoped", Consumer, "logger");
+	builder.addScoped("bad-scoped", Consumer, ["logger"]);
 	// @ts-expect-error Transient multi-registrations reject unknown dependencies.
-	builder.addTransient("bad-transients", Consumer, "logger", "missing");
+	builder.addTransient("bad-transients", Consumer, ["logger", "missing"]);
 });

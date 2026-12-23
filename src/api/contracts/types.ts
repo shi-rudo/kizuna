@@ -150,11 +150,11 @@ export interface TypeSafeRegistrar<TRegistry extends ServiceRegistry, T> {
 	/**
 	 * Use a constructor function to create the service.
 	 * @param constructor - The constructor function
-	 * @param dependencies - Optional dependency keys
+	 * @param dependencies - An optional array of dependency keys
 	 */
 	useType<TCtor extends new (...args: any[]) => T>(
 		constructorType: TCtor,
-		...dependencies: string[]
+		...dependencies: unknown[]
 	): void;
 
 	/**

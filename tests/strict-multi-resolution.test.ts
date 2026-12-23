@@ -72,7 +72,7 @@ describe("strict single and multi resolution", () => {
 		const container = new ContainerBuilder()
 			.addSingleton("handlers", HandlerA)
 			.addSingleton("handlers", HandlerB)
-			.registerSingleton("bus", EventBus, "handlers")
+			.registerSingleton("bus", EventBus, ["handlers"])
 			.build();
 
 		const bus = container.get("bus");
@@ -84,7 +84,7 @@ describe("strict single and multi resolution", () => {
 	it("injects scoped multi-registrations from the current scope", () => {
 		const container = new ContainerBuilder()
 			.addScoped("handlers", HandlerA)
-			.registerScoped("bus", EventBus, "handlers")
+			.registerScoped("bus", EventBus, ["handlers"])
 			.build({ rootScopedServices: "allow" });
 		const scope = container.startScope();
 

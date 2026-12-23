@@ -1647,7 +1647,7 @@ describe("a transient service that a consumer looks up after its creation", () =
 				? base.registerTransientFactory("client", ["registry"], (registry) => ({
 						pool: registry.pool(),
 					}))
-				: base.registerTransient("client", Client, "registry");
+				: base.registerTransient("client", Client, ["registry"]);
 		const container = withClient
 			.registerSingletonFactory("outbox", (current) => {
 				current.get("client");

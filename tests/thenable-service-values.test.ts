@@ -299,7 +299,7 @@ describe("an instance of a registered class that has a then method", () => {
 		}
 		const container = new ContainerBuilder()
 			.registerSingletonFactory("db", async () => new Db())
-			.registerSingleton("forward", Forward, "db")
+			.registerSingleton("forward", Forward, ["db"])
 			.build();
 
 		await container.get("forward");

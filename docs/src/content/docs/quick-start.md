@@ -59,8 +59,8 @@ class UserService {
 // Register services with inferred registry types
 const container = new ContainerBuilder()
   .registerSingleton('logger', Logger)                      // Type: Logger ✨
-  .registerSingleton('db', DatabaseService, 'logger')       // Typed dependency key
-  .registerScoped('userService', UserService, 'db', 'logger')
+  .registerSingleton('db', DatabaseService, ['logger'])     // Typed dependency key
+  .registerScoped('userService', UserService, ['db', 'logger'])
   .build();
 
 // Resolve a scoped service from a scope, for example one scope per request
@@ -70,8 +70,8 @@ const user = userService.getUser('123');
 scope.dispose();
 ```
 
-The names after the class are dependency keys. The first key provides the first
-constructor parameter, the second key provides the second one.
+The array after the class contains the dependency keys. The first key provides
+the first constructor parameter, the second key provides the second one.
 
 A scoped service has one value for each scope. The root container that
 `build()` returns rejects it with a `ScopeRequiredError`. Read
@@ -84,8 +84,8 @@ Pass a diagnostics listener to `build()`, and dispose the container at shutdown:
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('logger', Logger)
-  .registerSingleton('db', DatabaseService, 'logger')
-  .registerScoped('userService', UserService, 'db', 'logger')
+  .registerSingleton('db', DatabaseService, ['logger'])
+  .registerScoped('userService', UserService, ['db', 'logger'])
   .build({
     diagnostics: {
       // The level is 'error', 'warn', or 'debug'.

@@ -59,7 +59,7 @@ function createTestContainer() {
   return new ContainerBuilder()
     .registerSingleton('Logger', MockLogger)
     .registerSingleton('Database', MockDatabase)
-    .registerScoped('UserService', UserService, 'Database', 'Logger')
+    .registerScoped('UserService', UserService, ['Database', 'Logger'])
     .build();
 }
 

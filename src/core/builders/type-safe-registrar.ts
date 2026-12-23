@@ -29,7 +29,7 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 
 	useType<TCtor extends new (...args: any[]) => T>(
 		constructorType: TCtor,
-		...dependencies: string[]
+		...dependencies: unknown[]
 	): void {
 		if (typeof constructorType !== "function") {
 			throw new InvalidRegistrationError(
@@ -37,7 +37,14 @@ export class TypeSafeRegistrarImpl<TRegistry extends ServiceRegistry, T>
 				`Service '${this.serviceName}' needs a class`,
 			);
 		}
-		this.useFactory(dependencies, (...args: any[]) =>
+		const [keys = []] = dependencies;
+		if (!Array.isArray(keys) || dependencies.length > 1) {
+			throw new InvalidRegistrationError(
+				this.serviceName,
+				`Service '${this.serviceName}' needs its dependency keys in one array`,
+			);
+		}
+		this.useFactory(keys, (...args: any[]) =>
 			markConstructed(new constructorType(...args), constructorType),
 		);
 	}

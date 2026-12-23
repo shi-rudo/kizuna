@@ -69,7 +69,7 @@ class UserRepository {
 
 const container = new ContainerBuilder()
   .registerSingleton('logger', Logger)
-  .registerScoped('userRepository', UserRepository, 'logger')
+  .registerScoped('userRepository', UserRepository, ['logger'])
   .build(); // Validates the dependency graph.
 
 const scope = container.startScope();
@@ -86,8 +86,8 @@ await container.disposeAsync(); // At application shutdown.
 
 | Need | Registration |
 | --- | --- |
-| A class with constructor dependencies | `registerSingleton(key, Class, ...dependencyKeys)`, also `registerScoped` and `registerTransient` |
-| Resolve an abstraction | `interfaceToken<T>()('key')` with `registerSingletonInterface(token, Class, ...dependencyKeys)`, also the scoped and transient variants |
+| A class with constructor dependencies | `registerSingleton(key, Class, [dependencyKeys])`, also `registerScoped` and `registerTransient` |
+| Resolve an abstraction | `interfaceToken<T>()('key')` with `registerSingletonInterface(token, Class, [dependencyKeys])`, also the scoped and transient variants |
 | Runtime logic, configuration, or primitives | `registerSingletonFactory(key, [dependencyKeys], (...values) => value)`, also the scoped and transient variants |
 | Several implementations under one key | `addSingleton()`, `addScoped()`, `addTransient()`, or an `add*Factory()` method, resolved with `getAll(key)` |
 | A singleton that another root container owns | `borrowSingletonFrom(source, key)` |
@@ -107,6 +107,9 @@ each value, including a borrowed singleton.
 
 - Pass a string key as the first argument of every registration method. No
   overload accepts only a class.
+- Put the dependency keys of a class in one array after the class, in the order
+  of the constructor parameters: `registerScoped('userService', UserService,
+  ['db', 'logger'])`. Separate key arguments do not compile.
 - Do not add decorators. `@Injectable` and `@Inject` do not exist.
 - Prefer constructor registration. Use a factory only when construction needs
   runtime logic. Put its dependency keys in an array before the factory, so

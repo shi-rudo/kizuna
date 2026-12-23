@@ -132,7 +132,7 @@ describe("a singleton that resolves a scoped service", () => {
 	it("is rejected for a declared constructor dependency when validation is deferred", () => {
 		const root = new ContainerBuilder()
 			.registerScoped("requestContext", RequestContext)
-			.registerSingleton("orderService", OrderService, "requestContext")
+			.registerSingleton("orderService", OrderService, ["requestContext"])
 			.build({ validation: "deferred" });
 		const scope = root.startScope();
 

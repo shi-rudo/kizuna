@@ -17,7 +17,7 @@ const Cache = interfaceToken<ICache>()('cache');
 
 new ContainerBuilder()
   .registerSingleton('logger', Logger)
-  .registerSingletonInterface(Cache, RedisCache, 'logger')
+  .registerSingletonInterface(Cache, RedisCache, ['logger'])
   .registerSingletonFactory('config', () => loadConfig())
 ```
 
@@ -41,8 +41,8 @@ container.dispose(); // pool.dispose() is called automatically if it exists
 const Transaction = interfaceToken<ITransaction>()('tx');
 
 new ContainerBuilder()
-  .registerScoped('userService', UserService, 'logger')
-  .registerScopedInterface(Transaction, DbTransaction, 'pool')
+  .registerScoped('userService', UserService, ['logger'])
+  .registerScopedInterface(Transaction, DbTransaction, ['pool'])
   .registerScopedFactory('requestId', () => crypto.randomUUID())
 ```
 
@@ -59,7 +59,7 @@ new ContainerBuilder()
 ## Transient
 
 ```typescript
-.registerTransient('commandHandler', CommandHandler, 'logger')
+.registerTransient('commandHandler', CommandHandler, ['logger'])
 .registerTransientFactory('timestamp', () => Date.now())
 ```
 
@@ -89,7 +89,7 @@ A **captive dependency** occurs when a long-lived service depends on a short-liv
 // BUG: singleton captures the first scope's RequestContext
 new ContainerBuilder()
   .registerScoped('requestContext', RequestContext)
-  .registerSingleton('userService', UserService, 'requestContext')
+  .registerSingleton('userService', UserService, ['requestContext'])
   .build();
 ```
 

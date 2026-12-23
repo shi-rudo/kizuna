@@ -44,7 +44,7 @@ const container = new ContainerBuilder()
   .registerSingleton('Logger', Logger)
 
   // Constructor-based multi-registration with dependencies
-  .addSingleton('middleware', AuthMiddleware, 'Logger')
+  .addSingleton('middleware', AuthMiddleware, ['Logger'])
   .addSingleton('middleware', LoggingMiddleware)
 
   // Factory-based multi-registration
@@ -69,7 +69,7 @@ class EventBus {
 const container = new ContainerBuilder()
   .addSingleton('handlers', HandlerA)
   .addSingleton('handlers', HandlerB)
-  .registerSingleton('bus', EventBus, 'handlers') // receives [HandlerA, HandlerB]
+  .registerSingleton('bus', EventBus, ['handlers']) // receives [HandlerA, HandlerB]
   .registerSingletonFactory('count', ['handlers'], (handlers) => handlers.length)
   .build();
 ```

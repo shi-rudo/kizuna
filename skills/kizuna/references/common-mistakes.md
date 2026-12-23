@@ -53,7 +53,7 @@ Wrong:
 
 ```typescript
 const container = new ContainerBuilder()
-  .registerSingleton('userService', UserService, 'database' as never)
+  .registerSingleton('userService', UserService, ['database' as never])
   .build({ validation: 'deferred' });
 ```
 
@@ -62,7 +62,7 @@ Correct:
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('database', Database)
-  .registerSingleton('userService', UserService, 'database')
+  .registerSingleton('userService', UserService, ['database'])
   .build();
 ```
 
@@ -84,7 +84,7 @@ Wrong:
 ```typescript
 new ContainerBuilder()
   .registerScoped('requestContext', RequestContext)
-  .registerSingleton('userService', UserService, 'requestContext')
+  .registerSingleton('userService', UserService, ['requestContext'])
   .build();
 ```
 
@@ -93,7 +93,7 @@ Correct:
 ```typescript
 new ContainerBuilder()
   .registerScoped('requestContext', RequestContext)
-  .registerScoped('userService', UserService, 'requestContext')
+  .registerScoped('userService', UserService, ['requestContext'])
   .build();
 ```
 
@@ -161,7 +161,7 @@ Wrong:
 Correct:
 
 ```typescript
-.registerSingleton('userService', UserService, 'database', 'logger')
+.registerSingleton('userService', UserService, ['database', 'logger'])
 ```
 
 Constructor registration is shorter and gives Kizuna the dependency list.
@@ -270,7 +270,7 @@ class UserService {
 }
 
 new ContainerBuilder()
-  .registerSingleton('userService', UserService, 'database')
+  .registerSingleton('userService', UserService, ['database'])
   .build();
 ```
 
@@ -374,7 +374,7 @@ Correct:
 // All registration methods require a lifecycle prefix
 const Database = interfaceToken<IDatabase>()('db');
 new ContainerBuilder()
-  .registerSingletonInterface(Database, PostgresDatabase, 'logger')
+  .registerSingletonInterface(Database, PostgresDatabase, ['logger'])
   .registerSingletonFactory('config', () => ({ port: 3000 }))
 
 // Scopes are read-only — use scoped factories for per-request values
@@ -556,7 +556,7 @@ class Repository {
 
 new ContainerBuilder()
   .registerSingletonFactory('db', async () => connect())
-  .registerSingleton('repository', Repository, 'db')
+  .registerSingleton('repository', Repository, ['db'])
 ```
 
 Correct:

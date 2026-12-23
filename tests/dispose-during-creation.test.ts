@@ -139,7 +139,7 @@ describe("a factory that calls disposeAsync() on its own container", () => {
 				pending = current.disposeAsync();
 				return Object.assign(new Logger(), { dispose: cleanup });
 			})
-			.registerSingleton("consumer", Consumer, "logger")
+			.registerSingleton("consumer", Consumer, ["logger"])
 			.build();
 
 		const error = captureError(() => container.get("logger"));
@@ -322,7 +322,7 @@ describe("a factory that calls disposeAsync() on its own container", () => {
 						rejectConnection = reject;
 					}),
 			)
-			.registerSingleton("repository", Repository, "connection")
+			.registerSingleton("repository", Repository, ["connection"])
 			.build();
 		container.get("connection").catch(() => undefined);
 		container.get("repository");
@@ -387,7 +387,7 @@ describe("a closed container", () => {
 	it("rejects a root singleton in a live scope once root disposal starts", async () => {
 		const container = new ContainerBuilder()
 			.registerSingleton("logger", Logger)
-			.registerSingleton("consumer", Consumer, "logger")
+			.registerSingleton("consumer", Consumer, ["logger"])
 			.build();
 		const scope = container.startScope();
 		scope.get("logger");
@@ -408,7 +408,7 @@ describe("a closed container", () => {
 			.build();
 		const borrower = new ContainerBuilder()
 			.borrowSingletonFrom(source, "logger")
-			.registerSingleton("consumer", Consumer, "logger")
+			.registerSingleton("consumer", Consumer, ["logger"])
 			.build();
 		const scope = borrower.startScope();
 		scope.get("logger");

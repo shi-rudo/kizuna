@@ -15,7 +15,7 @@ describe("structured container validation", () => {
 
 	it("reports a missing dependency with a stable code and path", () => {
 		const issues = new ContainerBuilder()
-			.registerSingleton("consumer", Consumer, "missing" as never)
+			.registerSingleton("consumer", Consumer, ["missing" as never])
 			.validate();
 
 		expect(issues).toEqual([
@@ -56,8 +56,8 @@ describe("structured container validation", () => {
 		}
 
 		const cycleIssues = new ContainerBuilder()
-			.registerSingleton("a", A, "b" as never)
-			.registerSingleton("b", B, "a")
+			.registerSingleton("a", A, ["b" as never])
+			.registerSingleton("b", B, ["a"])
 			.validate();
 
 		expect(cycleIssues).toContainEqual(
@@ -70,8 +70,8 @@ describe("structured container validation", () => {
 
 		const captiveIssues = new ContainerBuilder()
 			.registerScoped("leaf", Leaf)
-			.registerTransient("bridge", Consumer, "leaf")
-			.registerSingleton("root", Consumer, "bridge")
+			.registerTransient("bridge", Consumer, ["leaf"])
+			.registerSingleton("root", Consumer, ["bridge"])
 			.validate();
 
 		expect(captiveIssues).toContainEqual(
@@ -87,9 +87,9 @@ describe("structured container validation", () => {
 	it("omits registration indexes from issues about single registrations", () => {
 		const issues = new ContainerBuilder()
 			.registerScoped("scoped", Leaf)
-			.registerSingleton("captor", Consumer, "scoped")
-			.registerSingleton("first", Consumer, "second" as never)
-			.registerSingleton("second", Consumer, "first")
+			.registerSingleton("captor", Consumer, ["scoped"])
+			.registerSingleton("first", Consumer, ["second" as never])
+			.registerSingleton("second", Consumer, ["first"])
 			.validate();
 
 		expect(issues).toStrictEqual([
@@ -141,7 +141,7 @@ describe("structured container validation", () => {
 		const builder = new ContainerBuilder().registerSingleton(
 			"consumer",
 			Consumer,
-			"missing" as never,
+			["missing" as never],
 		);
 
 		expect(() => builder.build()).toThrow(
@@ -162,7 +162,7 @@ describe("structured container validation", () => {
 		const builder = new ContainerBuilder().registerSingleton(
 			"consumer",
 			Consumer,
-			"leaf" as never,
+			["leaf" as never],
 		);
 
 		expect(() => builder.build()).toThrow();
@@ -174,7 +174,7 @@ describe("structured container validation", () => {
 
 	it("allows validation to be deferred explicitly", () => {
 		const container = new ContainerBuilder()
-			.registerSingleton("consumer", Consumer, "missing" as never)
+			.registerSingleton("consumer", Consumer, ["missing" as never])
 			.build({ validation: "deferred" });
 
 		expect(() => container.get("consumer")).toThrow(
@@ -190,7 +190,7 @@ describe("structured container validation", () => {
 		const validate = () =>
 			new ContainerBuilder()
 				.registerSingleton("leaf", Leaf)
-				.registerSingleton("consumer", RuntimeConsumer, "leaf")
+				.registerSingleton("consumer", RuntimeConsumer, ["leaf"])
 				.validate();
 
 		expect(validate()).toEqual([]);

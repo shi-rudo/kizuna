@@ -6,8 +6,8 @@ Kizuna has two registration modes: **single-registration** (`register*`) and **m
 
 | Situation | Pattern | Example |
 | --- | --- | --- |
-| Class with constructor dependencies | Constructor | `registerSingleton('svc', Svc, 'dep1', 'dep2')` |
-| Resolved type must be an interface or abstraction | Interface | `registerSingletonInterface(Foo, FooImpl, 'dep')` |
+| Class with constructor dependencies | Constructor | `registerSingleton('svc', Svc, ['dep1', 'dep2'])` |
+| Resolved type must be an interface or abstraction | Interface | `registerSingletonInterface(Foo, FooImpl, ['dep'])` |
 | Needs runtime logic, returns primitive, or needs the container | Factory | `registerSingletonFactory('cfg', (p) => ({ ... }))` |
 | Multiple implementations under one key | Multi-reg | `addSingleton('plugins', PluginA)` then `addSingleton('plugins', PluginB)` |
 | Singleton owned by another container | Borrow | `borrowSingletonFrom(shared, 'logger')` |
@@ -16,8 +16,8 @@ Kizuna has two registration modes: **single-registration** (`register*`) and **m
 
 ## Constructor registration
 
-The most common pattern uses trailing dependency keys. TypeScript matches each
-key type with the constructor parameter at the same position.
+The most common pattern puts the dependency keys in one array after the class.
+TypeScript matches each key type with the constructor parameter at the same position.
 
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';
@@ -33,7 +33,7 @@ class UserService {
 const container = new ContainerBuilder()
   .registerSingleton('logger', Logger)
   .registerSingleton('config', AppConfig)
-  .registerScoped('userService', UserService, 'logger', 'config')
+  .registerScoped('userService', UserService, ['logger', 'config'])
   .build();
 ```
 
@@ -61,7 +61,7 @@ const Cache = interfaceToken<ICache>()('cache');
 
 const container = new ContainerBuilder()
   .registerSingleton('logger', Logger)
-  .registerSingletonInterface(Cache, RedisCache, 'logger')
+  .registerSingletonInterface(Cache, RedisCache, ['logger'])
   .build();
 
 const cache = container.get(Cache); // Type: ICache (not RedisCache)
@@ -156,7 +156,7 @@ const sharedContainer = new ContainerBuilder()
 const domainContainer = new ContainerBuilder()
   .borrowSingletonFrom(sharedContainer, 'logger')
   .borrowSingletonFrom(sharedContainer, Metrics)
-  .registerScoped('userService', UserService, 'logger', Metrics)
+  .registerScoped('userService', UserService, ['logger', Metrics])
   .build();
 ```
 
@@ -179,7 +179,7 @@ registrations above it.
 ```typescript
 const bookingModule = (
   builder: ContainerBuilder<{ logger: Logger; clock: Clock }>,
-) => builder.registerScoped('bookingService', BookingService, 'logger', 'clock');
+) => builder.registerScoped('bookingService', BookingService, ['logger', 'clock']);
 
 const container = new ContainerBuilder()
   .registerSingleton('logger', ConsoleLogger)
@@ -269,8 +269,8 @@ All methods return the same `ContainerBuilder`, not a copy, with an updated type
 ```typescript
 const builder = new ContainerBuilder()
   .registerSingleton('logger', Logger)
-  .registerSingleton('database', DatabaseService, 'logger')
-  .registerScoped('userService', UserService, 'database', 'logger');
+  .registerSingleton('database', DatabaseService, ['logger'])
+  .registerScoped('userService', UserService, ['database', 'logger']);
 
 builder.getRegisteredServiceNames(); // ['logger', 'database', 'userService']
 builder.isRegistered('database'); // true

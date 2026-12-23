@@ -21,9 +21,9 @@ const base = new ContainerBuilder()
 	.registerSingletonFactory("name", () => "name");
 
 base.registerSingleton("none", Fan);
-base.registerSingleton("fan", Fan, "logger", "logger");
-base.registerScoped("generic", GenericFan, "logger");
-base.addTransient("handlers", Fan, "logger");
+base.registerSingleton("fan", Fan, ["logger", "logger"]);
+base.registerScoped("generic", GenericFan, ["logger"]);
+base.addTransient("handlers", Fan, ["logger"]);
 
 // @ts-expect-error The key holds a string, not a Logger.
-base.registerSingleton("wrong", Fan, "name");
+base.registerSingleton("wrong", Fan, ["name"]);

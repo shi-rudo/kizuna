@@ -93,8 +93,8 @@ const builder = new ContainerBuilder()
     .registerScoped(
         "EmailService",
         EmailService,
-        "Logger",
-        "MailService",
+        ["Logger",
+        "MailService"],
     );
 
 const issues = builder.validate();
