@@ -1572,6 +1572,7 @@ It also exports these public types:
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
 - `DisposeAsyncOptions`
+- `DisposalMode`
 - `DisposalSignal`
 - `ServiceLifetime`
 - `DiagnosticListener`

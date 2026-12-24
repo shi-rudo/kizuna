@@ -37,7 +37,11 @@
  * @packageDocumentation
  */
 
-export type { DisposalSignal, ServiceLifetime } from "../core/contracts.js";
+export type {
+	DisposalMode,
+	DisposalSignal,
+	ServiceLifetime,
+} from "../core/contracts.js";
 export type {
 	ContainerBuiltEvent,
 	ContainerDisposedEvent,

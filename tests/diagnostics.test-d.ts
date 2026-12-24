@@ -3,6 +3,7 @@ import {
 	type DiagnosticEvent,
 	type DiagnosticLevel,
 	type DiagnosticsOptions,
+	type DisposalMode,
 	type DisposalOperation,
 	type DisposeAsyncOptions,
 	type ServiceLifetime,
@@ -71,8 +72,9 @@ const listener = (event: DiagnosticEvent): void => {
 	}
 	if (event.code === "CONTAINER_DISPOSED") {
 		const container: "root" | "scope" = event.container;
+		const mode: DisposalMode = event.mode;
 		const failureCount: number = event.failureCount;
-		void [container, failureCount];
+		void [container, mode, failureCount];
 	}
 	// @ts-expect-error Only some events have a service key.
 	void event.serviceKey;

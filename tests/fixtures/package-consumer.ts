@@ -30,6 +30,8 @@ export const failedLifetimes = (error: Kizuna.DisposalError) =>
 	error.failures.map((failure) => failure.lifetime);
 export const createdLifetime = (event: Kizuna.ServiceCreatedEvent) =>
 	event.lifetime;
+export const disposalMode = (event: Kizuna.ContainerDisposedEvent) =>
+	event.mode;
 
 borrower.dispose();
 container.dispose();
