@@ -50,9 +50,9 @@ export type RegisteredInterfaceToken<TRegistry, TToken> = TToken &
 		: never);
 
 /** Creates a type-safe interface token with one fixed string key. */
-export function interfaceToken<TInterface>() {
-	return <const K extends string>(
-		key: LiteralServiceKey<K>,
-	): InterfaceToken<TInterface, K> =>
+export function interfaceToken<TInterface>(): <const K extends string>(
+	key: LiteralServiceKey<K>,
+) => InterfaceToken<TInterface, K> {
+	return <const K extends string>(key: LiteralServiceKey<K>) =>
 		key as unknown as InterfaceToken<TInterface, K>;
 }
