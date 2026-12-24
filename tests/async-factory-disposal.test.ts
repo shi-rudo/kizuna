@@ -137,12 +137,12 @@ describe("async factory value disposal", () => {
 			.registerSingletonFactory("service", () => factoryResult.promise)
 			.build();
 
-		container.get("service");
+		const service = container.get("service");
 
 		expect(() => container.dispose()).toThrow(DisposalError);
 		factoryResult.reject(new Error("factory failed after disposal"));
 
-		await nextTurn();
+		await expect(service).rejects.toThrow("factory failed after disposal");
 	});
 
 	it("ignores a resolved value without cleanup hooks", async () => {

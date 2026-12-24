@@ -1912,4 +1912,30 @@ describe("a transient service that a consumer looks up after its creation", () =
 			"a:end",
 		]);
 	});
+
+	it("starts independent cleanups of a scope in registration order", async () => {
+		const log: string[] = [];
+		const service = (name: string) => ({ dispose: () => void log.push(name) });
+		let throughLink = true;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("first", () => service("first"))
+			.registerScopedFactory("second", () => service("second"))
+			.registerScopedFactory("link", ["first"], () => ({}))
+			.registerScopedFactory("consumer", (container) => {
+				container.get("second");
+				if (throughLink) container.get("link");
+				return service("consumer");
+			})
+			.build();
+		root.startScope().get("consumer");
+		throughLink = false;
+		// This scope reaches "first" only through "link", which it did not create.
+		const scope = root.startScope();
+		scope.get("first");
+		scope.get("consumer");
+
+		await scope.disposeAsync();
+
+		expect(log).toEqual(["consumer", "first", "second"]);
+	});
 });

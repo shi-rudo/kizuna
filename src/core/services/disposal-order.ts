@@ -1,4 +1,5 @@
 import type { DisposalSignal } from "../contracts.js";
+import { appendTo } from "./append-to.js";
 import { createAsyncTaskRunner } from "./async-task-runner.js";
 import { findStronglyConnectedComponents } from "./strongly-connected-components.js";
 
@@ -118,13 +119,7 @@ export function createDisposalPlan(
 ): DisposalPlan {
 	const indicesByKey = new Map<string, number[]>();
 	registrationOrder.forEach((node, index) => {
-		const key = node.getName();
-		const indices = indicesByKey.get(key);
-		if (indices) {
-			indices.push(index);
-		} else {
-			indicesByKey.set(key, [index]);
-		}
+		appendTo(indicesByKey, node.getName(), index);
 	});
 
 	const edges: number[][] = registrationOrder.map(() => []);
@@ -172,30 +167,27 @@ export function createDisposalPlan(
 			}
 		}
 	});
-	// A declared key is already an edge; only a new edge can close a cycle.
 	const observedEdges: number[][] = [];
-	for (const [consumerIndex, dependencyKey] of preferred) {
+	const observe = (consumerIndex: number, dependencyKey: string): void => {
 		for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
+			// A declared key is already an edge; only a new edge can close a cycle.
 			if (!edges[consumerIndex].includes(dependencyIndex)) {
 				observedEdges.push([consumerIndex, dependencyIndex]);
 			}
 		}
+	};
+	for (const [consumerIndex, dependencyKey] of preferred) {
+		observe(consumerIndex, dependencyKey);
 	}
-	const collectObservedEdges = (transient: boolean): void =>
+	for (const transient of [false, true]) {
 		registrationOrder.forEach((node, consumerIndex) => {
-			if ((node.getLifetime() === "transient") !== transient) {
-				return;
-			}
-			for (const dependencyKey of node.observed) {
-				for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
-					if (!edges[consumerIndex].includes(dependencyIndex)) {
-						observedEdges.push([consumerIndex, dependencyIndex]);
-					}
+			if ((node.getLifetime() === "transient") === transient) {
+				for (const dependencyKey of node.observed) {
+					observe(consumerIndex, dependencyKey);
 				}
 			}
 		});
-	collectObservedEdges(false);
-	collectObservedEdges(true);
+	}
 	// An edge between two components of the graph with every edge lies on no
 	// cycle, so it closes none in a part of that graph either. Only an edge
 	// inside a component needs the search.
@@ -297,13 +289,7 @@ export function createDisposalSubplan(
 ): DisposalPlan {
 	const membersByGroup = new Map<number, number[]>();
 	for (const index of [...selected].sort(ascending)) {
-		const groupIndex = groupOf[index];
-		const members = membersByGroup.get(groupIndex);
-		if (members) {
-			members.push(index);
-		} else {
-			membersByGroup.set(groupIndex, [index]);
-		}
+		appendTo(membersByGroup, groupOf[index], index);
 	}
 
 	const selectedGroups = [...membersByGroup.keys()].sort(
@@ -314,25 +300,32 @@ export function createDisposalSubplan(
 	);
 	const consumerGroupCounts = selectedGroups.map(() => 0);
 
-	const dependencyGroups = selectedGroups.map((groupIndex) => {
-		// Each group is visited once, so each selected group is reached once.
-		const reached: number[] = [];
-		const visited = new Set<number>();
-		const pending = [...plan.groups[groupIndex].dependencyGroups];
-		for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-			if (visited.has(next)) {
-				continue;
-			}
-			visited.add(next);
-			const localIndex = localIndexOf.get(next);
-			if (localIndex === undefined) {
-				for (const dependencyGroup of plan.groups[next].dependencyGroups) {
-					pending.push(dependencyGroup);
-				}
+	// The set grows while the loop runs, until it holds each reachable group.
+	const visited = new Set(selectedGroups);
+	for (const groupIndex of visited) {
+		for (const group of plan.groups[groupIndex].dependencyGroups) {
+			visited.add(group);
+		}
+	}
+	// The selected groups that each visited group reaches first. A plan lists a
+	// group before its dependencies, so the reverse order computes each once.
+	const reachedFrom: Set<number>[] = [];
+	for (const groupIndex of [...visited].sort(ascending).reverse()) {
+		const reached = new Set<number>();
+		for (const group of plan.groups[groupIndex].dependencyGroups) {
+			const localIndex = localIndexOf.get(group);
+			if (localIndex !== undefined) {
+				reached.add(localIndex);
 			} else {
-				reached.push(localIndex);
+				for (const inner of reachedFrom[group]) {
+					reached.add(inner);
+				}
 			}
 		}
+		reachedFrom[groupIndex] = reached;
+	}
+	const dependencyGroups = selectedGroups.map((groupIndex) => {
+		const reached = [...reachedFrom[groupIndex]];
 		for (const localIndex of reached) {
 			consumerGroupCounts[localIndex]++;
 		}
@@ -499,47 +492,41 @@ export async function disposeByPlan<
 				const late: Promise<void>[] = [];
 				for (const index of plan.groups[groupIndex].members) {
 					const service = owner.ownedAt(index);
-					if (service !== undefined && waits) {
-						if (service.needsCleanup()) {
-							failures.push({ index, service, error: signal?.reason });
+					if (service === undefined) {
+						continue;
+					}
+					// The cleanup keeps its slot until it settles, also after an abort.
+					// A cleanup that still waits for a slot when the wait for it ends
+					// starts later, when a slot frees, unless the owner no longer
+					// allows it. A service without cleanup work needs no slot: its
+					// cleanup only closes the lifecycle and settles at once.
+					let isLate = waits !== undefined;
+					const start = async (): Promise<void> => {
+						if (!isLate || owner.allowsLateCleanup?.() !== false) {
+							await startCleanupOf(owner, () => service.disposeAsync());
 						}
-						const start = async (): Promise<void> => {
-							if (owner.allowsLateCleanup?.() !== false) {
-								await startCleanupOf(owner, () => service.disposeAsync());
-							}
-						};
-						late.push(
-							Promise.all(waits)
-								.then(() =>
-									service.needsCleanup() ? runCleanup(start) : start(),
-								)
-								.catch((error: unknown) => reportLateFailure(service, error)),
-						);
-					} else if (service !== undefined) {
-						// The cleanup keeps its slot until it settles, also after an abort.
-						// A cleanup that still waits for a slot when the wait for it ends
-						// starts later, when a slot frees, unless the owner no longer
-						// allows it. A service without cleanup work needs no slot: its
-						// cleanup only closes the lifecycle and settles at once.
-						let gaveUp = false;
-						const start = async (): Promise<void> => {
-							if (!gaveUp || owner.allowsLateCleanup?.() !== false) {
-								await startCleanupOf(owner, () => service.disposeAsync());
-							}
-						};
-						const cleanup = service.needsCleanup()
-							? runCleanup(start)
-							: start();
+					};
+					const run = (): Promise<void> =>
+						service.needsCleanup() ? runCleanup(start) : start();
+					const fail = (error: unknown): void => {
+						failures.push({ index, service, error });
+					};
+					const failLate = (error: unknown): void =>
+						reportLateFailure(service, error);
+					if (waits) {
+						if (service.needsCleanup()) {
+							fail(signal?.reason);
+						}
+						late.push(Promise.all(waits).then(run).catch(failLate));
+					} else {
 						tasks.push(
 							waitForCleanup(
-								cleanup,
+								run(),
 								abort?.aborted,
-								(error) => {
-									failures.push({ index, service, error });
-								},
-								(error) => reportLateFailure(service, error),
+								fail,
+								failLate,
 								(running) => {
-									gaveUp = true;
+									isLate = true;
 									blockers[groupIndex] = [
 										...(blockers[groupIndex] ?? []),
 										running,

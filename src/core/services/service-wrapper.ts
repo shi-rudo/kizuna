@@ -48,7 +48,7 @@ interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
 	[trackCreation](service: ServiceWrapper, create: CreateInstance): void;
-	[holdValue](value: unknown): void;
+	[holdValue](value: unknown, key: string): void;
 	[trackTransient](service: ServiceWrapper, create: () => void): void;
 }
 
@@ -121,7 +121,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * Runs the creation of a cached value and records when it finishes.
 	 */
 	hold(container: ServiceResolver, value: unknown): void {
-		container[holdValue](value);
+		container[holdValue](value, this._name);
 	}
 
 	creating(container: ServiceResolver, create: CreateInstance): void {

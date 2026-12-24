@@ -16,7 +16,7 @@ export const diagnosticLevels = ["error", "warn", "debug"] as const;
 
 /**
  * Severity of a diagnostic event. The names match common logger methods, so a
- * listener can call `logger[event.level](event, event.message)`.
+ * listener can call `logger[level](fields, message)` with the parts of the event.
  */
 export type DiagnosticLevel = (typeof diagnosticLevels)[number];
 
