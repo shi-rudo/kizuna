@@ -659,10 +659,11 @@ scope from a response event while the handler can still run. Dispose it in
 
 A streaming response outlives its handler. The handler returns when the
 response object exists, but the stream still runs and uses the services of
-the scope. Dispose the scope of a streaming response in a `finally` block of
-the stream itself. That block runs when the stream ends or is cancelled. Or
-read all data before the handler returns. The request wrappers below cover only handlers
-that finish their work before they return.
+the scope. Create and dispose the scope inside the stream, and make sure that the
+stream stops when the client leaves. In Node.js, `.pipe(res)` does not do this. See
+[Streaming responses](https://shi-rudo.github.io/kizuna/guides/scopes/#streaming-responses).
+Or read all data before the handler returns. The request wrappers below cover only
+handlers that finish their work before they return.
 
 By default, the root container rejects a scoped service. These calls on the
 root throw a `ScopeRequiredError`:

@@ -37,6 +37,31 @@ export default {
 
 **Why `try/finally` matters:** `scope.disposeAsync()` marks the scope disposed synchronously at the start of the async function it returns. If you scheduled it before using the scope, every subsequent `scope.get(...)` call inside `handle()` would throw `"Cannot access services from a disposed container"`. The `finally` block runs after `await handle(req, scope)` resolves, ensuring disposal is scheduled only once the scope is no longer in use.
 
+### Streaming responses on Workers
+
+The pattern above does not fit a streaming response: the stream still uses the
+scope after the handler returns. Let the stream own its scope with the
+`scopedStream()` helper from
+[Streaming responses](scoping-and-middleware.md#streaming-responses), and pass
+it `waitUntil`:
+
+```typescript
+const rows = scopedStream(produceRows, {
+  signal: req.signal,
+  waitUntil: (work) => ctx.waitUntil(work),
+});
+```
+
+Workers end the request when the response body ends. Without `waitUntil`, an
+async cleanup starts, but it can be cut off before it finishes, and no error is
+logged.
+
+Workers abort `req.signal` when the client leaves only with a compatibility date
+of 2026-11-17 or later. With an earlier date, add the compatibility flag
+`enable_request_signal`. Otherwise the scope is not disposed when the client
+leaves. After the response ends or the client leaves, `waitUntil` gives the
+cleanup at most 30 seconds.
+
 ## Vercel Edge Functions pattern
 
 Vercel deprecated standalone functions on the Edge runtime and recommends the
