@@ -137,6 +137,24 @@ describe("packed package", () => {
 		expect(missing).toEqual([]);
 	});
 
+	it("ships only declarations in the folders that are marked as CommonJS", () => {
+		const nested = files.filter((path) => /^dist\/.+\//.test(path));
+		const folders = new Set(nested.map((path) => path.split("/")[1]));
+		const markers = [...folders].map((name) => `dist/${name}/package.json`);
+
+		expect(markers).not.toEqual([]);
+		for (const marker of markers) {
+			expect(
+				JSON.parse(readFileSync(join(repositoryRoot, marker), "utf8")),
+			).toEqual({ type: "commonjs" });
+		}
+		expect(
+			nested.filter(
+				(path) => !path.endsWith(".d.ts") && !markers.includes(path),
+			),
+		).toEqual([]);
+	});
+
 	it("ships no other build output than the published bundles, their source maps, and declarations", () => {
 		const bundles = publishedBundles();
 		const allowed = new Set([
@@ -147,7 +165,8 @@ describe("packed package", () => {
 			(path) =>
 				path.startsWith("dist/") &&
 				!allowed.has(path) &&
-				!path.endsWith(".d.ts"),
+				!/\.d\.c?ts$/.test(path) &&
+				!/^dist\/[^/]+\/package\.json$/.test(path),
 		);
 
 		expect(unexpected).toEqual([]);

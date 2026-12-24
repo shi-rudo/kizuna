@@ -29,7 +29,7 @@ npm install @shirudo/kizuna
 Version 1.0 is not released yet. Until then, install the release candidate with
 `npm install @shirudo/kizuna@rc`.
 
-TypeScript projects must use TypeScript 5.2 or newer, the first version with `Symbol.dispose` and `using`. Kizuna declares this range as a peer dependency. Its declarations check without `skipLibCheck` from that version on, when `lib` includes `esnext`, or `es2022` and `esnext.disposable`. A CommonJS project with `module: "nodenext"` needs TypeScript 5.8 or newer, because the declarations are ES modules.
+TypeScript projects must use TypeScript 5.2 or newer, the first version with `Symbol.dispose` and `using`. Kizuna declares this range as a peer dependency. Its declarations check without `skipLibCheck` from that version on, when `lib` includes `esnext`, or `es2022` and `esnext.disposable`. ES module and CommonJS projects can use `module: "node16"`, `"node18"`, `"node20"`, or `"nodenext"`, if their TypeScript version knows the value.
 
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';
