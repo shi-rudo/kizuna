@@ -300,37 +300,32 @@ export function createDisposalSubplan(
 	);
 	const consumerGroupCounts = selectedGroups.map(() => 0);
 
-	// What each visited group reaches. The selected groups share the results, so
-	// the singletons below many scoped services are visited once.
-	const reachedFrom = new Map<number, Set<number>>();
-	const dependencyGroups = selectedGroups.map((groupIndex) => {
-		const pending = [groupIndex];
-		while (pending.length > 0) {
-			const current = pending[pending.length - 1];
-			const next = plan.groups[current].dependencyGroups;
-			const open = reachedFrom.has(current)
-				? []
-				: next.filter(
-						(group) => !localIndexOf.has(group) && !reachedFrom.has(group),
-					);
-			if (open.length > 0) {
-				pending.push(...open);
-				continue;
-			}
-			pending.pop();
-			reachedFrom.set(
-				current,
-				new Set(
-					next.flatMap(
-						(group) =>
-							localIndexOf.get(group) ?? [
-								...(reachedFrom.get(group) as Set<number>),
-							],
-					),
-				),
-			);
+	// The set grows while the loop runs, until it holds each reachable group.
+	const visited = new Set(selectedGroups);
+	for (const groupIndex of visited) {
+		for (const group of plan.groups[groupIndex].dependencyGroups) {
+			visited.add(group);
 		}
-		const reached = [...(reachedFrom.get(groupIndex) as Set<number>)];
+	}
+	// The selected groups that each visited group reaches first. A plan lists a
+	// group before its dependencies, so the reverse order computes each once.
+	const reachedFrom: Set<number>[] = [];
+	for (const groupIndex of [...visited].sort(ascending).reverse()) {
+		const reached = new Set<number>();
+		for (const group of plan.groups[groupIndex].dependencyGroups) {
+			const localIndex = localIndexOf.get(group);
+			if (localIndex !== undefined) {
+				reached.add(localIndex);
+			} else {
+				for (const inner of reachedFrom[group]) {
+					reached.add(inner);
+				}
+			}
+		}
+		reachedFrom[groupIndex] = reached;
+	}
+	const dependencyGroups = selectedGroups.map((groupIndex) => {
+		const reached = [...reachedFrom[groupIndex]];
 		for (const localIndex of reached) {
 			consumerGroupCounts[localIndex]++;
 		}

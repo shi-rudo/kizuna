@@ -19,7 +19,12 @@ that the services of the resolving container hold (for a scope, also the
 values that its root holds), so a value that a factory returns after an
 `await` is also an alias. Revised on 2026-12-24: each held value has the key of
 its owner, and the owner releases the value when it starts the cleanup. A
-creation that receives a released object from a pool therefore owns it.
+creation in another scope that receives the released object from a pool
+therefore owns it. In the container that released it, the object stays an
+alias. A late factory can return the object that was just cleaned up, or
+receive it again from a pool. Kizuna cannot tell these cases apart, and a second
+cleanup can give one lease to two users, so it accepts a lease that is not
+returned at the shutdown.
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.

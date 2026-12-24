@@ -1,7 +1,7 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, ContainerDisposedError } from "../src";
 
 declare const Bun: { gc(force: boolean): void } | undefined;
 
@@ -28,16 +28,10 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** A pool that hands the same objects out again. */
 function createPool() {
 	const idle: object[] = [];
-	const waiting: ((lease: object) => void)[] = [];
 	let leased = 0;
 	const release = (lease: object) => {
-		const next = waiting.shift();
-		if (next) {
-			next(lease);
-		} else {
-			leased--;
-			idle.push(lease);
-		}
+		leased--;
+		idle.push(lease);
 	};
 	const acquire = (): object => {
 		leased++;
@@ -46,11 +40,6 @@ function createPool() {
 	};
 	return {
 		acquire,
-		/** Waits for a release while all leases are in use. */
-		acquireNext: () =>
-			new Promise<object>((resolve) => {
-				waiting.push(resolve);
-			}),
 		get leased() {
 			return leased;
 		},
@@ -145,6 +134,32 @@ describe("two registrations that return the same object", () => {
 	});
 });
 
+it.each([
+	"dispose",
+	"disposeAsync",
+] as const)("orders the scoped values of a root by its own aliases in %s()", async (operation) => {
+	const log: string[] = [];
+	let shared = { dispose: () => {} };
+	const root = new ContainerBuilder()
+		.registerScopedFactory("read", () => shared)
+		.registerScopedFactory("write", () => shared)
+		.registerScopedFactory("writer", ["write"], () => ({
+			dispose: () => void log.push("writer"),
+		}))
+		.build({ rootScopedServices: "allow" });
+	const scope = root.startScope();
+	scope.get("write");
+	scope.get("read");
+	scope.dispose();
+	shared = { dispose: () => void log.push("pool") };
+	root.get("read");
+	root.get("writer");
+
+	await root[operation]();
+
+	expect(log).toEqual(["writer", "pool"]);
+});
+
 describe("an async alias", () => {
 	it.each([
 		"Singleton",
@@ -197,27 +212,17 @@ describe("an async alias", () => {
 });
 
 describe("an object that a pool hands out again", () => {
-	it.each([
-		"dispose",
-		"disposeAsync",
-	] as const)("belongs to a pending factory of the same scope after %s()", async (operation) => {
+	it("belongs to the scope that receives it next", async () => {
 		const pool = createPool();
-		const scope = new ContainerBuilder()
+		const root = new ContainerBuilder()
 			.registerScopedFactory("order", () => pool.acquire())
-			.registerScopedFactory("audit", () => pool.acquireNext())
-			.build()
-			.startScope();
-		scope.get("order");
-		scope.get("audit").catch(() => {});
-
-		try {
-			await scope[operation]();
-		} catch {
-			// dispose() reports that it cannot wait for the pending factory.
+			.build();
+		for (let request = 0; request < 3; request++) {
+			const scope = root.startScope();
+			scope.get("order");
+			await scope.disposeAsync();
+			expect(pool.leased).toBe(0);
 		}
-		await tick();
-
-		expect(pool.leased).toBe(0);
 	});
 
 	it.each([
@@ -267,6 +272,119 @@ describe("an object that a pool hands out again", () => {
 		await tick();
 
 		expect(closed).toBe(1);
+	});
+});
+
+describe.each([
+	"dispose",
+	"disposeAsync",
+] as const)("a shared object is cleaned up once when an alias settles after %s()", (operation) => {
+	const wait = () => new Promise((resolve) => setTimeout(resolve, 2));
+	const close = async (container: { [operation](): unknown }) => {
+		try {
+			await container[operation]();
+		} catch {
+			// dispose() reports that it cannot wait for a pending factory.
+		}
+		await wait();
+		await wait();
+	};
+	function setup() {
+		const calls = { count: 0 };
+		return { calls, pool: { dispose: () => void calls.count++ } };
+	}
+
+	it.each([
+		"Singleton",
+		"Scoped",
+	] as const)("with two pending factories: %s", async (lifetime) => {
+		const { calls, pool } = setup();
+		const root = new ContainerBuilder()
+			[`register${lifetime}Factory`]("read", async () => pool)
+			[`register${lifetime}Factory`]("write", async () => pool)
+			.build();
+		const container = lifetime === "Scoped" ? root.startScope() : root;
+		container.get("read");
+		container.get("write");
+
+		await close(container);
+
+		expect(calls.count).toBe(1);
+	});
+
+	it.each([
+		false,
+		true,
+	])("with a slow factory, dependency declared: %s", async (declared) => {
+		const { calls, pool } = setup();
+		const slow = async () => {
+			await wait();
+			return pool;
+		};
+		const builder = new ContainerBuilder().registerSingletonFactory(
+			"pool",
+			() => pool,
+		);
+		const root = (
+			declared
+				? builder.registerSingletonFactory("alias", ["pool"], slow)
+				: builder.registerSingletonFactory("alias", slow)
+		).build();
+		root.get("pool");
+		root.get("alias");
+
+		await close(root);
+
+		expect(calls.count).toBe(1);
+	});
+
+	it("in a scope that outlives the root", async () => {
+		const { calls, pool } = setup();
+		const gate = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pool)
+			.registerScopedFactory("alias", async () => {
+				await gate.promise;
+				return pool;
+			})
+			.build();
+		root.get("pool");
+		const scope = root.startScope();
+		const pending = scope.get("alias");
+		await close(root);
+
+		gate.resolve();
+		await pending;
+		await close(scope);
+
+		expect(calls.count).toBe(1);
+	});
+
+	it("when a live singleton owns the object by then", async () => {
+		const { calls, pool } = setup();
+		const gate = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerScopedFactory("lease", () => pool)
+			.registerScopedFactory("late", async () => {
+				await gate.promise;
+				return pool;
+			})
+			.registerSingletonFactory("owner", () => pool)
+			.build();
+		const scope = root.startScope();
+		scope.get("lease");
+		scope.get("late").catch(() => {});
+		const closed = close(scope);
+		await tick();
+		root.get("owner");
+		const before = calls.count;
+
+		gate.resolve();
+		await closed;
+
+		expect(calls.count).toBe(before);
+		await root.disposeAsync();
+		expect(calls.count).toBe(before + 1);
 	});
 });
 
@@ -354,6 +472,20 @@ describe("disposal that starts in an unusual way", () => {
 		await root.disposeAsync();
 
 		expect(closed).toBe(1);
+	});
+
+	it("hands out no borrowed value when the borrower closes during the creation", () => {
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => {
+				borrower.dispose();
+				return {};
+			})
+			.build();
+		const borrower = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.build();
+
+		expect(() => borrower.get("pool")).toThrow(ContainerDisposedError);
 	});
 
 	it("returns the transient values of a key when the root closes during the creation", () => {

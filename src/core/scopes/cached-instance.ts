@@ -216,17 +216,18 @@ export class CachedInstance {
 	): void {
 		this._held = held;
 		// Notes who owns a value that the factory returned or its Promise gave.
-		// `source` holds the values of the container that resolved the value. If
-		// another container released it since then, this creation received the
-		// object again and owns it. A release by this container is its shutdown.
+		// A value that this container or its root ever held stays an alias. They
+		// release a value only at their shutdown, and a second cleanup is worse
+		// than none. `source` holds the values of the container that resolved the
+		// value. If another scope released it since then, this creation received
+		// the object again and owns it.
 		const isAlias = (value: unknown, source?: HeldValues): boolean => {
 			const owner = held.ownerOf(value);
 			if (owner && owner !== key) {
 				aliasOf(owner);
 			}
 			return (
-				!!owner ||
-				(!!source && (owner === null || source.ownerOf(value) !== null))
+				owner !== undefined || (!!source && source.ownerOf(value) !== null)
 			);
 		};
 		const alias = isAlias(factoryValue, resolved.get(factoryValue));

@@ -289,10 +289,15 @@ factory got after an `await`. Within one container, the first registration that
 returns such a value owns it, and the others are aliases.
 
 The owner releases a value when it starts the cleanup of that value. If a pool
-hands out the same object again, the registration that receives it next owns
-it, also when the first scope has already ended. Disposal also follows aliases:
-it cleans up a service that uses an alias before it cleans up the owner of the
-value.
+then hands out the same object to another scope, that scope owns it. Within the
+container that is shutting down, the object stays an alias: a factory that is
+still pending and returns it later does not clean it up again. Such a factory
+must not wait for an object that its own container gives back to a pool.
+
+Disposal also follows aliases: it cleans up a service that uses an alias before
+it cleans up the owner of the value. It cannot do this for a consumer of a
+transient registration that returns a shared object. Declare the key of the
+owner for such a consumer.
 
 This rule also applies to an object that exists outside the container. Examples
 are a module-level pool, a client that the application passes in, and the root

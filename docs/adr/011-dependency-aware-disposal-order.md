@@ -112,7 +112,10 @@ of its key. An example is a factory that returns a value from a service that it
 injected. The alias then gets an observed edge to the owner. Its consumers use
 the value, so they are cleaned up before the owner. The edge of an async alias
 exists when its Promise settles. If the Promise settles during a running
-disposal, the plan of that disposal does not change (revised on 2026-12-24).
+disposal, the plan of that disposal does not change. A transient registration
+that returns a shared object gets no such edge: the check would cost time for
+each transient value, and the owner can receive the object later (revised on
+2026-12-24).
 
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come
