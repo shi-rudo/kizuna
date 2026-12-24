@@ -19,7 +19,8 @@ import { InvalidBuildOptionsError } from "../core/errors.js";
 export interface DiagnosticsOptions {
 	/**
 	 * Receives each event at or above `level`. Use a logger that exists before
-	 * `build()`, and do not resolve services from the container here.
+	 * `build()`, and do not resolve services from the container here. Kizuna
+	 * calls it as a method of this options object, so a class instance works.
 	 */
 	readonly listener: DiagnosticListener;
 	/**
@@ -36,7 +37,8 @@ export interface DiagnosticsOptions {
 	 * logger cannot end the process. Kizuna also discards an error or a
 	 * rejection of this handler. It runs inside Kizuna calls like the
 	 * listener: use a logger that exists before `build()`, and do not resolve
-	 * services from the container here.
+	 * services from the container here. Kizuna also calls it as a method of
+	 * this options object.
 	 */
 	readonly onListenerError?: DiagnosticListenerErrorHandler;
 }
@@ -179,7 +181,12 @@ function diagnosticsReporterFor(options: unknown): DiagnosticsReporter {
 			"Build option 'diagnostics.onListenerError' must be a function.",
 		);
 	}
-	return createDiagnosticsReporter(listener, level, onListenerError);
+	// Both can be methods that use `this`, so they keep the options object.
+	return createDiagnosticsReporter(
+		listener.bind(options),
+		level,
+		onListenerError?.bind(options),
+	);
 }
 
 /** True for an object literal or a class instance. Arrays, maps, and null are not. */

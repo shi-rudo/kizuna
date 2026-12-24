@@ -415,6 +415,45 @@ describe("listener errors", () => {
 	});
 });
 
+describe("a class instance as the diagnostics option", () => {
+	class Telemetry {
+		readonly level = "debug";
+		readonly codes: string[] = [];
+		readonly failures: unknown[] = [];
+
+		constructor(private readonly failure?: Error) {}
+
+		listener(event: DiagnosticEvent): void {
+			this.codes.push(event.code);
+			if (this.failure) {
+				throw this.failure;
+			}
+		}
+
+		onListenerError(error: unknown): void {
+			this.failures.push(error);
+		}
+	}
+
+	it("calls the listener as a method of the options object", () => {
+		const telemetry = new Telemetry();
+
+		new ContainerBuilder().build({ diagnostics: telemetry });
+
+		expect(telemetry.codes).toEqual(["CONTAINER_BUILT"]);
+		expect(telemetry.failures).toEqual([]);
+	});
+
+	it("calls onListenerError as a method of the options object", () => {
+		const failure = new Error("transport down");
+		const telemetry = new Telemetry(failure);
+
+		new ContainerBuilder().build({ diagnostics: telemetry });
+
+		expect(telemetry.failures).toEqual([failure]);
+	});
+});
+
 describe("diagnostic levels", () => {
 	it("delivers no debug events at the default level", () => {
 		const { events, listener } = recorder();
