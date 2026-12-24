@@ -514,12 +514,13 @@ Create the scope inside the generator, and send the generator with `pipeline()`.
 ```typescript
 import { pipeline } from 'node:stream/promises';
 
-async function* exportUsers() {
+async function* exportUsers(signal: AbortSignal) {
   // Inside the generator: if it never starts, no scope stays open.
   const scope = container.startScope();
   try {
     const userRepo = scope.get('userRepository');
     for (const id of ['1', '2', '3']) {
+      signal.throwIfAborted(); // Also pass the signal to each wait and query.
       yield `${JSON.stringify(userRepo.findById(id))}\n`;
     }
   } finally {
@@ -530,23 +531,29 @@ async function* exportUsers() {
 }
 
 app.get('/users/export', async (_req, res) => {
+  // Register this before the first `await` of the handler.
+  const abort = new AbortController();
+  res.once('close', () => abort.abort());
   res.type('application/x-ndjson');
   try {
     // Settles after the `finally` block, so the shutdown waits for the scope.
-    await track(pipeline(exportUsers(), res));
+    await track(pipeline(exportUsers(abort.signal), res));
   } catch (err) {
     // The response is already destroyed, so do not call next(err).
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code !== 'ERR_STREAM_PREMATURE_CLOSE') { // The client left.
+    // Both codes mean that the client left.
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    if (!['ERR_STREAM_PREMATURE_CLOSE', 'ABORT_ERR'].includes(code)) {
       console.error('Export failed:', err);
     }
   }
 });
 ```
 
-Do not send it with `Readable.from(exportUsers()).pipe(res)`. When the client leaves, `.pipe()` does not stop the source, so the `finally` block never runs and the scope stays open.
+Do not send it with `Readable.from(exportUsers(signal)).pipe(res)`. When the client leaves, `.pipe()` does not stop the source, so the `finally` block never runs and the scope stays open.
 
-After the client has left, `pipeline()` reports only the closed connection. Catch and log an error of your own cleanup, such as a failed rollback, inside the generator.
+`pipeline()` stops the generator only at a `yield`. It does not interrupt a wait inside the generator, for example for the next event. Pass the signal to each wait, or the scope stays open until the wait ends.
+
+After the client has left, `pipeline()` can hide an error of your cleanup. Catch and log an error of your own cleanup, such as a failed rollback, inside the generator.
 
 ### Web streams
 
@@ -596,7 +603,10 @@ export function scopedStream<T>(
   };
   // The stream takes no error after the client has left, so report it here.
   const report = (err: unknown) => {
-    if (err !== abort.signal.reason) {
+    // Node.js APIs with a `signal` option throw an AbortError with this cause.
+    const { reason } = abort.signal;
+    const stopped = err instanceof Error && err.name === 'AbortError' && err.cause === reason;
+    if (err !== reason && !stopped) {
       console.error('Stream producer failed after cancel:', err);
     }
   };
@@ -610,7 +620,11 @@ export function scopedStream<T>(
       report(err);
     }
     // Not every iterator queues `return()` behind a pending `next()`.
-    await pending?.catch(() => {});
+    try {
+      await pending;
+    } catch {
+      // pull() reports it.
+    }
     await dispose();
   };
   const onAbort = () => {
@@ -630,7 +644,9 @@ export function scopedStream<T>(
   return new ReadableStream<T>({
     start(controller) {
       output = controller;
-      signal?.addEventListener('abort', onAbort);
+      // The producer or `waitUntil` can have aborted the signal.
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener('abort', onAbort);
     },
     async pull(controller) {
       try {

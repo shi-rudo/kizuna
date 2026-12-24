@@ -167,7 +167,9 @@ each value, including a borrowed singleton.
 - A streaming response outlives its handler. Create and dispose its scope
   inside the stream, and make sure that the stream stops when the client
   leaves. In Node.js, send a generator with `pipeline()`, not with `.pipe()`:
-  `.pipe()` does not stop it, so its `finally` block never runs. For web
+  `.pipe()` does not stop it, so its `finally` block never runs. Abort a signal
+  on the `close` event of the response, and pass it to each wait inside the
+  generator: `pipeline()` stops a generator only at a `yield`. For web
   streams, use the `scopedStream()` helper in
   [scoping-and-middleware.md](references/scoping-and-middleware.md#streaming-responses).
   Or read all data before the handler returns.

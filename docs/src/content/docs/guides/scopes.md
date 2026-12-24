@@ -79,10 +79,10 @@ with `pipeline()`:
 ```typescript
 import { pipeline } from 'node:stream/promises';
 
-async function* exportUsers() {
+async function* exportUsers(signal: AbortSignal) {
   const scope = container.startScope();
   try {
-    for await (const user of scope.get('UserService').readAll()) {
+    for await (const user of scope.get('UserService').readAll({ signal })) {
       yield `${JSON.stringify(user)}\n`;
     }
   } finally {
@@ -93,8 +93,10 @@ async function* exportUsers() {
 }
 
 app.get('/users/export', async (_req, res) => {
+  const abort = new AbortController();
+  res.once('close', () => abort.abort());
   try {
-    await pipeline(exportUsers(), res);
+    await pipeline(exportUsers(abort.signal), res);
   } catch (error) {
     // The response is already destroyed. The client left, or the export failed.
     console.error('Export stopped', error);
@@ -102,10 +104,13 @@ app.get('/users/export', async (_req, res) => {
 });
 ```
 
-Two rules make sure that the `finally` block runs when the client leaves:
+Three rules make sure that the `finally` block runs when the client leaves:
 
 - Send the generator with `pipeline()`, not with `.pipe(res)`. When the client
   leaves, `.pipe()` does not stop the generator, and the scope stays open.
+- Pass a signal to each wait inside the generator, and abort it when the response
+  closes. `pipeline()` stops the generator only at a `yield`. Without the signal, a
+  generator that waits for a query or an event keeps its scope open.
 - Start the scope inside the generator. If the client leaves before the stream
   starts, the generator possibly never runs, and then its `finally` block does not
   run either.

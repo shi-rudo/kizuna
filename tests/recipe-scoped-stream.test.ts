@@ -1,5 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -382,6 +383,48 @@ export const container = new ContainerBuilder()
 				},
 			),
 		).toThrow("no execution context");
+		await tick();
+
+		expect(events).toEqual(["released"]);
+	});
+
+	it("does not log the abort of a wait that uses the signal", async () => {
+		events.length = 0;
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const stream = scopedStream(async function* (scope, signal) {
+			scope.get("connection");
+			yield await wait(60_000, 1, { signal });
+		});
+		await tick();
+
+		await stream.cancel();
+
+		expect(logged).not.toHaveBeenCalled();
+		expect(events).toEqual(["released"]);
+		logged.mockRestore();
+	});
+
+	it.each([
+		"produce",
+		"waitUntil",
+	])("disposes the scope when the signal aborts during %s", async (step) => {
+		events.length = 0;
+		const request = new AbortController();
+		scopedStream(
+			(scope) => {
+				scope.get("connection");
+				if (step === "produce") request.abort();
+				return (async function* () {
+					yield 1;
+				})();
+			},
+			{
+				signal: request.signal,
+				waitUntil: () => {
+					if (step === "waitUntil") request.abort();
+				},
+			},
+		);
 		await tick();
 
 		expect(events).toEqual(["released"]);
