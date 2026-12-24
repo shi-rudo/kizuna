@@ -3,10 +3,8 @@ title: Disposal
 description: Clean up the values that a container owns, in the right order and within a time limit.
 ---
 
-Some services hold a resource that your program must close, for example a database
-connection or a file. Disposal means that the container closes these services when
-you no longer need them. For this, the service needs a
-[cleanup hook](#cleanup-hooks), for example a `dispose()` method.
+Disposal closes the services that a container owns, for example a connection pool. For
+this, a service needs a [cleanup hook](#cleanup-hooks), for example a `dispose()` method.
 
 Kizuna cleans singleton and scoped values that the container owns. It does not
 track transient values.

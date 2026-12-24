@@ -3,14 +3,12 @@ title: Concurrency
 description: Rules for parallel requests, background jobs, worker threads, and several processes.
 ---
 
-Concurrency means that your application works on several things in the same period,
-for example on the requests of two customers. This page explains what they share,
-and how you keep them apart.
+This page explains what parallel requests, jobs, workers, and processes share, and
+how you keep them apart.
 
-**Kizuna is not thread-safe.** Thread-safe means that several threads can use the
-same object at the same time without errors. Kizuna does not promise this for a
-container. In JavaScript, you also cannot do it by accident: if you send a container
-to another thread, you [get an error](#do-not-send-a-container-or-a-service).
+**Kizuna is not thread-safe.** Use a container only in the thread that built it. You
+cannot share it by accident: if you send a container to another thread, you
+[get an error](#do-not-send-a-container-or-a-service).
 
 The more common risk is inside one thread. Parallel requests share the singletons,
 and Kizuna does not make one request wait for another. It has no locks. Your
@@ -18,20 +16,14 @@ application must protect the [state of a singleton](#state-in-a-singleton).
 
 ## Which situation do you have?
 
-**Parallel requests or jobs.** Each server has this situation. JavaScript runs only
-one piece of code at a time. But when a request waits at an `await`, for example
-for the database, the code of another request continues. A job is work without a
-request, for example an import that runs each night.
+**Parallel requests or jobs.** Each server has this situation. When a request waits at
+an `await`, for example for the database, the code of another request continues.
 
-**Workers and threads.** A thread runs code. Normally, all of your JavaScript code
-runs in one thread, and a long calculation blocks it. A worker is an additional
-thread that you start with `new Worker()`, so that such a calculation runs at the
-same time. If your code and your libraries never do this, you have no workers.
+**Workers and threads.** You have this situation if your code or one of your libraries
+calls `new Worker()`.
 
-**Several processes.** A process is one running copy of your program. If you run
-`node server.js` in two terminals at the same time, you have two processes. A restart
-does not add a process, because it ends the old one first. Each one has its own memory, so they
-do not see the variables of each other. The next section shows when you have them.
+**Several processes.** Each process has its own memory, and therefore its own container
+and its own singletons. The next section shows when you have several processes.
 
 An application can have more than one of these situations. Then all of their rules
 apply:
@@ -58,8 +50,8 @@ app.get('/users/:id', withScope(async (req, res, scope) => {
 
 ### One process or several?
 
-It depends on how you run the application. Node.js, Bun, and Deno are runtimes: programs
-that run JavaScript outside a browser. All three start one process by default:
+It depends on how you run the application. Node.js, Bun, and Deno start one process by
+default:
 
 | How you run it | By default | Several processes when |
 | --- | --- | --- |
@@ -93,9 +85,8 @@ one.
 ## Parallel jobs in one process
 
 A scope decides what jobs share. All jobs in one scope use the same scoped services,
-and that includes the database transaction. A transaction is a group of database
-changes that succeed or fail together. Two jobs in one transaction therefore succeed
-or fail together too, although they have nothing to do with each other.
+and that includes the database transaction. Two jobs in one scope therefore succeed
+or fail together, although they have nothing to do with each other.
 
 This example imports a file with customers and a file with products at the same time.
 
