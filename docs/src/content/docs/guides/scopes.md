@@ -69,10 +69,58 @@ scope from a response event while the handler can still run. Dispose it in
 
 A streaming response outlives its handler. The handler returns when the
 response object exists, but the stream still runs and uses the services of
-the scope. Dispose the scope of a streaming response in a `finally` block of
-the stream itself. That block runs when the stream ends or is cancelled. Or
-read all data before the handler returns. The request wrappers below cover only handlers
-that finish their work before they return.
+the scope. The request wrappers below cover only handlers that finish their work
+before they return.
+
+Read all data before the handler returns, or let the stream own its scope. This
+example for Express creates the scope inside a generator and sends the generator
+with `pipeline()`:
+
+```typescript
+import { pipeline } from 'node:stream/promises';
+
+async function* exportUsers(signal: AbortSignal) {
+  const scope = container.startScope();
+  try {
+    for await (const user of scope.get('UserService').readAll({ signal })) {
+      yield `${JSON.stringify(user)}\n`;
+    }
+  } finally {
+    await scope.disposeAsync().catch((error: unknown) => {
+      console.error('Stream scope cleanup failed', error);
+    });
+  }
+}
+
+app.get('/users/export', async (_req, res) => {
+  const abort = new AbortController();
+  res.once('close', () => abort.abort());
+  try {
+    await pipeline(exportUsers(abort.signal), res);
+  } catch (error) {
+    // The response is already destroyed. The client left, or the export failed.
+    console.error('Export stopped', error);
+  }
+});
+```
+
+Three rules make sure that the `finally` block runs when the client leaves:
+
+- Send the generator with `pipeline()`, not with `.pipe(res)`. When the client
+  leaves, `.pipe()` does not stop the generator, and the scope stays open.
+- Pass a signal to each wait inside the generator, and abort it when the response
+  closes. `pipeline()` stops the generator only at a `yield`. Without the signal, a
+  generator that waits for a query or an event keeps its scope open.
+- Start the scope inside the generator. If the client leaves before the stream
+  starts, the generator possibly never runs, and then its `finally` block does not
+  run either.
+
+The Promise of `pipeline()` settles after the `finally` block. At shutdown, wait for
+this Promise as you wait for a [running request](#shut-down-a-server).
+
+A web `ReadableStream`, for example in Hono or on an edge runtime, needs more
+steps. The skill reference has a
+[helper for web streams](https://github.com/shi-rudo/kizuna/blob/main/skills/kizuna/references/scoping-and-middleware.md#web-streams).
 
 ## Scoped services and the root container
 

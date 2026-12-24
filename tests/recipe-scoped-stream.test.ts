@@ -1,5 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,10 @@ type ScopedStream = (
 		scope: { get(key: "connection"): unknown },
 		signal: AbortSignal,
 	) => AsyncIterable<number>,
+	options?: {
+		signal?: AbortSignal;
+		waitUntil?: (work: Promise<void>) => void;
+	},
 ) => ReadableStream<number>;
 
 /** Runs the `scopedStream` helper exactly as the skill publishes it. */
@@ -172,6 +177,254 @@ export const container = new ContainerBuilder()
 				throw new Error("invalid input");
 			}),
 		).toThrow("invalid input");
+		await tick();
+
+		expect(events).toEqual(["released"]);
+	});
+
+	it("stops the producer and disposes the scope when the request signal aborts and nobody reads the body", async () => {
+		events.length = 0;
+		const request = new AbortController();
+		const reason = new Error("client left");
+		const stream = scopedStream(
+			async function* (scope, signal) {
+				scope.get("connection");
+				signal.addEventListener("abort", () => events.push("aborted"));
+				try {
+					yield 1;
+					yield 2;
+				} finally {
+					await tick();
+					events.push("rollback");
+				}
+			},
+			{ signal: request.signal },
+		);
+		await tick();
+
+		request.abort(reason);
+		await expect(stream.getReader().read()).rejects.toBe(reason);
+		await vi.waitFor(() => expect(events).toContain("released"));
+
+		expect(events).toEqual(["aborted", "rollback", "released"]);
+	});
+
+	it("waits for a pending read when the request signal aborts", async () => {
+		events.length = 0;
+		const request = new AbortController();
+		const nextItem = Promise.withResolvers<void>();
+		scopedStream(
+			async function* (scope) {
+				scope.get("connection");
+				await nextItem.promise;
+				events.push("query");
+				yield 1;
+			},
+			{ signal: request.signal },
+		);
+		await tick();
+
+		request.abort();
+		await tick();
+		expect(events).toEqual([]);
+		nextItem.resolve();
+		await vi.waitFor(() => expect(events).toContain("released"));
+
+		expect(events).toEqual(["query", "released"]);
+	});
+
+	it("creates no scope when the request signal has already aborted", async () => {
+		events.length = 0;
+		const produce = vi.fn(async function* () {
+			yield 1;
+		});
+
+		const stream = scopedStream(produce, { signal: AbortSignal.abort() });
+
+		expect(await stream.getReader().read()).toEqual({
+			done: true,
+			value: undefined,
+		});
+		expect(produce).not.toHaveBeenCalled();
+		expect(events).toEqual([]);
+	});
+
+	it.each([
+		"cancel first",
+		"signal first",
+	])("disposes the scope once when the signal aborts and the body is cancelled: %s", async (order) => {
+		events.length = 0;
+		const request = new AbortController();
+		const stream = scopedStream(
+			async function* (scope) {
+				scope.get("connection");
+				try {
+					yield 1;
+				} finally {
+					await tick();
+					events.push("rollback");
+				}
+			},
+			{ signal: request.signal },
+		);
+		await tick();
+
+		const steps = [
+			() => stream.cancel("client left").catch(() => {}),
+			() => request.abort("client left"),
+		];
+		if (order === "signal first") steps.reverse();
+		await Promise.all(steps.map((step) => step()));
+		await vi.waitFor(() => expect(events).toContain("released"));
+		await tick();
+
+		expect(events).toEqual(["rollback", "released"]);
+	});
+
+	it("removes its listener from the request signal when the stream ends", async () => {
+		events.length = 0;
+		const { signal } = new AbortController();
+		const added = vi.spyOn(signal, "addEventListener");
+		const removed = vi.spyOn(signal, "removeEventListener");
+		const reader = scopedStream(
+			async function* (scope) {
+				scope.get("connection");
+				yield 1;
+			},
+			{ signal },
+		).getReader();
+
+		while (!(await reader.read()).done);
+		await tick();
+
+		expect(added).toHaveBeenCalledOnce();
+		expect(removed).toHaveBeenCalledWith("abort", added.mock.calls[0]?.[1]);
+		expect(events).toEqual(["released"]);
+	});
+
+	it("logs an error from the producer's cleanup after a cancel", async () => {
+		events.length = 0;
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const failure = new Error("rollback failed");
+		const stream = scopedStream(async function* (scope) {
+			scope.get("connection");
+			try {
+				yield 1;
+			} finally {
+				await Promise.reject(failure);
+			}
+		});
+		await tick();
+
+		await stream.cancel();
+
+		expect(logged).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
+		expect(events).toEqual(["released"]);
+		logged.mockRestore();
+	});
+
+	it("does not log the abort reason when the producer's cleanup throws it", async () => {
+		events.length = 0;
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const stream = scopedStream(async function* (scope, signal) {
+			scope.get("connection");
+			try {
+				yield 1;
+			} finally {
+				await Promise.reject(signal.reason);
+			}
+		});
+		await tick();
+
+		await stream.cancel();
+
+		expect(logged).not.toHaveBeenCalled();
+		expect(events).toEqual(["released"]);
+		logged.mockRestore();
+	});
+
+	it("gives waitUntil a promise that settles after the disposal", async () => {
+		events.length = 0;
+		const reader = scopedStream(
+			async function* (scope) {
+				scope.get("connection");
+				yield 1;
+			},
+			{
+				waitUntil: (work) => {
+					void work.then(() => events.push("work settled"));
+				},
+			},
+		).getReader();
+		await reader.read();
+		await tick();
+
+		expect(await reader.read()).toEqual({ done: true, value: undefined });
+		await tick();
+
+		expect(events).toEqual(["released", "work settled"]);
+	});
+
+	it("disposes the scope when waitUntil throws", async () => {
+		events.length = 0;
+
+		expect(() =>
+			scopedStream(
+				(scope) => {
+					scope.get("connection");
+					return (async function* () {
+						yield 1;
+					})();
+				},
+				{
+					waitUntil: () => {
+						throw new Error("no execution context");
+					},
+				},
+			),
+		).toThrow("no execution context");
+		await tick();
+
+		expect(events).toEqual(["released"]);
+	});
+
+	it("does not log the abort of a wait that uses the signal", async () => {
+		events.length = 0;
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const stream = scopedStream(async function* (scope, signal) {
+			scope.get("connection");
+			yield await wait(60_000, 1, { signal });
+		});
+		await tick();
+
+		await stream.cancel();
+
+		expect(logged).not.toHaveBeenCalled();
+		expect(events).toEqual(["released"]);
+		logged.mockRestore();
+	});
+
+	it.each([
+		"produce",
+		"waitUntil",
+	])("disposes the scope when the signal aborts during %s", async (step) => {
+		events.length = 0;
+		const request = new AbortController();
+		scopedStream(
+			(scope) => {
+				scope.get("connection");
+				if (step === "produce") request.abort();
+				return (async function* () {
+					yield 1;
+				})();
+			},
+			{
+				signal: request.signal,
+				waitUntil: () => {
+					if (step === "waitUntil") request.abort();
+				},
+			},
+		);
 		await tick();
 
 		expect(events).toEqual(["released"]);

@@ -29,7 +29,7 @@ Resolve scoped services only from a scope. By default, the root container throws
 
 Where the middleware can `await next()` (Hono, the NestJS interceptor below), dispose in `finally` after `await next()`. Where `next()` does not wait for the handler (Express), or where only hooks exist (Fastify), wrap each route handler in a `withScope()` helper that disposes in `finally`.
 
-**Streaming responses outlive the handler.** The handler returns, and `await next()` resolves, as soon as the response object exists. The stream still runs and uses the services of the scope, so after a disposal its queries run on a released connection. The wrappers and middleware below cover only handlers that finish their work before they return. A streaming response must dispose its scope in a `finally` block of the stream itself, which runs when the stream ends or is cancelled. Or it reads all data before it returns. See [Streaming responses](#streaming-responses).
+**Streaming responses outlive the handler.** The handler returns, and `await next()` resolves, as soon as the response object exists. The stream still runs and uses the services of the scope, so after a disposal its queries run on a released connection. The wrappers and middleware below cover only handlers that finish their work before they return. The stream must own its scope and must be stopped when the client leaves. Or the handler reads all data before it returns. See [Streaming responses](#streaming-responses).
 
 **Sync vs async disposal:** use `disposeAsync()` for request scopes, and log its rejection when no caller receives it. `dispose()` is suitable only for a scope whose cleanup hooks are all synchronous. With a Promise-returning `dispose()` or `[Symbol.asyncDispose]` (DB connection pools, file handles, transaction rollback, queue producers), the sync variant starts async cleanup but cannot wait for it, and it throws a `DisposalError` that contains a `TypeError`. In an event handler, that error can end the process.
 
@@ -505,11 +505,61 @@ export class KizunaShutdown implements OnApplicationShutdown {
 A streaming response outlives its handler. The handler returns the response object, and the framework sends the stream later. If a wrapper or middleware disposes the scope when the handler returns, the stream runs its queries on a connection that is already back in the pool. Choose one of these:
 
 - Read all data before the handler returns, and stream only plain values.
-- Let the stream own its scope. Dispose the scope in a `finally` block of the stream itself, which runs when the stream ends, fails, or is cancelled.
+- Let the stream own its scope: create and dispose the scope inside the stream. A `finally` block in a generator is not enough on its own. It runs only if the generator has started, and only if the code that sends the stream stops the generator when the client leaves.
+
+### Express and Node.js streams
+
+Create the scope inside the generator, and send the generator with `pipeline()`. Do not wrap this route in `withScope()`:
+
+```typescript
+import { pipeline } from 'node:stream/promises';
+
+async function* exportUsers(signal: AbortSignal) {
+  // Inside the generator: if it never starts, no scope stays open.
+  const scope = container.startScope();
+  try {
+    const userRepo = scope.get('userRepository');
+    for (const id of ['1', '2', '3']) {
+      signal.throwIfAborted(); // Also pass the signal to each wait and query.
+      yield `${JSON.stringify(userRepo.findById(id))}\n`;
+    }
+  } finally {
+    await scope.disposeAsync().catch((err: unknown) => {
+      console.error('Stream scope disposal failed:', err);
+    });
+  }
+}
+
+app.get('/users/export', async (_req, res) => {
+  // Register this before the first `await` of the handler.
+  const abort = new AbortController();
+  res.once('close', () => abort.abort());
+  res.type('application/x-ndjson');
+  try {
+    // Settles after the `finally` block, so the shutdown waits for the scope.
+    await track(pipeline(exportUsers(abort.signal), res));
+  } catch (err) {
+    // The response is already destroyed, so do not call next(err).
+    // Both codes mean that the client left.
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    if (!['ERR_STREAM_PREMATURE_CLOSE', 'ABORT_ERR'].includes(code)) {
+      console.error('Export failed:', err);
+    }
+  }
+});
+```
+
+Do not send it with `Readable.from(exportUsers(signal)).pipe(res)`. When the client leaves, `.pipe()` does not stop the source, so the `finally` block never runs and the scope stays open.
+
+`pipeline()` stops the generator only at a `yield`. It does not interrupt a wait inside the generator, for example for the next event. Pass the signal to each wait, or the scope stays open until the wait ends.
+
+After the client has left, `pipeline()` can hide an error of your cleanup. Catch and log an error of your own cleanup, such as a failed rollback, inside the generator.
+
+### Web streams
 
 This helper creates a stream that owns its scope. Do not use the scope of a request wrapper or middleware inside the stream.
 
-The helper waits for the producer before it disposes the scope. A producer that waits for events, for example for server-sent events, must therefore stop that wait when `signal` aborts. If it does not, the scope stays open until the next event arrives.
+The helper waits for the producer before it disposes the scope. A producer that waits for events, for example for server-sent events, must therefore stop that wait when its `signal` argument aborts. If it does not, the scope stays open until the next event arrives.
 
 ```typescript
 // lib/scoped-stream.ts
@@ -518,29 +568,31 @@ import { track } from './in-flight';
 
 type Scope = ReturnType<typeof container.startScope>;
 
-// The scope lives until the stream ends, fails, or is cancelled,
-// not until the handler returns.
+type StreamOptions = {
+  signal?: AbortSignal; // The request signal. It aborts when the client leaves.
+  waitUntil?: (work: Promise<void>) => void; // Edge: keeps the cleanup running.
+};
+
+// The scope lives until the stream ends, fails, or is cancelled, or until the
+// request signal aborts, not until the handler returns.
 export function scopedStream<T>(
   produce: (scope: Scope, signal: AbortSignal) => AsyncIterable<T>,
+  { signal, waitUntil }: StreamOptions = {},
 ): ReadableStream<T> {
-  const scope = container.startScope();
-  const abort = new AbortController(); // Aborts when the client cancels.
-  let iterator: AsyncIterator<T>;
-  try {
-    iterator = produce(scope, abort.signal)[Symbol.asyncIterator]();
-  } catch (err) {
-    void scope.disposeAsync().catch((disposalError) => {
-      console.error('Stream scope disposal failed:', disposalError);
-    });
-    throw err;
+  if (signal?.aborted) {
+    // The client has already left, so return an empty stream without a scope.
+    return new ReadableStream<T>({ start: (controller) => controller.close() });
   }
+  const scope = container.startScope();
+  const abort = new AbortController(); // Aborts when the client leaves.
+  let iterator: AsyncIterator<T>;
+  let output: ReadableStreamDefaultController<T>;
   let pending: Promise<unknown> | undefined; // The last read of the producer.
   let release = () => {};
-  void track(new Promise<void>((resolve) => { release = resolve; })); // The shutdown waits for the stream.
-  let disposed = false;
+  const work = new Promise<void>((resolve) => { release = resolve; });
+
   const dispose = async () => {
-    if (disposed) return;
-    disposed = true;
+    signal?.removeEventListener('abort', onAbort);
     try {
       await scope.disposeAsync();
     } catch (err) {
@@ -549,14 +601,59 @@ export function scopedStream<T>(
       release();
     }
   };
+  // The stream takes no error after the client has left, so report it here.
+  const report = (err: unknown) => {
+    // Node.js APIs with a `signal` option throw an AbortError with this cause.
+    const { reason } = abort.signal;
+    const stopped = err instanceof Error && err.name === 'AbortError' && err.cause === reason;
+    if (err !== reason && !stopped) {
+      console.error('Stream producer failed after cancel:', err);
+    }
+  };
+  // The client left. Stop the producer, wait for it, then dispose.
+  const stop = async (reason: unknown) => {
+    if (abort.signal.aborted) return;
+    abort.abort(reason);
+    try {
+      await iterator.return?.(reason);
+    } catch (err) {
+      report(err);
+    }
+    // Not every iterator queues `return()` behind a pending `next()`.
+    try {
+      await pending;
+    } catch {
+      // pull() reports it.
+    }
+    await dispose();
+  };
+  const onAbort = () => {
+    output.error(signal?.reason);
+    void stop(signal?.reason);
+  };
+
+  void track(work); // The shutdown waits for the stream.
+  try {
+    iterator = produce(scope, abort.signal)[Symbol.asyncIterator]();
+    waitUntil?.(work);
+  } catch (err) {
+    void dispose();
+    throw err;
+  }
 
   return new ReadableStream<T>({
+    start(controller) {
+      output = controller;
+      // The producer or `waitUntil` can have aborted the signal.
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener('abort', onAbort);
+    },
     async pull(controller) {
       try {
         const next = iterator.next();
         pending = next;
         const result = await next;
-        // `cancel()` owns the disposal now: the producer can still clean up.
+        // `stop()` owns the disposal now: the producer can still clean up.
         if (abort.signal.aborted) return;
         if (result.done) {
           controller.close();
@@ -565,35 +662,29 @@ export function scopedStream<T>(
           controller.enqueue(result.value);
         }
       } catch (err) {
-        if (abort.signal.aborted) {
-          // The cancelled stream takes no error, so report it here.
-          if (err !== abort.signal.reason) {
-            console.error('Stream producer failed after cancel:', err);
-          }
-          return;
-        }
+        if (abort.signal.aborted) return report(err);
         controller.error(err);
         await dispose();
       }
     },
-    async cancel(reason) {
-      // The client went away. Stop the producer, then dispose.
-      abort.abort(reason);
-      try {
-        await iterator.return?.(reason);
-        // Not every iterator queues `return()` behind a pending `next()`.
-        await pending?.catch(() => {});
-      } finally {
-        await dispose();
-      }
-    },
+    cancel: stop,
   });
 }
 ```
 
 ```typescript
 // A Hono route that streams one JSON line per user
+import { Hono } from 'hono';
 import { scopedStream } from './lib/scoped-stream';
+
+const app = new Hono<{ Variables: { requestSignal: AbortSignal } }>();
+
+// Register this before all other middleware. On Node, @hono/node-server 1.x
+// aborts the signal only if it was read before the client left.
+app.use('*', async (c, next) => {
+  c.set('requestSignal', c.req.raw.signal);
+  await next();
+});
 
 const ndjson = { 'content-type': 'application/x-ndjson' };
 
@@ -603,23 +694,37 @@ app.get('/users/export', (c) => {
   if (c.req.method === 'HEAD') {
     return new Response(null, { headers: ndjson });
   }
-  const lines = scopedStream(async function* (scope) {
-    const userRepo = scope.get('userRepository');
-    for (const id of ['1', '2', '3']) {
-      yield `${JSON.stringify(userRepo.findById(id))}\n`;
-    }
-  });
+  const lines = scopedStream(
+    async function* (scope) {
+      const userRepo = scope.get('userRepository');
+      for (const id of ['1', '2', '3']) {
+        yield `${JSON.stringify(userRepo.findById(id))}\n`;
+      }
+    },
+    {
+      signal: c.get('requestSignal'),
+      // [Workers] Add this line, or the cleanup can be cut off when the
+      // response ends. See edge-runtimes.md.
+      //   waitUntil: (work) => c.executionCtx.waitUntil(work),
+    },
+  );
   return new Response(lines.pipeThrough(new TextEncoderStream()), {
     headers: ndjson,
   });
 });
 ```
 
-A stream starts to pull as soon as it is created. If the body is then
-discarded without being read to the end or cancelled, the stream never
-disposes its scope, and the shutdown drain waits for it until the deadline.
-Create the stream only for a response that will be sent with its body. Answer
-a `HEAD` request, or any request that only needs the headers, without it.
+Always pass the request signal. The client can leave while a middleware or the
+handler still waits, before the response starts. Versions of
+`@hono/node-server` before 2.1.8 then neither read nor cancel the body. Without
+the signal, the scope stays open, and the shutdown drain waits for it until the
+deadline.
+
+A stream starts to pull as soon as it is created. If the server discards the
+body of a completed request without reading or cancelling it, the signal
+possibly does not abort either. Create the stream only for a response that will be sent with
+its body. Answer a `HEAD` request, or any request that only needs the headers,
+without it.
 
 ## What lives where
 

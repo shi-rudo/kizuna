@@ -164,9 +164,15 @@ each value, including a borrowed singleton.
   after the handler has finished. Never dispose it from a response event or a
   response hook. Such an event does not fire for an aborted request, or it
   fires while the handler still runs.
-- A streaming response outlives its handler. Dispose its scope in a `finally`
-  block of the stream itself, when the stream ends or is cancelled, or read
-  all data before the handler returns.
+- A streaming response outlives its handler. Create and dispose its scope
+  inside the stream, and make sure that the stream stops when the client
+  leaves. In Node.js, send a generator with `pipeline()`, not with `.pipe()`:
+  `.pipe()` does not stop it, so its `finally` block never runs. Abort a signal
+  on the `close` event of the response, and pass it to each wait inside the
+  generator: `pipeline()` stops a generator only at a `yield`. For web
+  streams, use the `scopedStream()` helper in
+  [scoping-and-middleware.md](references/scoping-and-middleware.md#streaming-responses).
+  Or read all data before the handler returns.
 - At shutdown, wait for the running requests and their scope disposals before
   you dispose the root. Use a `setTimeout()` deadline and an
   `AbortController`, not `AbortSignal.timeout()`: its timer does not keep the
