@@ -1,4 +1,4 @@
-# Kizuna 絆
+<h1><img src="https://raw.githubusercontent.com/shi-rudo/kizuna/main/docs/src/assets/logo-on-blue.svg" alt="Kizuna" width="269" height="80"></h1>
 
 > **Release Candidate**
 > Kizuna is a pre-1.0 release candidate. Each pull request runs these
