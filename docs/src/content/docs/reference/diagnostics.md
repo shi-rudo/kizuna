@@ -56,7 +56,7 @@ enumerable. Configure the logger to write both, as the example does for pino.
 
 ## Event details
 
-- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits for:
+- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure when no caller received the error:
   - the Promise value of a factory that disposed its own container with
     `disposeAsync()`
   - an asynchronous cleanup that `dispose()` started but cannot wait for
@@ -65,7 +65,7 @@ enumerable. Configure the logger to write both, as the example does for pino.
   - a cleanup that fails after the signal of `disposeAsync()` aborts
   - a cleanup that starts after the abort, in the background
 
-  No other channel reports these failures. Without a
+  Usually no other channel reports these failures. Without a
   listener, Kizuna drops them: no event, no log, and no rejection.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all

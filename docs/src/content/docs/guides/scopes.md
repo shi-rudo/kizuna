@@ -35,8 +35,9 @@ If the work fails, you get the error of the work. If the cleanup then fails too,
 diagnostics listener receives that second error. If only the cleanup fails,
 `runInScope()` rejects with a `DisposalError`, although the work succeeded.
 
-`runInScope()` has no time limit for the cleanup. If you need one, use `startScope()`
-and pass a signal to `disposeAsync()`.
+`runInScope()` has no time limit for the cleanup. If the cleanup never settles, you
+receive neither the result nor the error of the work. If you need a limit, use
+`startScope()` and pass a signal to `disposeAsync()`.
 
 ## Start and end a scope yourself
 

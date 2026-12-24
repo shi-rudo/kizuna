@@ -259,7 +259,7 @@ multiple cleanup errors and does not represent a domain aggregate.
 ### Calls after the disposal started
 
 The container clears its internal state before it reports errors. Later calls to
-`get()`, `getAll()`, or `startScope()` fail. A `disposeAsync()` call while the
+`get()`, `getAll()`, or `startScope()` fail, and `runInScope()` rejects. A `disposeAsync()` call while the
 cleanup still runs waits for it and receives the same result: it resolves, or it
 rejects with the same `DisposalError`. A disposal call after the end of the
 cleanup has no effect. A `dispose()` call while `disposeAsync()` still runs

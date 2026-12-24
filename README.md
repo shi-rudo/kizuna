@@ -685,8 +685,9 @@ If the work fails, you get the error of the work. If the cleanup then fails too,
 diagnostics listener receives that second error. If only the cleanup fails,
 `runInScope()` rejects with a `DisposalError`, although the work succeeded.
 
-`runInScope()` has no time limit for the cleanup. If you need one, use `startScope()`
-and pass a signal to `disposeAsync()`.
+`runInScope()` has no time limit for the cleanup. If the cleanup never settles, you
+receive neither the result nor the error of the work. If you need a limit, use
+`startScope()` and pass a signal to `disposeAsync()`.
 
 If one function cannot hold all the work, for example in a middleware, start the
 scope with `startScope()` and end it with `disposeAsync()` in `finally`. There is no
@@ -1125,7 +1126,7 @@ failed.
 multiple cleanup errors and does not represent a domain aggregate.
 
 The container clears its internal state before it reports errors. Later calls to
-`get()`, `getAll()`, or `startScope()` fail. A `disposeAsync()` call while the
+`get()`, `getAll()`, or `startScope()` fail, and `runInScope()` rejects. A `disposeAsync()` call while the
 cleanup still runs waits for it and receives the same result: it resolves, or it
 rejects with the same `DisposalError`. A disposal call after the end of the
 cleanup has no effect. A `dispose()` call while `disposeAsync()` still runs
@@ -1922,7 +1923,7 @@ enumerable. Configure the logger to write both, as the example does for pino.
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` |
 | `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` |
 
-- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits for:
+- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure when no caller received the error:
   - the Promise value of a factory that disposed its own container with
     `disposeAsync()`
   - an asynchronous cleanup that `dispose()` started but cannot wait for
@@ -1931,7 +1932,7 @@ enumerable. Configure the logger to write both, as the example does for pino.
   - a cleanup that fails after the signal of `disposeAsync()` aborts
   - a cleanup that starts after the abort, in the background
 
-  No other channel reports these failures. Without a
+  Usually no other channel reports these failures. Without a
   listener, Kizuna drops them: no event, no log, and no rejection.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all

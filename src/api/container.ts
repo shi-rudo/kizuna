@@ -507,8 +507,10 @@ export class Container<TRegistry extends ServiceRegistry>
 		} catch (error) {
 			// The caller gets the error of the work, so only the listener can
 			// report a cleanup that fails too.
-			await scope.disposeAsync().catch(({ failures }: DisposalError) => {
-				for (const failure of failures) {
+			await scope.disposeAsync().catch((reason: unknown) => {
+				for (const failure of reason instanceof DisposalError
+					? reason.failures
+					: []) {
 					this.diagnostics.unawaitedFailureSink(
 						{
 							getName: () => failure.serviceKey,

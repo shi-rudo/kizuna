@@ -32,7 +32,7 @@ interface DiagnosticEventBase<
 	readonly message: string;
 }
 
-/** A cleanup that no caller waits for failed, so no other channel reports it. */
+/** A cleanup failed, and no caller received the error. */
 export interface UnawaitedCleanupFailedEvent
 	extends DiagnosticEventBase<"UNAWAITED_CLEANUP_FAILED", "error"> {
 	readonly serviceKey: string;
@@ -327,7 +327,7 @@ export function createDiagnosticsReporter(
 				deliver({
 					code: "UNAWAITED_CLEANUP_FAILED",
 					level: "error",
-					message: `Cleanup of '${serviceKey}' failed, and no caller waited for it`,
+					message: `Cleanup of '${serviceKey}' failed, and no caller received the error`,
 					serviceKey,
 					lifetime: service.getLifetime(),
 					operation,

@@ -131,11 +131,11 @@
 		},
 		{
 			"mutator": "StringLiteral",
-			"original": "`Cleanup of '${serviceKey}' failed, and no caller waited for it`",
+			"original": "`Cleanup of '${serviceKey}' failed, and no caller received the error`",
 			"replacement": "``",
 			"context": [
 				"level: \"error\",",
-				"message: `Cleanup of '${serviceKey}' failed, and no caller waited for it`,",
+				"message: `Cleanup of '${serviceKey}' failed, and no caller received the error`,",
 				"serviceKey,"
 			],
 			"kind": "message",

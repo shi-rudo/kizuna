@@ -746,7 +746,7 @@ without it.
 
 Always dispose scopes. Undisposed scopes leak whatever resources scoped services hold (connections, file handles, transactions).
 
-After `container.dispose()`, all calls to `get()`, `getAll()`, and `startScope()` throw `"Cannot access services from a disposed container"`.
+After `container.dispose()`, all calls to `get()`, `getAll()`, and `startScope()` throw `"Cannot access services from a disposed container"`, and `runInScope()` rejects with that error.
 
 ## Common mistake: scopes are read-only
 

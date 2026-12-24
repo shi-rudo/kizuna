@@ -303,7 +303,8 @@ represent a domain aggregate.
 
 The container clears its internal maps before it reports errors. Later calls to
 `get()`, `getAll()`, or `startScope()` throw
-`"Cannot access services from a disposed container"`.
+`"Cannot access services from a disposed container"`, and `runInScope()` rejects
+with that error.
 
 ## Cost of startScope()
 
