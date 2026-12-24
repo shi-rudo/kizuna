@@ -24,6 +24,16 @@ export type InterfaceTokenKey<TToken> = TToken extends {
 	? K
 	: never;
 
+/**
+ * Accepts a token only when it has one fixed key. A union of tokens gives
+ * `never`, because the call registers or borrows one key.
+ */
+export type SingleInterfaceToken<TToken> = [
+	LiteralServiceKey<InterfaceTokenKey<TToken>>,
+] extends [never]
+	? never
+	: TToken;
+
 type IsSameType<A, B> =
 	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
 		? (<T>() => T extends B ? 1 : 2) extends <T>() => T extends A ? 1 : 2

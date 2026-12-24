@@ -34,6 +34,7 @@ import type {
 	InterfaceTokenKey,
 	InterfaceTokenService,
 	RegisteredInterfaceToken,
+	SingleInterfaceToken,
 } from "./interface-token.js";
 import type { LiteralServiceKey } from "./literal-service-key.js";
 import { ContainerValidationError } from "./validation.js";
@@ -413,10 +414,8 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 	>(
 		source: RootServiceContainer<TSourceRegistry>,
-		// A union of tokens has no fixed key, so it gives `never`.
-		token: [LiteralServiceKey<InterfaceTokenKey<TToken>>] extends [never]
-			? never
-			: RegisteredInterfaceToken<TSourceRegistry, TToken>,
+		token: SingleInterfaceToken<TToken> &
+			RegisteredInterfaceToken<TSourceRegistry, TToken>,
 	): ContainerBuilder<
 		TRegistry & Record<InterfaceTokenKey<TToken>, InterfaceTokenService<TToken>>
 	>;
@@ -569,7 +568,7 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 		TCtor extends ServiceConstructor,
 	>(
-		token: TToken,
+		token: SingleInterfaceToken<TToken>,
 		implementationType: InterfaceImplementationConstructor<
 			InterfaceTokenService<TToken>,
 			TCtor
@@ -610,7 +609,7 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 		TCtor extends ServiceConstructor,
 	>(
-		token: TToken,
+		token: SingleInterfaceToken<TToken>,
 		implementationType: InterfaceImplementationConstructor<
 			InterfaceTokenService<TToken>,
 			TCtor
@@ -651,7 +650,7 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 		TCtor extends ServiceConstructor,
 	>(
-		token: TToken,
+		token: SingleInterfaceToken<TToken>,
 		implementationType: InterfaceImplementationConstructor<
 			InterfaceTokenService<TToken>,
 			TCtor

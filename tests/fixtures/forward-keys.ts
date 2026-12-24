@@ -101,6 +101,12 @@ const constructorDatabase: Database = numbered.get("constructor");
 
 // An interface token in a key array gives the service type to the factory.
 const LoggerToken = interfaceToken<Logger>()("logger");
+const AuditToken = interfaceToken<Logger>()("audit");
+const interfaces = new ContainerBuilder()
+	.registerSingletonInterface(LoggerToken, Logger)
+	.registerScopedInterface(AuditToken, Logger)
+	.build();
+const interfaceLogger: Logger = interfaces.get(LoggerToken);
 const tokens = base()
 	.registerSingleton("database", Database)
 	.registerSingletonFactory(
@@ -127,6 +133,7 @@ export {
 	handler,
 	includedLogger,
 	injected,
+	interfaceLogger,
 	keys,
 	numberedDatabase,
 	repository,
@@ -173,4 +180,19 @@ base()
 new ContainerBuilder().borrowSingletonFrom(
 	tokens,
 	"logger" as "logger" | "database",
+);
+// expect: parameter of type 'never'
+base().registerSingletonInterface(
+	LoggerToken as typeof LoggerToken | typeof AuditToken,
+	Logger,
+);
+// expect: parameter of type 'never'
+base().registerScopedInterface(
+	LoggerToken as typeof LoggerToken | typeof AuditToken,
+	Logger,
+);
+// expect: parameter of type 'never'
+base().registerTransientInterface(
+	LoggerToken as typeof LoggerToken | typeof AuditToken,
+	Logger,
 );

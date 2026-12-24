@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from "vitest";
-import { ContainerBuilder, interfaceToken } from "../src";
+import { ContainerBuilder, type InterfaceToken, interfaceToken } from "../src";
 
 interface LoggerContract {
 	log(message: string): void;
@@ -296,4 +296,47 @@ test("interface token dependencies match implementation parameters", () => {
 	// biome-ignore format: Keep TypeScript errors on the statement lines.
 	// @ts-expect-error Transient dependencies reject additional keys.
 	builder.registerTransientInterface(TransientInvalid, Consumer, ["Logger", "Config", "Config"]);
+});
+
+test("interface registrations reject a token without one fixed key", () => {
+	const First = interfaceToken<ValidatorContract>()("First");
+	const Second = interfaceToken<ValidatorContract>()("Second");
+	const union = First as typeof First | typeof Second;
+	const broad = First as unknown as InterfaceToken<ValidatorContract, string>;
+	const builder = new ContainerBuilder();
+
+	// @ts-expect-error The call registers one key, so a union claims too many.
+	builder.registerSingletonInterface(union, Validator);
+	// @ts-expect-error Scoped registrations reject a union of tokens.
+	builder.registerScopedInterface(union, Validator);
+	// @ts-expect-error Transient registrations reject a union of tokens.
+	builder.registerTransientInterface(union, Validator);
+	// @ts-expect-error A token with a broad key claims every key.
+	builder.registerSingletonInterface(broad, Validator);
+	// @ts-expect-error Scoped registrations reject a broad key.
+	builder.registerScopedInterface(broad, Validator);
+	// @ts-expect-error Transient registrations reject a broad key.
+	builder.registerTransientInterface(broad, Validator);
+});
+
+test("factory registrations require one fixed service key", () => {
+	const key = "first" as "first" | "second";
+	const builder = new ContainerBuilder().registerSingleton("Logger", Logger);
+
+	// @ts-expect-error The locator form rejects a union key.
+	builder.registerSingletonFactory(key, () => 1);
+	// @ts-expect-error Scoped factories reject a union key.
+	builder.registerScopedFactory(key, () => 1);
+	// @ts-expect-error Transient factories reject a union key.
+	builder.registerTransientFactory(key, () => 1);
+	// @ts-expect-error Multi-registration factories reject a union key.
+	builder.addSingletonFactory(key, () => 1);
+	// @ts-expect-error Scoped multi-registration factories reject a union key.
+	builder.addScopedFactory(key, () => 1);
+	// @ts-expect-error Transient multi-registration factories reject a union key.
+	builder.addTransientFactory(key, () => 1);
+	// @ts-expect-error The key array form rejects a union key.
+	builder.registerSingletonFactory(key, ["Logger"], () => 1);
+	// @ts-expect-error The key array form of a group rejects a union key.
+	builder.addSingletonFactory(key, ["Logger"], () => 1);
 });
