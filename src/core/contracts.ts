@@ -65,7 +65,7 @@ export interface InstanceSource<TResolver> {
 	creatingTransient(resolver: TResolver, create: () => void): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
-	/** Marks a value that the resolving container holds but does not own. */
+	/** Marks a value that the resolving container borrows. */
 	hold(resolver: TResolver, value: unknown): void;
 }
 

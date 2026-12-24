@@ -55,8 +55,11 @@ export class CachedInstance {
 	private _takeBack: TakeBack | undefined;
 	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
-	/** True when another container owns the aliased value and its rejection. */
-	private _foreign = false;
+	/**
+	 * The registration of this container that owns the value and reports its
+	 * rejection; none when another container owns the aliased value.
+	 */
+	private _owner: object | null | undefined;
 	/** The held values of the container that created the value. */
 	private _held!: HeldValues;
 	/**
@@ -99,7 +102,7 @@ export class CachedInstance {
 			// This disposal reports a rejection, also one that arrives while the
 			// cleanup still waits for a consumer or a slot. A Promise of another
 			// container keeps its ignored rejection visible.
-			if (mode === "async" && this._takeBack && !this._foreign) {
+			if (mode === "async" && this._takeBack && this._owner) {
 				observeDiscardedPromise(this._instance);
 			}
 		}
@@ -162,7 +165,7 @@ export class CachedInstance {
 		if (!this._initialized) {
 			this.createFrom(source, resolver);
 		} else if (this._unheld) {
-			this.renew(source, resolver);
+			this.renew();
 		}
 
 		this._deliveries++;
@@ -243,7 +246,7 @@ export class CachedInstance {
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
-		this._foreign = alias && !held.owns(factoryValue);
+		this._owner = alias ? held.localOwnerOf(factoryValue) : registration;
 		const instance = this.observe(factoryValue);
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
@@ -279,8 +282,10 @@ export class CachedInstance {
 			});
 		}
 		// Held also after a close: a running factory can return the same object.
-		if (!alias) {
-			held.hold(instance, registration);
+		// An alias holds its own Promise for the owner, so an alias of it finds
+		// the owner too.
+		if (this._owner) {
+			held.hold(instance, this._owner);
 		}
 		// Reading then on the result or a dependency can close the scope
 		// and clear the cache. Decide ownership before storing anything.
@@ -339,13 +344,12 @@ export class CachedInstance {
 	}
 
 	/** A new Promise, so that an ignored rejection is visible again. */
-	private renew<TResolver>(
-		source: InstanceSource<TResolver>,
-		resolver: TResolver,
-	): void {
+	private renew(): void {
 		const instance = deliverAgain(this._instance, () => this.evict(instance));
 		this.keep(instance, true);
-		source.hold(resolver, instance);
+		if (this._owner) {
+			this._held.hold(instance, this._owner);
+		}
 	}
 
 	/**

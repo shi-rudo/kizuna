@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContainerBuilder, DisposalError } from "../src";
+import { ContainerBuilder, type DiagnosticEvent, DisposalError } from "../src";
 import { garbageCollector } from "./support/garbage-collector";
 import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
@@ -158,6 +158,120 @@ describe("a Promise that rejects during the disposal", () => {
 
 		expect(seen).toEqual([]);
 		expect((error as DisposalError).errors).toEqual([failure]);
+	});
+
+	it.each([
+		"Singleton",
+		"Scoped",
+	] as const)("is reported once for an alias of an alias, %s", async (lifetime) => {
+		const failure = new Error("connect failed");
+		const pool = Promise.withResolvers<never>();
+		const root = new ContainerBuilder()
+			[`register${lifetime}Factory`]("pool", () => pool.promise)
+			[`register${lifetime}Factory`]("db", ["pool"], (value) => value)
+			[`register${lifetime}Factory`]("reader", ["db"], (value) => value)
+			.build();
+		const container = lifetime === "Scoped" ? root.startScope() : root;
+		container.get("reader");
+
+		let error: unknown;
+		const seen = await unhandledRejectionsOf(async () => {
+			const disposal = container.disposeAsync().catch((reason: unknown) => {
+				error = reason;
+			});
+			pool.reject(failure);
+			await disposal;
+		});
+
+		expect(seen).toEqual([]);
+		expect((error as DisposalError).errors).toEqual([failure]);
+	});
+
+	it("stays visible after a failed resolution took the first delivery back", async () => {
+		const failure = new Error("connect failed");
+		const pool = Promise.withResolvers<never>();
+		const scope = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pool.promise)
+			.registerScopedFactory("db", ["pool"], (value) => value)
+			.registerScopedFactory("broken", ["db"], () => {
+				throw new Error("broken");
+			})
+			.registerScopedFactory("reader", ["db"], (value) => value)
+			.build()
+			.startScope();
+		expect(() => scope.get("broken")).toThrow("broken");
+		scope.get("reader");
+
+		const seen = await unhandledRejectionsOf(async () => {
+			const disposal = scope.disposeAsync();
+			pool.reject(failure);
+			await disposal;
+		});
+
+		expect(seen).toContain(failure);
+	});
+
+	it("stays visible when a singleton passes on a borrowed Promise", async () => {
+		const failure = new Error("connect failed");
+		const pool = Promise.withResolvers<never>();
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pool.promise)
+			.build();
+		const root = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerSingletonFactory("db", ["pool"], (value) => value)
+			.build();
+		root.get("db");
+
+		const seen = await unhandledRejectionsOf(async () => {
+			const disposal = root.disposeAsync();
+			pool.reject(failure);
+			await disposal;
+		});
+
+		expect(seen).toContain(failure);
+	});
+
+	it("reaches the listener when the cleanup may no longer start", async () => {
+		const failure = new Error("connect failed");
+		const db = Promise.withResolvers<{ dispose(): void }>();
+		const late = Promise.withResolvers<{ dispose(): void }>();
+		const events: DiagnosticEvent[] = [];
+		let cleaned = 0;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("slow", () => ({ dispose: () => wait(20) }))
+			.registerScopedFactory("plain", () => ({ dispose: () => void cleaned++ }))
+			.registerScopedFactory("late", () => late.promise)
+			.registerScopedFactory("db", () => db.promise)
+			.build({
+				maxAsyncDisposalConcurrency: 1,
+				diagnostics: { listener: (event) => void events.push(event) },
+			});
+		const scope = root.startScope();
+		scope.get("slow");
+		scope.get("plain");
+		scope.get("late");
+		scope.get("db");
+
+		const seen = await unhandledRejectionsOf(async () => {
+			await scope
+				.disposeAsync({ signal: AbortSignal.abort("time") })
+				.catch(() => {});
+			await root.disposeAsync();
+			late.resolve({ dispose: () => void cleaned++ });
+			db.reject(failure);
+			await wait(40);
+		});
+
+		expect(seen).toEqual([]);
+		expect(cleaned).toBe(0);
+		expect(
+			events.map((event) =>
+				event.code === "UNAWAITED_CLEANUP_FAILED"
+					? [event.serviceKey, event.error]
+					: event.code,
+			),
+		).toEqual([["db", failure]]);
 	});
 
 	it.each([

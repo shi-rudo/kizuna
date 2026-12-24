@@ -393,6 +393,9 @@ export function disposeInSequence<TService extends { dispose(): void }>(
  */
 const ownersStartingCleanup: unknown[] = [];
 
+/** Stands for an owner whose cleanup hooks may no longer start. */
+const withoutHooks = {};
+
 /**
  * Returns true while a cleanup hook of `owner` runs the synchronous part of
  * its start. A `disposeAsync()` call from there must not wait for the running
@@ -434,7 +437,9 @@ function startCleanupOf<T>(owner: unknown, start: () => T): T {
  */
 export function captureCleanupStart(): CleanupStart {
 	const owner = ownersStartingCleanup[ownersStartingCleanup.length - 1];
-	return (start) => startCleanupOf(owner, start);
+	return owner === withoutHooks
+		? <T>() => undefined as T
+		: (start) => startCleanupOf(owner, start);
 }
 
 /**
@@ -520,9 +525,12 @@ export async function disposeByPlan<
 					// cleanup only closes the lifecycle and settles at once.
 					let isLate = waits !== undefined;
 					const start = async (): Promise<void> => {
-						if (!isLate || owner.allowsLateCleanup?.() !== false) {
-							await startCleanupOf(owner, () => service.disposeAsync());
-						}
+						// Without its hooks, a service still waits for its Promise and
+						// reports a rejection.
+						const allowed = !isLate || owner.allowsLateCleanup?.() !== false;
+						await startCleanupOf(allowed ? owner : withoutHooks, () =>
+							service.disposeAsync(),
+						);
 					};
 					const run = (): Promise<void> =>
 						service.needsCleanup() ? runCleanup(start) : start();

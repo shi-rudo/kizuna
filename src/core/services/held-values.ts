@@ -26,9 +26,9 @@ export class HeldValues {
 		}
 	}
 
-	/** True while a registration of this container, not of its root, holds `value`. */
-	owns(value: unknown): boolean {
-		return !!this.owners.get(value as object);
+	/** As `ownerOf()`, but only for this container and not for its root. */
+	localOwnerOf(value: unknown): object | null | undefined {
+		return this.owners.get(value as object);
 	}
 
 	/**
@@ -36,7 +36,7 @@ export class HeldValues {
 	 * or undefined when this container never held it.
 	 */
 	ownerOf(value: unknown): object | null | undefined {
-		const owner = this.owners.get(value as object);
+		const owner = this.localOwnerOf(value);
 		return owner === undefined ? this.parent?.ownerOf(value) : owner;
 	}
 }
