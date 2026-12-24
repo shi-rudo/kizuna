@@ -63,7 +63,8 @@ to `nodenext` instead and omit `moduleResolution`.
 }
 ```
 
-A CommonJS project with `module: "nodenext"` needs TypeScript 5.8 or newer.
+ES module and CommonJS projects can also set `module` to `node16`, `node18`, or
+`node20`, if their TypeScript version knows the value.
 
 The types of Kizuna use `Symbol.dispose` and `Symbol.asyncDispose`. The `lib`
 option must therefore include `esnext.disposable` or `esnext`.
