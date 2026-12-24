@@ -157,6 +157,23 @@ describe("published TypeScript examples", () => {
 		expect(strictTypeErrors(source, "quick-start")).toEqual([]);
 	});
 
+	// npm shows the README too, so an image needs an absolute URL. A published
+	// version keeps its README, so a moved file also breaks old versions.
+	it("shows only images that exist in the README", () => {
+		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const files = [...readme.matchAll(/<img src="([^"]+)"/g)].map((match) =>
+			(match[1] ?? "").replace(
+				"https://raw.githubusercontent.com/shi-rudo/kizuna/main/",
+				"",
+			),
+		);
+
+		expect(files.length).toBeGreaterThan(0);
+		expect(
+			files.filter((file) => !existsSync(join(repositoryRoot, file))),
+		).toEqual([]);
+	});
+
 	it("shows the README Quick Start example on the documentation site", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 		const page = readFileSync(
