@@ -70,6 +70,11 @@ describe("a consumer of the packed package", () => {
 			["-xzf", tarball, "-C", installed, "--strip-components=1"],
 			{ cwd: directory },
 		);
+		// Deno imports only packages that a package.json lists.
+		writeFileSync(
+			join(directory, "package.json"),
+			JSON.stringify({ dependencies: { "@shirudo/kizuna": "*" } }),
+		);
 		for (const type of ["module", "commonjs"]) {
 			mkdirSync(join(directory, type));
 			writeFileSync(
