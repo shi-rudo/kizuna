@@ -82,10 +82,9 @@ describe("Node.js support", () => {
 		expect(unsupported).toEqual([]);
 	});
 
-	it("names every tested Node.js version in the README, the evidence matrix, and the site", () => {
+	it("names every tested Node.js version in the README and the site", () => {
 		const documents = {
 			"README.md": read("README.md"),
-			"docs/feature-evidence.md": read("docs", "feature-evidence.md"),
 			[runtimesPage]: read(runtimesPage),
 		};
 		const missing = Object.entries(documents).flatMap(([name, text]) =>
@@ -133,11 +132,10 @@ describe("Bun support", () => {
 		expect(bunVersion).toBe(expected);
 	});
 
-	it("names the tested Bun version in the README, the evidence matrix, and the site", () => {
+	it("names the tested Bun version in the README and the site", () => {
 		const version = `\`${ciBunVersion()}\``;
 		const missing = [
 			"README.md",
-			"docs/feature-evidence.md",
 			"skills/kizuna/references/edge-runtimes.md",
 			runtimesPage,
 		].filter((name) => !read(name).includes(version));
@@ -171,11 +169,10 @@ describe("Deno support", () => {
 		expect(denoVersion).toBe(expected);
 	});
 
-	it("names the tested Deno version in the README, the evidence matrix, and the site", () => {
+	it("names the tested Deno version in the README and the site", () => {
 		const version = `Deno \`${denoVersions("ci.yml")[0]}\``;
 		const missing = [
 			"README.md",
-			"docs/feature-evidence.md",
 			"skills/kizuna/references/edge-runtimes.md",
 			runtimesPage,
 		].filter((name) => !read(name).replace(/\s+/g, " ").includes(version));

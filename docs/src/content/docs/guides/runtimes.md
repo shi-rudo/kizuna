@@ -83,10 +83,6 @@ If you use one of them, run your own tests there before production use.
 The package build target is `esnext`. A consumer must transform this output for
 an older JavaScript target.
 
-Read the
-[feature evidence matrix](https://github.com/shi-rudo/kizuna/blob/main/docs/feature-evidence.md)
-for the complete test boundary.
-
 ## Cloudflare Workers
 
 ```typescript
