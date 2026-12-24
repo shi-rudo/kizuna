@@ -29,12 +29,16 @@ export const rootScopedModes = ["reject", "allow"] as const;
 export type RootScopedServices = (typeof rootScopedModes)[number];
 
 /**
- * A creation can check its result against the dependencies it resolved, even
- * during shutdown, and against the values that its container holds.
+ * A creation can check its result against the dependencies it resolved, each
+ * with the held values of the container that resolved it, even
+ * during shutdown, and against the values that its container holds. It reports
+ * the key that holds its value with `aliasOf`, also after the creation: the
+ * consumers of the alias use the value, so they are cleaned before that key.
  */
 export type CreateInstance = (
-	resolved: ReadonlySet<unknown>,
+	resolved: ReadonlyMap<unknown, HeldValues>,
 	held: HeldValues,
+	aliasOf: (key: string) => void,
 ) => void;
 
 /**
@@ -45,6 +49,8 @@ export type CreateInstance = (
  * no request object.
  */
 export interface InstanceSource<TResolver> {
+	/** The key of the registration. */
+	getName(): string;
 	/**
 	 * Runs the creation of a cached value. The resolver records each key that
 	 * `create` resolves as a dependency of this source (ADR-011).

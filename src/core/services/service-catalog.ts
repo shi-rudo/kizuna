@@ -7,10 +7,22 @@ import {
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
+import type { HeldValues } from "./held-values.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
 
 /** Runs one level of a creation with the values that it resolves. */
-type CollectStep = (resolved: Set<unknown>) => void;
+type CollectStep = (level: Level) => void;
+
+/** What one running creation, or one resolution step inside it, resolved so far. */
+interface Level {
+	readonly keys: Set<string>;
+	/** Each value with the held values of the container that resolved it. */
+	readonly values: Map<unknown, HeldValues>;
+	/** The service that is created; none for a step. */
+	readonly owner?: ServiceWrapper;
+	/** True for a transient creation, which passes its keys on. */
+	readonly carries?: boolean;
+}
 
 /**
  * The registrations of one built container, with the service wrappers of its
@@ -46,18 +58,12 @@ export class ServiceCatalog {
 	private scopePlans: Map<string, DisposalPlan> | undefined;
 	private releasePending = false;
 	/**
-	 * The keys that each running creation and each resolution step inside it
-	 * resolved so far, the innermost last. The root, its scopes, and its
-	 * singleton resolver share it, so a lookup on any of them counts for the
-	 * value that is created. A step passes its keys on only when it succeeds.
+	 * Each running creation and each resolution step inside it, the innermost
+	 * last. The root, its scopes, and its singleton resolver share it, so a
+	 * lookup on any of them counts for the value that is created. A step passes
+	 * its keys on only when it succeeds.
 	 */
-	readonly creating: Set<string>[] = [];
-	/** The observed dependencies of each creation on `creating`; none for a step. */
-	private readonly owners: (ServiceWrapper | undefined)[] = [];
-	/** The values that each level of `creating` resolved so far. */
-	private readonly resolved: Set<unknown>[] = [];
-	/** True for the level of a transient creation, which passes its keys on. */
-	private readonly carries: boolean[] = [];
+	readonly creating: Level[] = [];
 	/**
 	 * The keys that running creations resolved themselves, with a lookup of
 	 * their own and not to inject a declared key. A creation reads its part
@@ -180,8 +186,8 @@ export class ServiceCatalog {
 		const added: [Set<string>, string][] = [];
 		let above: string[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
-			above.push(...this.creating[level]);
-			const observed = this.owners[level]?.observed;
+			above.push(...this.creating[level].keys);
+			const observed = this.creating[level].owner?.observed;
 			if (observed) {
 				for (const key of above) {
 					if (!observed.has(key)) {
@@ -189,7 +195,7 @@ export class ServiceCatalog {
 						added.push([observed, key]);
 					}
 				}
-				if (!this.carries[level]) {
+				if (!this.creating[level].carries) {
 					above = [];
 				}
 			}
@@ -205,12 +211,12 @@ export class ServiceCatalog {
 	runningLookups(service: ServiceWrapper): string[] {
 		let above: string[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
-			above.push(...this.creating[level]);
-			const owner = this.owners[level];
+			above.push(...this.creating[level].keys);
+			const { owner, carries } = this.creating[level];
 			if (owner === service) {
 				return above;
 			}
-			if (owner && !this.carries[level]) {
+			if (owner && !carries) {
 				above = [];
 			}
 		}
@@ -283,14 +289,8 @@ export class ServiceCatalog {
 			for (const key of level.keys) {
 				this.record(observed, key);
 			}
-			const top = this.creating.length - 1;
-			if (transparent && top >= 0) {
-				for (const key of level.keys) {
-					this.creating[top].add(key);
-				}
-				for (const value of level.values) {
-					this.resolved[top].add(value);
-				}
+			if (transparent) {
+				this.passOn(level);
 			}
 			if (service.getLifetime() === "scoped") {
 				service.lookups = level.keys;
@@ -399,18 +399,13 @@ export class ServiceCatalog {
 	 */
 	observe<T>(key: string, resolve: () => T): T {
 		let value: T | undefined;
-		const level = this.collect(() => {
+		const level = this.collect((inner) => {
 			// A plan built while the step runs sees its key.
-			this.creating[this.creating.length - 1].add(key);
+			inner.keys.add(key);
 			value = resolve();
 		});
-		const top = this.creating.length - 1;
-		const keys = this.creating[top];
-		for (const inner of level.keys) {
-			keys.add(inner);
-		}
+		const { owner } = this.passOn(level);
 		// A declared key of the creation is injected here too; the report skips it.
-		const owner = this.owners[top];
 		if (
 			this.reportUndeclared &&
 			owner &&
@@ -418,18 +413,38 @@ export class ServiceCatalog {
 		) {
 			this.undeclared.push(key);
 		}
-		for (const inner of level.values) {
-			this.resolved[top].add(inner);
-		}
 		return value as T;
+	}
+
+	/** Adds what `level` resolved to the level around it, and returns that. */
+	private passOn(level: Level): Level {
+		const outer = this.creating.at(-1) as Level;
+		for (const key of level.keys) {
+			outer.keys.add(key);
+		}
+		for (const [value, held] of level.values) {
+			outer.values.set(value, held);
+		}
+		return outer;
 	}
 
 	/**
 	 * Records a value that a singleton or scoped registration owns and that the
 	 * running creation resolved. A creation that returns it is an alias.
 	 */
-	resolvedValue(value: unknown): void {
-		this.resolved[this.resolved.length - 1]?.add(value);
+	resolvedValue(value: unknown, held: HeldValues): void {
+		(this.creating.at(-1) as Level).values.set(value, held);
+	}
+
+	/**
+	 * Adds the key that owns the value of an alias to `keys`, the lookups of its
+	 * creation, and to the plan. A Promise can settle long after its creation.
+	 */
+	addAliasOwner(service: ServiceWrapper, keys: Set<string>, key: string): void {
+		keys.add(key);
+		if (!this.released) {
+			this.record(service.observed, key);
+		}
 	}
 
 	/**
@@ -440,23 +455,21 @@ export class ServiceCatalog {
 	private collect(
 		run: CollectStep,
 		owner?: ServiceWrapper,
-		carries = false,
-	): { keys: Set<string>; values: Set<unknown> } {
-		const keys = new Set<string>();
-		const values = new Set<unknown>();
-		this.creating.push(keys);
-		this.owners.push(owner);
-		this.resolved.push(values);
-		this.carries.push(carries);
+		carries?: boolean,
+	): Level {
+		const level: Level = {
+			keys: new Set(),
+			values: new Map(),
+			owner,
+			carries,
+		};
+		this.creating.push(level);
 		try {
-			run(values);
+			run(level);
 		} finally {
 			this.creating.pop();
-			this.owners.pop();
-			this.resolved.pop();
-			this.carries.pop();
 		}
-		return { keys, values };
+		return level;
 	}
 
 	/**

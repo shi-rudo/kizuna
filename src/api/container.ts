@@ -22,6 +22,7 @@ import {
 	ServiceNotRegisteredError,
 	ServiceResolutionError,
 	SingletonBorrowError,
+	type SingletonBorrowFailureReason,
 } from "../core/errors.js";
 import {
 	type DisposalAttempt,
@@ -308,12 +309,16 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	[trackCreation](service: ServiceWrapper, create: CreateInstance): void {
 		const held = this.ownership.held;
-		this.catalog.track(service, (resolved) => create(resolved, held));
+		this.catalog.track(service, ({ keys, values }) =>
+			create(values, held, (key) =>
+				this.catalog.addAliasOwner(service, keys, key),
+			),
+		);
 	}
 
 	/** @internal */
-	[holdValue](value: unknown): void {
-		this.ownership.held.hold(value);
+	[holdValue](value: unknown, key: string): void {
+		this.ownership.held.hold(value, key);
 	}
 
 	/** @internal */
@@ -336,7 +341,7 @@ export class Container<TRegistry extends ServiceRegistry>
 					: this.track(key, service);
 			if (this.creating.length > 0) {
 				if (service.getLifetime() !== "transient") {
-					this.catalog.resolvedValue(value);
+					this.catalog.resolvedValue(value, this.ownership.held);
 				}
 			} else if (this.catalog.transientObserved) {
 				this.catalog.noteTransientLookup(key);
@@ -369,10 +374,10 @@ export class Container<TRegistry extends ServiceRegistry>
 			service,
 			resolver,
 		);
-		if (
-			this.rootClosedDuringCreation &&
-			service.getLifetime() !== "transient"
-		) {
+		// The root can start its disposal while a scope creates a value. The scope
+		// then hands out no cached value: it can hold a singleton that the root
+		// closes. A transient value goes to the caller, who owns it.
+		if (this.ownership.root.isClosed && service.getLifetime() !== "transient") {
 			observeDiscardedPromise(value);
 			throw new ContainerDisposedError();
 		}
@@ -436,17 +441,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	): unknown {
 		return singletons._resolution.track(
 			service.getName(),
-			Container.resolveWith,
+			resolveService,
 			service,
 			singletons,
 		);
-	}
-
-	private static resolveWith(
-		service: ServiceWrapper,
-		container: Container<ServiceRegistry>,
-	): unknown {
-		return service.resolve(container);
 	}
 
 	/** Takes the service of a key with one registration on its first use. */
@@ -532,47 +530,42 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	[borrowableSourceCapability](key: string): BorrowedSingletonReference {
 		this.ensureNotDisposed();
+		const refusal = (reason: SingletonBorrowFailureReason, detail: string) =>
+			new SingletonBorrowError(
+				key,
+				reason,
+				`Cannot borrow service '${key}'. ${detail}`,
+			);
 
 		if (this.kind !== "root") {
-			throw new SingletonBorrowError(
-				key,
+			throw refusal(
 				"SOURCE_IS_SCOPE",
-				`Cannot borrow service '${key}'. The source is a scope. Use the root container that owns the singleton.`,
+				`The source is a scope. Use the root container that owns the singleton.`,
 			);
 		}
 
 		if (this.catalog.groups.has(key)) {
-			throw new SingletonBorrowError(
-				key,
+			throw refusal(
 				"MULTI_REGISTRATION",
-				`Cannot borrow service '${key}'. Multi-service registrations are not supported.`,
+				`Multi-service registrations are not supported.`,
 			);
 		}
 
 		const registration = this.catalog.singles.get(key);
 		if (!registration) {
-			throw new SingletonBorrowError(
-				key,
-				"NOT_REGISTERED",
-				`Cannot borrow service '${key}'. The source has no such registration.`,
-			);
+			throw refusal("NOT_REGISTERED", `The source has no such registration.`);
 		}
 
 		const lifetime = registration.getLifetime();
 		if (lifetime !== "singleton") {
-			throw new SingletonBorrowError(
-				key,
+			throw refusal(
 				"NOT_SINGLETON",
-				`Cannot borrow service '${key}'. The source registration is ${lifetime}. Only singleton registrations can be borrowed.`,
+				`The source registration is ${lifetime}. Only singleton registrations can be borrowed.`,
 			);
 		}
 
 		if (!registration.ownsSingletonValue()) {
-			throw new SingletonBorrowError(
-				key,
-				"NOT_OWNED",
-				`Cannot borrow service '${key}'. The source does not own this singleton.`,
-			);
+			throw refusal("NOT_OWNED", `The source does not own this singleton.`);
 		}
 
 		return Object.freeze({
@@ -647,6 +640,10 @@ export class Container<TRegistry extends ServiceRegistry>
 		}
 		if (this._disposed) {
 			return;
+		}
+		if (signal && !signal.addEventListener) {
+			// Before the close, so a second call can still clean up.
+			throw new TypeError("signal must be an AbortSignal");
 		}
 		this._disposed = true;
 		this._asyncDisposal = this.disposeOwnedServicesAsync(signal);
@@ -748,18 +745,6 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/**
-	 * The root can start its disposal while a scope creates a value, for
-	 * example from a factory. The scope then hands out no cached value: it can
-	 * hold a singleton that the root closes. A transient value goes to the
-	 * caller, who owns it, as on a root container. A root container and its
-	 * singleton resolver close their own lifecycles, which reject a cached
-	 * value already.
-	 */
-	private get rootClosedDuringCreation(): boolean {
-		return this.kind === "scope" && this.ownership.root.isClosed;
-	}
-
-	/**
 	 * A scope stops resolving once its root starts its disposal, also for
 	 * services that it resolved before. They can hold singletons that the root
 	 * disposes. A resolution wraps the error with the key.
@@ -798,7 +783,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			if (this.creating.length > 0) {
 				for (let index = 0; index < resolvers.length; index++) {
 					if (resolvers[index].getLifetime() !== "transient") {
-						this.catalog.resolvedValue(values[index]);
+						this.catalog.resolvedValue(values[index], this.ownership.held);
 					}
 				}
 			}
@@ -826,9 +811,8 @@ export class Container<TRegistry extends ServiceRegistry>
 		try {
 			const values = this._resolution.track(key, resolveMembers, group, this);
 			if (
-				this.rootClosedDuringCreation ||
-				(this.isDisposed &&
-					group.some((service) => service.getLifetime() !== "transient"))
+				(this.ownership.root.isClosed || this.isDisposed) &&
+				group.some((service) => service.getLifetime() !== "transient")
 			) {
 				throw new ContainerDisposedError();
 			}

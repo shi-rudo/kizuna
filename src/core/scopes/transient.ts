@@ -234,7 +234,7 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	 * console.log(lifecycle.isDisposed); // true
 	 *
 	 * // This would throw an error
-	 * // lifecycle.getInstance(request); // Error: Cannot resolve from a disposed transient lifecycle
+	 * // lifecycle.getInstance(request); // throws a ContainerDisposedError
 	 *
 	 * // Note: service1 and service2 are still usable if they don't depend
 	 * // on the lifecycle being active
@@ -278,7 +278,7 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	 * try {
 	 *   lifecycle.getInstance(request);
 	 * } catch (error) {
-	 *   console.log(error.message); // "Cannot resolve from a disposed transient lifecycle"
+	 *   console.log(error instanceof ContainerDisposedError); // true
 	 * }
 	 * ```
 	 */

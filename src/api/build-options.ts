@@ -26,8 +26,9 @@ export interface DiagnosticsOptions {
 	/**
 	 * `error` delivers only failures that no other channel reports. `warn`
 	 * (the default) also delivers transient registrations whose values have a
-	 * cleanup hook that Kizuna never invokes. `debug` also delivers build,
-	 * scope, disposal, and creation events.
+	 * cleanup hook that Kizuna never invokes, and lookups of undeclared
+	 * dependencies. `debug` also delivers build, scope, disposal, and creation
+	 * events.
 	 */
 	readonly level?: DiagnosticLevel;
 	/**
@@ -103,10 +104,10 @@ export function resolveBuildOptions(
 	const validation =
 		received.validation === undefined ? "eager" : received.validation;
 	if (!isOneOf(validationModes, validation)) {
-		throw new InvalidBuildOptionsError(
+		throw invalidOption(
 			"validation",
 			received.validation,
-			`Build option 'validation' must be ${alternatives(validationModes)}.`,
+			alternatives(validationModes),
 		);
 	}
 
@@ -115,10 +116,10 @@ export function resolveBuildOptions(
 			? "reject"
 			: received.rootScopedServices;
 	if (!isOneOf(rootScopedModes, rootScopedServices)) {
-		throw new InvalidBuildOptionsError(
+		throw invalidOption(
 			"rootScopedServices",
 			received.rootScopedServices,
-			`Build option 'rootScopedServices' must be ${alternatives(rootScopedModes)}.`,
+			alternatives(rootScopedModes),
 		);
 	}
 
@@ -132,15 +133,27 @@ export function resolveBuildOptions(
 	};
 }
 
+function invalidOption(
+	option: string,
+	value: unknown,
+	rule: string,
+): InvalidBuildOptionsError {
+	return new InvalidBuildOptionsError(
+		option,
+		value,
+		`Build option '${option}' must be ${rule}.`,
+	);
+}
+
 function asyncDisposalLimitFor(limit: unknown): number {
 	if (limit === undefined) {
 		return unlimitedAsyncDisposalConcurrency;
 	}
 	if (!isPositiveInteger(limit)) {
-		throw new InvalidBuildOptionsError(
+		throw invalidOption(
 			"maxAsyncDisposalConcurrency",
 			limit,
-			"Build option 'maxAsyncDisposalConcurrency' must be a positive integer.",
+			"a positive integer",
 		);
 	}
 	return limit;
@@ -151,34 +164,30 @@ function diagnosticsReporterFor(options: unknown): DiagnosticsReporter {
 		return silentDiagnostics;
 	}
 	if (!isPlainObject(options)) {
-		throw new InvalidBuildOptionsError(
+		throw invalidOption(
 			"diagnostics",
 			options,
-			"Build option 'diagnostics' must be a plain object with a listener.",
+			"a plain object with a listener",
 		);
 	}
 	const { listener } = options;
 	if (!isListener(listener)) {
-		throw new InvalidBuildOptionsError(
-			"diagnostics.listener",
-			listener,
-			"Build option 'diagnostics.listener' must be a function.",
-		);
+		throw invalidOption("diagnostics.listener", listener, "a function");
 	}
 	const level = options.level === undefined ? "warn" : options.level;
 	if (!isOneOf(diagnosticLevels, level)) {
-		throw new InvalidBuildOptionsError(
+		throw invalidOption(
 			"diagnostics.level",
 			options.level,
-			`Build option 'diagnostics.level' must be ${alternatives(diagnosticLevels)}.`,
+			alternatives(diagnosticLevels),
 		);
 	}
 	const { onListenerError } = options;
 	if (onListenerError !== undefined && !isErrorHandler(onListenerError)) {
-		throw new InvalidBuildOptionsError(
+		throw invalidOption(
 			"diagnostics.onListenerError",
 			onListenerError,
-			"Build option 'diagnostics.onListenerError' must be a function.",
+			"a function",
 		);
 	}
 	// Both can be methods that use `this`, so they keep the options object.

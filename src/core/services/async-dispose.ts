@@ -19,19 +19,11 @@ export function invokeSyncDispose(instance: unknown): unknown {
 
 	const obj = instance as Record<PropertyKey, unknown>;
 
-	const syncDisposeSymbolFn = obj[Symbol.dispose];
-	if (typeof syncDisposeSymbolFn === "function") {
-		return (syncDisposeSymbolFn as () => unknown).call(instance);
-	}
-
-	const disposeFn = obj.dispose;
-	if (typeof disposeFn === "function") {
-		return (disposeFn as () => unknown).call(instance);
-	}
-
-	const asyncDisposeFn = obj[Symbol.asyncDispose];
-	if (typeof asyncDisposeFn === "function") {
-		return (asyncDisposeFn as () => unknown).call(instance);
+	for (const key of [Symbol.dispose, "dispose", Symbol.asyncDispose]) {
+		const hook = obj[key];
+		if (typeof hook === "function") {
+			return hook.call(instance);
+		}
 	}
 
 	return undefined;
@@ -140,20 +132,12 @@ export function selectAsyncCleanup(
  * @internal
  */
 export function hasCleanupHook(value: unknown): boolean {
-	if (!isObjectLike(value)) {
-		return false;
-	}
-	const obj = value as Record<PropertyKey, unknown>;
-	let hooked = false;
 	try {
-		hooked =
-			typeof obj[Symbol.asyncDispose] === "function" ||
-			typeof obj[Symbol.dispose] === "function" ||
-			typeof obj.dispose === "function";
+		return selectAsyncCleanup(value) !== undefined;
 	} catch {
 		// A throwing hook getter counts as no hook.
+		return false;
 	}
-	return hooked;
 }
 
 /**
@@ -220,8 +204,9 @@ export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
  * True for an object or a function. Only such a value has its own hooks or
  * its own `then`: a primitive reads them from a shared prototype, and
  * `null` and `undefined` have none.
+ * @internal
  */
-function isObjectLike(value: unknown): value is object {
+export function isObjectLike(value: unknown): value is object {
 	return (
 		value !== null && (typeof value === "object" || typeof value === "function")
 	);

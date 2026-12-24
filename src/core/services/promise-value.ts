@@ -92,8 +92,8 @@ const sources = sharedByCopies(
 export function whenDeliveredFulfilled(
 	value: unknown,
 	onFulfilled: (settled: unknown) => unknown,
-): void {
-	void whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
+): Promise<unknown> {
+	return whenFulfilled(sources.get(value as object) ?? value, onFulfilled);
 }
 
 /**
@@ -106,7 +106,7 @@ export function whenDependencyFulfilled(
 	value: unknown,
 	onFulfilled: (settled: unknown) => unknown,
 ): void {
-	whenDeliveredFulfilled(value, onFulfilled);
+	void whenDeliveredFulfilled(value, onFulfilled);
 	try {
 		if (
 			// await calls the own then of a subclass, and of any other thenable.
@@ -119,6 +119,27 @@ export function whenDependencyFulfilled(
 	} catch {
 		// A then that throws gives consumers no value.
 	}
+}
+
+const settledValues = new WeakMap<object, Set<unknown>>();
+
+/**
+ * The values that a dependency Promise settled to, empty while it is pending.
+ * All creations share one observer: a Promise that stays pending must not keep
+ * the values of each scope that resolved it.
+ * @internal
+ */
+export function settledValuesOf(
+	dependency: PromiseLike<unknown>,
+): ReadonlySet<unknown> {
+	let values = settledValues.get(dependency);
+	if (!values) {
+		const settled = new Set<unknown>();
+		values = settled;
+		settledValues.set(dependency, settled);
+		whenDependencyFulfilled(dependency, (value) => settled.add(value));
+	}
+	return values;
 }
 
 function deliver(
