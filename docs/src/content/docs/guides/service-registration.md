@@ -43,6 +43,35 @@ The key array must fit one of them. If they create different types, the service 
 a union of these types. Only the limits of the TypeScript compiler restrict the
 number of overloads.
 
+There are two limits:
+
+- For a generic class with overloads, Kizuna sees only the last overload. Pass
+  the class with a type argument, and each overload is valid again.
+- For a constructor with a rest element before a fixed one, such as
+  `(...args: [...Plugin[], Logger])`, TypeScript 5.2 does not check the position
+  of the keys. Newer versions check it.
+
+```typescript
+class Repository<T> {
+  constructor(db: Database);
+  constructor(db: Database, logger: Logger);
+  constructor(private db: Database, private logger?: Logger) {}
+}
+
+builder.registerSingleton('users', Repository<User>, ['db']);
+```
+
+A key array cannot skip an optional parameter, because `undefined` is not a key.
+To skip one, use a factory:
+
+```typescript
+class Mailer {
+  constructor(private logger?: Logger, private config?: MailConfig) {}
+}
+
+builder.registerSingletonFactory('mailer', ['config'], (config) => new Mailer(undefined, config));
+```
+
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('Config', ConfigService)

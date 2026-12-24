@@ -103,6 +103,8 @@ Kizuna checks each public constructor overload. Kizuna does not set a fixed over
 
 A dependency list can match any declared overload.
 
+For a generic class with overloads, Kizuna sees only the last overload. Pass the class with a type argument, such as `Repository<User>`, and each overload is valid again.
+
 If overloads return different service types, the provider result is a union of those types.
 
 Interface registration methods are not part of this change. Their explicit interface type continues to define the provider result.

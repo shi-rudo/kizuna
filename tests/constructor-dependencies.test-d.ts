@@ -297,3 +297,28 @@ test("constructor-based multi-registrations use the same dependency checks", () 
 	// @ts-expect-error Transient multi-registrations reject unknown dependencies.
 	builder.addTransient("bad-transients", Consumer, ["logger", "missing"]);
 });
+
+test("a generic class with a type argument accepts every overload", () => {
+	class Repository<T> {
+		declare readonly entity?: T;
+		constructor(logger: LoggerContract);
+		constructor(logger: LoggerContract, config: Config);
+		constructor(
+			readonly logger: LoggerContract,
+			readonly config?: Config,
+		) {}
+	}
+	const builder = new ContainerBuilder()
+		.registerSingleton("logger", Logger)
+		.registerSingleton("config", Config);
+
+	const provider = builder
+		.registerSingleton("first", Repository<Feature>, ["logger"])
+		.registerSingleton("last", Repository<Feature>, ["logger", "config"])
+		.registerSingleton("generic", Repository, ["logger", "config"])
+		.build();
+	expectTypeOf(provider.get("first")).toEqualTypeOf<Repository<Feature>>();
+
+	// @ts-expect-error TypeScript shows only the last overload of a generic class.
+	builder.registerSingleton("documentedLimit", Repository, ["logger"]);
+});
