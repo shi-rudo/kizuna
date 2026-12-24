@@ -27,7 +27,7 @@ function markdownFiles(directory: string): string[] {
 			return generatedDirectories.has(entry.name) ? [] : markdownFiles(path);
 		}
 
-		return entry.name.endsWith(".md") ? [path] : [];
+		return /\.mdx?$/.test(entry.name) ? [path] : [];
 	});
 }
 
@@ -438,7 +438,7 @@ declare class CheckoutService {
 }
 
 ${codeBlockAfter(page, "## Example: the checkout of an online shop")}
-${codeBlockAfter(page, "Two customers send an order at the same time.")}
+${codeBlockAfter(page, "Each request starts its own scope:")}
 export const checkout: CheckoutService = container.startScope().get("checkout");
 `;
 
