@@ -71,16 +71,16 @@ const container = new ContainerBuilder()
   .registerSingleton('notifications', Notifications)
   .build();
 
-// The request of Anna adds a message
-container.get('notifications').add('Order of Anna');
+// Request A adds a message
+container.get('notifications').add('Message of request A');
 
-// The request of Ben ends first
-container.get('notifications').takeAll(); // ['Order of Anna']
+// Request B ends first
+container.get('notifications').takeAll(); // ['Message of request A']
 ```
 :::
 
-Ben gets the message of Anna, and Anna gets no message. In a test with one
-request at a time, this error often stays hidden.
+Request B gets the message of request A, and request A gets no message. In a
+test with one request at a time, this error often stays hidden.
 
 :::tip[Better]{icon="approve-check-circle"}
 Each request has its own scope and its own instance.
@@ -103,13 +103,13 @@ const container = new ContainerBuilder()
   .registerScoped('notifications', Notifications)
   .build();
 
-const anna = container.startScope();
-const ben = container.startScope();
+const requestA = container.startScope();
+const requestB = container.startScope();
 
-anna.get('notifications').add('Order of Anna');
+requestA.get('notifications').add('Message of request A');
 
-ben.get('notifications').takeAll();  // []
-anna.get('notifications').takeAll(); // ['Order of Anna']
+requestB.get('notifications').takeAll(); // []
+requestA.get('notifications').takeAll(); // ['Message of request A']
 ```
 :::
 
