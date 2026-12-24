@@ -579,8 +579,10 @@ waits forever:
 Declare each dependency key, preferably in the key-array form. Validation checks
 declared keys at `build()` and reports a cycle among them as
 `CIRCULAR_DEPENDENCY`. In TypeScript, you must register a key before you declare
-it, so declared keys cannot form a cycle. At shutdown, pass a signal to
-`disposeAsync()`, as [When `disposeAsync()` never
+it. Declared keys can therefore form a cycle only through a key of `add*()`
+methods: a later entry can depend on a service that already depends on the key.
+
+At shutdown, pass a signal to `disposeAsync()`, as [When `disposeAsync()` never
 settles](#when-disposeasync-never-settles) shows. The disposal then ends, and
 the `DisposalError` names the services that never settled.
 
@@ -1571,8 +1573,10 @@ Creates a reusable token that carries an interface type and one fixed string key
 const EmailService = interfaceToken<IEmailService>()('EmailService');
 ```
 
-Pass the token to an interface registration method, `container.get()`,
-`container.getAll()`, or a constructor dependency list.
+Pass the token to an interface registration method, `container.get()`, or a
+constructor dependency list. A token holds one registration, so `add*()` methods
+and `container.getAll()` do not accept it. For several implementations, use a
+string key.
 
 ### ContainerBuilder
 
@@ -1732,7 +1736,7 @@ a literal `code` and the fields that a caller needs. Check `instanceof` or
 | `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `key`, `existingKind`, `requestedKind` | a registration reuses a key |
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — | code registers a service or calls `build()` again after `build()` |
 | `InvalidServiceKeyError` | `INVALID_SERVICE_KEY` | `key` | a registration, dependency, or resolution key is not a valid string. Extends `TypeError` |
-| `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `diagnostics.listener` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` |
+| `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `maxAsyncDisposalConcurrency` that is not a positive integer<br>- a `diagnostics.listener` or `diagnostics.onListenerError` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` |
 | `InvalidRegistrationError` | `INVALID_REGISTRATION` | `key` | a factory registration has no factory function, or a constructor registration has no class. Or the dependency keys of a class are not in one array, or a call has more arguments after its key array than the factory. Extends `TypeError` |
 | `InvalidModuleError` | `INVALID_MODULE` | — | `include()` receives a module that is not a function, or a module that does not return the builder that it received. Extends `TypeError` |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `key`, `reason` | `borrowSingletonFrom()` cannot borrow the singleton |
@@ -1831,14 +1835,17 @@ production, at least for `error` events: Kizuna reports some cleanup failures
 only through the listener.
 
 ```typescript
-const logger = pino(); // exists before the container
+// The logger exists before the container. pino writes an Error in the field
+// `error` as {} unless a serializer is set.
+const logger = pino({ serializers: { error: pino.stdSerializers.err } });
 
 const container = builder
   .registerSingletonFactory('logger', () => logger)
   .build({
     diagnostics: {
       level: 'debug', // optional, the default is 'warn'
-      listener: (event) => logger[event.level](event, event.message),
+      listener: ({ level, message, ...fields }) =>
+        logger[level](fields, message),
     },
   });
 ```
@@ -1851,7 +1858,13 @@ avoid it.
 
 Each event has a `code`, a `level`, and a `message`. The level names match
 common logger methods, so the listener above logs every event without knowing
-its code. The event object itself carries the structured fields.
+its code. It passes all other fields of the event as structured fields. It
+leaves out `level` and `message`, because the logger writes its own level and
+message.
+
+`UNAWAITED_CLEANUP_FAILED` carries the reason of the failure in `error`. Many
+JSON loggers write an `Error` as `{}`, because its message and stack are not
+enumerable. Configure the logger to write both, as the example does for pino.
 
 | `code` | `level` | Fields |
 | --- | --- | --- |
@@ -1886,7 +1899,11 @@ its code. The event object itself carries the structured fields.
   dependency through this lookup. Declare the key after the factory, or use the
   form with a key array. A factory that chooses its key at runtime reports each
   key that it resolves. Declare every key that it can choose, or ignore the code
-  in the listener. A root container and its scopes report each registration and
+  in the listener. Do not declare a scoped key that a singleton creation
+  resolves through a scope that it starts itself: `build()` rejects the
+  declaration as a captive dependency. Use the value
+  only while that scope is open, and ignore the code for this key. A root
+  container and its scopes report each registration and
   key once, after a creation returned its value. Only the lookups until then
   count. An `async` factory reports the lookups before its first `await`, also
   when its Promise rejects later. It reports no lookup after that `await`. A

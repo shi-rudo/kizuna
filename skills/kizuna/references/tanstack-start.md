@@ -8,7 +8,7 @@ TanStack Start has server middleware, loaders, and actions — each with differe
 
 ## The core challenge
 
-- **Loaders** can run in parallel for the same route. If each loader creates its own scope, scoped services are not shared between sibling loaders.
+- **Loaders** can run in parallel for the same route. Each server function that a loader calls has its own scope, so scoped services are not shared between parallel loaders.
 - **Actions** run individually, so scoping per action is straightforward.
 - **Server middleware** exists in TanStack Start but has a different API surface than Express-style middleware.
 
@@ -16,29 +16,28 @@ TanStack Start has server middleware, loaders, and actions — each with differe
 
 | Context | Pattern | Scope sharing | Disposal |
 | --- | --- | --- | --- |
-| Middleware available | `createMiddleware().server()` | All loaders/actions in same request share one scope | `finally` in middleware |
-| No middleware | Scope per server function | Each function gets its own scope | `finally` in handler |
+| Middleware available | `createMiddleware().server()` | Each server function call gets its own scope | `finally` in middleware |
+| No middleware | Scope in the handler | Each server function call gets its own scope | `finally` in handler |
 
-**Key decision:** Use middleware when parallel loaders need to share scoped services (e.g., same DB transaction). Use per-function scopes when isolation is preferred.
+**Key decision:** Both patterns give one scope to each server function call. Middleware writes the scope code once for all server functions. To share a transaction, do the work in one server function: two server function calls always use two scopes and two transactions.
 
-**Sync vs async disposal:** the examples below use `await scope.disposeAsync()` in `finally`, after `await next()` or after the work of the handler. It waits for async cleanup (DB pool teardown, transaction rollback, file handle close, anything where `dispose()` returns a Promise or `[Symbol.asyncDispose]` is implemented). For shared DB transactions in particular, awaiting disposal ensures rollback/commit completes before the request resolves. Use `scope.dispose()` only for a scope whose cleanup hooks are all synchronous; with an async hook it cannot wait and throws a `DisposalError`.
+**Sync vs async disposal:** the examples below use `await scope.disposeAsync()` in `finally`, after `await next()` or after the work of the handler. It waits for async cleanup (DB pool teardown, transaction rollback, file handle close, anything where `dispose()` returns a Promise or `[Symbol.asyncDispose]` is implemented). For DB transactions in particular, awaiting disposal ensures rollback/commit completes before the request resolves. Use `scope.dispose()` only for a scope whose cleanup hooks are all synchronous; with an async hook it cannot wait and throws a `DisposalError`.
 
 ```
-Middleware scope (shared):
-  Request → Middleware creates scope
-              ├── Loader A → scope.get('tx') ─┐
-              ├── Loader B → scope.get('tx') ─┤ same transaction
-              └── finally → await scope.disposeAsync()
+Two server functions (two transactions):
+  Request → Loader A → server function A → own scope → own transaction → dispose
+          → Loader B → server function B → own scope → own transaction → dispose
 
-Per-function scope (isolated):
-  Request → Loader A → own scope → dispose
-          → Loader B → own scope → dispose
-          (each loader gets a different transaction)
+One server function (one transaction):
+  Request → Loader → server function → scope
+                       ├── orders → scope.get('tx') ─┐
+                       ├── stock  → scope.get('tx') ─┤ same transaction
+                       └── finally → await scope.disposeAsync()
 ```
 
 ## Server middleware
 
-TanStack Start's `createMiddleware` can manage scopes across loaders and actions.
+TanStack Start's `createMiddleware` can start and dispose the scope of each server function call.
 
 ```typescript
 // app/middleware.ts
@@ -64,7 +63,7 @@ export const withScope = createMiddleware().server(async ({ next }) => {
 
 ## Loaders
 
-Attach the middleware to route loaders. Each call of a server function runs the middleware and gets its own scope, also when several loaders of one request run in parallel.
+Attach the middleware to the server functions that the loaders call. Each call of a server function runs the middleware and gets its own scope, also when several loaders of one request run in parallel.
 
 ```typescript
 // app/routes/users.$id.tsx
@@ -125,7 +124,7 @@ const getUser = createServerFn({ method: 'GET' })
   });
 ```
 
-**When per-function makes sense:** Simple CRUD operations where loaders don't need shared state. Avoids middleware complexity for straightforward cases.
+**When this makes sense:** The application has only a few server functions, so middleware saves little code.
 
 ## When to use singletons vs. scoped
 
@@ -133,7 +132,7 @@ const getUser = createServerFn({ method: 'GET' })
 | --- | --- | --- |
 | DB connection pool | Singleton | Shared across all requests |
 | Logger | Singleton | Stateless |
-| DB transaction | Scoped + middleware | Shared across parallel loaders in same request |
+| DB transaction | Scoped | Shared by the services of one server function call |
 | User context | Scoped | Different per request |
 | Request ID | Scoped factory | `.registerScopedFactory('requestId', () => crypto.randomUUID())` |
 
@@ -144,4 +143,4 @@ const getUser = createServerFn({ method: 'GET' })
 | Scope creation | `withScope()` route wrapper | `createMiddleware().server()` |
 | Scope sharing | Via `req.scope` | Via middleware `context` |
 | Disposal trigger | `finally` in a route handler wrapper | `finally` block in middleware |
-| Parallel loaders | N/A | Share scope via middleware context |
+| Parallel loaders | N/A | Each server function call has its own scope |

@@ -313,6 +313,9 @@ describe('Container inspection', () => {
 
 ## Test validation
 
+TypeScript rejects a key that is not registered above the registration. These
+tests need such a key, so they write it `as never`.
+
 ```typescript
 import { ContainerBuilder } from '@shirudo/kizuna';
 import { describe, it, expect } from 'vitest';
@@ -320,7 +323,7 @@ import { describe, it, expect } from 'vitest';
 describe('Validation', () => {
   it('catches missing dependencies', () => {
     const builder = new ContainerBuilder()
-      .registerSingleton('userService', UserService, ['database']);
+      .registerSingleton('userService', UserService, ['database' as never]);
 
     const issues = builder.validate();
     expect(issues).toHaveLength(1);
@@ -332,7 +335,7 @@ describe('Validation', () => {
 
   it('catches circular dependencies', () => {
     const builder = new ContainerBuilder()
-      .registerSingleton('a', ServiceA, ['b'])
+      .registerSingleton('a', ServiceA, ['b' as never])
       .registerSingleton('b', ServiceB, ['a']);
 
     const issues = builder.validate();
@@ -341,7 +344,7 @@ describe('Validation', () => {
 
   it('validates multi-registration dependencies too', () => {
     const builder = new ContainerBuilder()
-      .addSingleton('handlers', HandlerA, ['missingDep']);
+      .addSingleton('handlers', HandlerA, ['missingDep' as never]);
 
     const issues = builder.validate();
     expect(issues.some(i => i.dependencyKey === 'missingDep')).toBe(true);

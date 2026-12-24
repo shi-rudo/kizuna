@@ -160,7 +160,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
 | Logger | Singleton | Stateless, no reason to scope |
 | User context / auth | Scoped | Different per request/render |
 | Request ID | Scoped factory | Unique per scope: `.registerScopedFactory('requestId', () => crypto.randomUUID())` |
-| Stateless utility | Transient | No caching needed |
+| Stateless utility | Singleton | It has no data that can mix, so one instance is enough |
 
 ## What does NOT work
 

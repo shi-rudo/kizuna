@@ -49,8 +49,9 @@ Each event has a `code`, a `level`, and a `message`:
 The rules:
 
 - The `level` names match common logger methods. A listener can log every
-  event with `logger[event.level](event, event.message)` and never inspect
-  `code`.
+  event with `logger[level](fields, message)` and never inspect `code`. The
+  logger needs a serializer for the `error` field, because many JSON loggers
+  write an `Error` as `{}`.
 - The option `level` is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all
   events.

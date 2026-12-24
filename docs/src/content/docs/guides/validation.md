@@ -144,8 +144,10 @@ waits forever:
 Declare each dependency key, preferably in the key-array form. Validation checks
 declared keys at `build()` and reports a cycle among them as
 `CIRCULAR_DEPENDENCY`. In TypeScript, you must register a key before you declare
-it, so declared keys cannot form a cycle. At shutdown, pass a signal to
-`disposeAsync()`, as [When `disposeAsync()` never
+it. Declared keys can therefore form a cycle only through a key of `add*()`
+methods: a later entry can depend on a service that already depends on the key.
+
+At shutdown, pass a signal to `disposeAsync()`, as [When `disposeAsync()` never
 settles](/kizuna/guides/disposal/#when-disposeasync-never-settles) shows. The
 disposal then ends, and the `DisposalError` names the services that never
 settled.

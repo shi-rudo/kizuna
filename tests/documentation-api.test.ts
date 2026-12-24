@@ -733,6 +733,125 @@ class UserService {
 		expect(strictTypeErrors(example, "skill-core-workflow")).toEqual([]);
 	});
 
+	it("keeps the validation tests of the packaged skill type-safe", () => {
+		const guide = readFileSync(
+			join(repositoryRoot, "skills", "kizuna", "references", "testing.md"),
+			"utf8",
+		);
+		const example = codeBlockAfter(guide, "## Test validation").replace(
+			"from '@shirudo/kizuna'",
+			'from "../src"',
+		);
+		const source = `
+declare class Database { readonly url: string }
+declare class UserService { constructor(database: Database); }
+declare class ServiceA { constructor(b: ServiceB); readonly a: number }
+declare class ServiceB { constructor(a: ServiceA); readonly b: number }
+declare class HandlerA { constructor(database: Database); }
+${example}
+`;
+
+		expect(strictTypeErrors(source, "skill-validation-tests")).toEqual([]);
+	});
+
+	it("keeps the manual wiring migration of the packaged skill type-safe", () => {
+		const guide = readFileSync(
+			join(repositoryRoot, "skills", "kizuna", "references", "migration.md"),
+			"utf8",
+		);
+		const example = codeBlockAfter(
+			guide.slice(guide.indexOf("## From manual `new` chains")),
+			"### After",
+		).replace("from '@shirudo/kizuna'", 'from "../src"');
+		const source = `
+${example}
+export { container };
+declare class Logger { log(message: string): void }
+declare class AppConfig { readonly url: string }
+declare class DatabaseConnection { constructor(config: AppConfig); close(): void }
+declare class UserRepository {
+	constructor(database: DatabaseConnection, logger: Logger);
+	readonly users: number;
+}
+declare class OrderRepository {
+	constructor(database: DatabaseConnection, logger: Logger);
+	readonly orders: number;
+}
+declare class UserService {
+	constructor(users: UserRepository, orders: OrderRepository, logger: Logger);
+}
+`;
+
+		expect(strictTypeErrors(source, "skill-manual-wiring")).toEqual([]);
+	});
+
+	it.each([
+		["README.md", "### Diagnostics"],
+		["docs/src/content/docs/reference/diagnostics.md", "title: Diagnostics"],
+		["skills/kizuna/references/diagnostics.md", "## Log every event"],
+	])("logs the reason of a failed cleanup with the listener of %s", async (file, heading) => {
+		const example = codeBlockAfter(
+			readFileSync(join(repositoryRoot, file), "utf8"),
+			heading,
+		);
+		// Stands in for pino: it applies the serializers and writes its own `level`.
+		type Serializer = (value: unknown) => unknown;
+		const lines: Array<Record<string, unknown>> = [];
+		const pino = Object.assign(
+			(options: { serializers?: Record<string, Serializer> } = {}) => {
+				const write =
+					(level: string) =>
+					(fields: Record<string, unknown>, message: string) => {
+						const line: Record<string, unknown> = {
+							level,
+							msg: message,
+							repeatsLevel: "level" in fields,
+						};
+						for (const [name, value] of Object.entries(fields)) {
+							line[name] = options.serializers?.[name]?.(value) ?? value;
+						}
+						lines.push(JSON.parse(JSON.stringify(line)));
+					};
+				return {
+					debug: write("debug"),
+					warn: write("warn"),
+					error: write("error"),
+				};
+			},
+			{
+				stdSerializers: {
+					err: (error: Error) => ({
+						message: error.message,
+						stack: error.stack,
+					}),
+				},
+			},
+		);
+		const builder = new ContainerBuilder().registerSingletonFactory(
+			"database",
+			() => ({
+				[Symbol.asyncDispose]: () => Promise.reject(new Error("rows lost")),
+			}),
+		);
+		const container = new Function(
+			"pino",
+			"builder",
+			`${example}\nreturn container;`,
+		)(pino, builder);
+
+		container.get("database");
+		expect(() => container.dispose()).toThrow();
+
+		await expect
+			.poll(() => lines.find((line) => line.level === "error"))
+			.toMatchObject({
+				code: "UNAWAITED_CLEANUP_FAILED",
+				serviceKey: "database",
+				repeatsLevel: false,
+				error: { message: "rows lost" },
+			});
+	});
+
 	it("awaits the work before a scope is disposed", () => {
 		const violations: string[] = [];
 
@@ -1039,6 +1158,7 @@ describe("published claims", () => {
 			"interfaceToken",
 			"ServiceContainerToken",
 			"CircularDependencyError",
+			"CaptiveDependencyError",
 			"ContainerValidationError",
 			"DisposalError",
 			"ServiceNotRegisteredError",
@@ -1090,6 +1210,28 @@ describe("published claims", () => {
 				expect(document).toContain(`- \`${publicExport}\``);
 			}
 			expect(document).not.toContain("exports four runtime values");
+		}
+	});
+
+	it("lists every build option that InvalidBuildOptionsError reports", () => {
+		for (const file of [
+			"README.md",
+			"docs/src/content/docs/reference/errors.md",
+		]) {
+			const row = readFileSync(join(repositoryRoot, file), "utf8")
+				.split("\n")
+				.find((line) => line.startsWith("| `InvalidBuildOptionsError`"));
+
+			for (const option of [
+				"validation",
+				"rootScopedServices",
+				"maxAsyncDisposalConcurrency",
+				"diagnostics.level",
+				"diagnostics.listener",
+				"diagnostics.onListenerError",
+			]) {
+				expect(row, file).toContain(`\`${option}\``);
+			}
 		}
 	});
 

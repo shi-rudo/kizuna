@@ -10,14 +10,17 @@ production, at least for `error` events: Kizuna reports some cleanup failures
 only through the listener.
 
 ```typescript
-const logger = pino(); // exists before the container
+// The logger exists before the container. pino writes an Error in the field
+// `error` as {} unless a serializer is set.
+const logger = pino({ serializers: { error: pino.stdSerializers.err } });
 
 const container = builder
   .registerSingletonFactory('logger', () => logger)
   .build({
     diagnostics: {
       level: 'debug', // optional, the default is 'warn'
-      listener: (event) => logger[event.level](event, event.message),
+      listener: ({ level, message, ...fields }) =>
+        logger[level](fields, message),
     },
   });
 ```
@@ -33,7 +36,13 @@ avoid it.
 
 Each event has a `code`, a `level`, and a `message`. The level names match
 common logger methods, so the listener above logs every event without knowing
-its code. The event object itself carries the structured fields.
+its code. It passes all other fields of the event as structured fields. It
+leaves out `level` and `message`, because the logger writes its own level and
+message.
+
+`UNAWAITED_CLEANUP_FAILED` carries the reason of the failure in `error`. Many
+JSON loggers write an `Error` as `{}`, because its message and stack are not
+enumerable. Configure the logger to write both, as the example does for pino.
 
 | `code` | `level` | Fields |
 | --- | --- | --- |
@@ -70,7 +79,11 @@ its code. The event object itself carries the structured fields.
   dependency through this lookup. Declare the key after the factory, or use the
   form with a key array. A factory that chooses its key at runtime reports each
   key that it resolves. Declare every key that it can choose, or ignore the code
-  in the listener. A root container and its scopes report each registration and
+  in the listener. Do not declare a scoped key that a singleton creation
+  resolves through a scope that it starts itself: `build()` rejects the
+  declaration as a captive dependency. Use the value
+  only while that scope is open, and ignore the code for this key. A root
+  container and its scopes report each registration and
   key once, after a creation returned its value. Only the lookups until then
   count. An `async` factory reports the lookups before its first `await`, also
   when its Promise rejects later. It reports no lookup after that `await`. A

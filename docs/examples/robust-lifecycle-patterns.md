@@ -71,11 +71,11 @@ class SingletonLifecycle implements TypedContainer {
 ```typescript
 // ✅ Direct instantiation and type-safe usage
 class ContainerBuilder {
-    registerSingleton<T>(key: string, ctor: new (...args: any[]) => T, ...deps: string[]) {
+    registerSingleton<T>(key: string, ctor: new (...args: any[]) => T, dependencies: string[]) {
         return this.registerTypeSafe(key, configurator, new SingletonLifecycle());
     }
     
-    registerScoped<T>(key: string, ctor: new (...args: any[]) => T, ...deps: string[]) {
+    registerScoped<T>(key: string, ctor: new (...args: any[]) => T, dependencies: string[]) {
         return this.registerTypeSafe(key, configurator, new ScopedLifecycle());
     }
 }
@@ -149,9 +149,9 @@ async function handleRequest(userId: string) {
     }
 }
 
-// ❌ Unsafe: Sharing containers across threads
+// ❌ Does not work: a container cannot move to another thread
 const sharedContainer = builder.build();
-worker.postMessage({ container: sharedContainer }); // Race conditions!
+worker.postMessage({ container: sharedContainer }); // Throws a DataCloneError
 ```
 
 📖 **See our [Concurrency Patterns Guide](../concurrency-patterns.md)** for detailed guidance on safe concurrent usage.

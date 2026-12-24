@@ -42,7 +42,7 @@ const userService = new UserService(userRepo, orderRepo, logger);
 ### After
 
 ```typescript
-import { ContainerBuilder } from '@shirudo/kizuna';
+import { ContainerBuilder, ContainerValidationError } from '@shirudo/kizuna';
 
 const builder = new ContainerBuilder()
   .registerSingleton('logger', Logger)
@@ -60,7 +60,7 @@ const container = builder.build();
 ### Migration steps
 
 1. Identify all classes that are instantiated with `new` and passed as dependencies.
-2. Register each class with a string key. Choose singleton for shared state, scoped for per-request state, transient for stateless.
+2. Register each class with a string key. Choose singleton for shared or stateless services, scoped for per-request state, and transient when each consumer needs its own instance.
 3. Pass the dependency keys as one array in the same order as the constructor parameters.
 4. Call `validate()` to inspect the dependency graph before the build.
 5. Replace `new` chains with `get()` calls. Resolve singleton and transient
@@ -221,7 +221,7 @@ const container = new ContainerBuilder()
   .build();
 ```
 
-NestJS `@Module` organizes providers into feature modules. Kizuna has no module system — organize registrations into separate builder functions and compose them manually.
+NestJS `@Module` organizes providers into feature modules. In Kizuna, a module is a function that receives a builder, adds registrations, and returns the builder. Compose modules with `include()`. See [registration-patterns.md](registration-patterns.md).
 
 ## Migrating multi-provider patterns
 
@@ -246,14 +246,21 @@ const container = new ContainerBuilder()
 const plugins = container.getAll('plugins');
 ```
 
-### NestJS multi-provider
+### NestJS list of providers
+
+NestJS has no multi-provider option. A factory provider collects the instances:
 
 ```typescript
 // NestJS
 @Module({
   providers: [
-    { provide: 'PLUGINS', useClass: AuthPlugin, multi: true },
-    { provide: 'PLUGINS', useClass: LoggingPlugin, multi: true },
+    AuthPlugin,
+    LoggingPlugin,
+    {
+      provide: 'PLUGINS',
+      useFactory: (auth: AuthPlugin, logging: LoggingPlugin) => [auth, logging],
+      inject: [AuthPlugin, LoggingPlugin],
+    },
   ],
 })
 ```
@@ -273,6 +280,6 @@ const plugins = container.getAll('plugins');
 | Framework | Multi-registration | Resolution |
 | --- | --- | --- |
 | inversify | Multiple `.bind()` to same symbol | `container.getAll(symbol)` |
-| NestJS | `multi: true` in provider config | `@Inject('TOKEN')` returns array |
+| NestJS | None; a factory provider returns an array | `@Inject('TOKEN')` returns that array |
 | tsyringe | `registerSingleton` with same token | `resolveAll(token)` |
 | Kizuna | `addSingleton` / `addScoped` / `addTransient` | `container.getAll('key')` |
