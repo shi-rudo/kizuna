@@ -103,6 +103,28 @@ describe("borrowSingletonFrom()", () => {
 		).toThrow("The source must be a compatible Kizuna root container");
 	});
 
+	it.each([
+		null,
+		undefined,
+	])("rejects %s as the source with its own error", (source) => {
+		let error: unknown;
+		try {
+			new ContainerBuilder().borrowSingletonFrom(
+				source as never,
+				"Logger" as never,
+			);
+		} catch (caught) {
+			error = caught;
+		}
+
+		expect(error).toBeInstanceOf(SingletonBorrowError);
+		expect(error).toMatchObject({
+			code: "SINGLETON_BORROW_FAILED",
+			key: "Logger",
+			reason: "INCOMPATIBLE_SOURCE",
+		});
+	});
+
 	it("rejects a malformed borrow capability", () => {
 		const source = {
 			[Symbol.for("@shirudo/kizuna.borrowable-source.v1")]() {

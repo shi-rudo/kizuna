@@ -25,6 +25,17 @@ const readMissingDependency = (
 	issue.code === "MISSING_DEPENDENCY" ? issue.dependencyKey : undefined;
 void readMissingDependency;
 
+// A project that emits declarations must be able to name each inferred type.
+export const failedLifetimes = (error: Kizuna.DisposalError) =>
+	error.failures.map((failure) => failure.lifetime);
+export const createdLifetime = (event: Kizuna.ServiceCreatedEvent) =>
+	event.lifetime;
+export const disposalMode = (event: Kizuna.ContainerDisposedEvent) =>
+	event.mode;
+export const missingDependencies = (
+	issues: readonly Kizuna.ValidationIssue[],
+) => issues.flatMap((i) => (i.code === "MISSING_DEPENDENCY" ? [i] : []));
+
 borrower.dispose();
 container.dispose();
 

@@ -34,6 +34,7 @@ import type {
 	InterfaceTokenKey,
 	InterfaceTokenService,
 	RegisteredInterfaceToken,
+	SingleInterfaceToken,
 } from "./interface-token.js";
 import type { LiteralServiceKey } from "./literal-service-key.js";
 import { ContainerValidationError } from "./validation.js";
@@ -117,15 +118,48 @@ type DependencyArguments<
 	TRegistry,
 	TParameters extends readonly unknown[],
 > = TParameters extends unknown
-	? KeysFor<TRegistry, TParameters> extends infer TKeys extends (
-			| string
-			| undefined
-		)[]
+	? KeysFor<
+			TRegistry,
+			SuppliedParameters<TParameters>
+		> extends infer TKeys extends string[]
 		? [] extends TKeys
 			? [dependencies?: readonly [...TKeys]]
 			: [dependencies: readonly [...TKeys]]
 		: never
 	: never;
+
+/**
+ * The parameter lists that a key array can supply. An optional element also
+ * accepts `undefined`, which is not a key. So optional parameters give one list
+ * for each count of supplied parameters, and each list has only required
+ * elements. Other parameters stay as they are.
+ */
+type SuppliedParameters<TParameters extends readonly unknown[]> =
+	undefined extends TParameters[number]
+		? LeadingParameters<Required<TParameters>, TParameters>
+		: TParameters;
+
+/** `TSupplied` and each shorter list that still has all required parameters. */
+type LeadingParameters<
+	TSupplied extends readonly unknown[],
+	TParameters extends readonly unknown[],
+> = TSupplied extends TParameters
+	?
+			| TSupplied
+			| (TSupplied extends readonly [...infer TShorter, unknown]
+					? LeadingParameters<TShorter, TParameters>
+					: number extends TSupplied["length"]
+						? LeadingParameters<FixedParameters<TSupplied>, TParameters>
+						: never)
+	: never;
+
+/** The parameters before a rest parameter. */
+type FixedParameters<
+	TParameters extends readonly unknown[],
+	TFixed extends readonly unknown[] = [],
+> = TParameters extends readonly [infer TFirst, ...infer TOthers]
+	? FixedParameters<TOthers, [...TFixed, TFirst]>
+	: TFixed;
 
 /**
  * The keys for constructor parameters. Each parameter also takes a string type
@@ -272,9 +306,20 @@ type CheckedFactory<
  */
 type InjectedValues<TRegistry, TKeys extends readonly unknown[]> = {
 	-readonly [I in keyof TKeys]: I extends `${number}`
-		? ResolvedDependency<TRegistry[TKeys[I] & keyof TRegistry]>
-		: ResolvedDependency<TRegistry[TKeys[I] & keyof TRegistry]> | undefined;
+		? InjectedValue<TRegistry, TKeys[I]>
+		: InjectedValue<TRegistry, TKeys[I]> | undefined;
 };
+
+/**
+ * The value for one key. An interface token is not a property name of the
+ * registry, so its plain key finds the entry.
+ */
+type InjectedValue<TRegistry, TKey> = ResolvedDependency<
+	TRegistry[PlainKey<TKey> & keyof TRegistry]
+>;
+
+type PlainKey<TKey> =
+	TKey extends InterfaceToken<unknown, string> ? InterfaceTokenKey<TKey> : TKey;
 
 /** Factory that receives the resolved values of its keys instead of a container. */
 type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
@@ -360,15 +405,17 @@ export class ContainerBuilder<
 	 * @param token - The registered interface token to borrow
 	 * @param key - The registered singleton key to borrow
 	 * @returns This builder with the borrowed service in its registry type
-	 * @throws {TypeError} If the source does not implement the compatible protocol
-	 * @throws {Error} If the source is disposed or does not own the singleton
+	 * @throws {SingletonBorrowError} If the source is not a compatible root
+	 * container, or does not own the singleton. `reason` names the cause.
+	 * @throws {ContainerDisposedError} If the source is disposed
 	 */
 	borrowSingletonFrom<
 		TSourceRegistry extends ServiceRegistry,
 		TToken extends InterfaceToken<unknown, string>,
 	>(
 		source: RootServiceContainer<TSourceRegistry>,
-		token: RegisteredInterfaceToken<TSourceRegistry, TToken>,
+		token: SingleInterfaceToken<TToken> &
+			RegisteredInterfaceToken<TSourceRegistry, TToken>,
 	): ContainerBuilder<
 		TRegistry & Record<InterfaceTokenKey<TToken>, InterfaceTokenService<TToken>>
 	>;
@@ -377,7 +424,8 @@ export class ContainerBuilder<
 		K extends string & SingleRegistrationKey<TSourceRegistry>,
 	>(
 		source: RootServiceContainer<TSourceRegistry>,
-		key: K extends InterfaceToken<unknown, string>
+		// The tuples keep a union together, so LiteralServiceKey can reject it.
+		key: [K] extends [InterfaceToken<unknown, string>]
 			? never
 			: LiteralServiceKey<K>,
 	): ContainerBuilder<TRegistry & Record<K, TSourceRegistry[K]>>;
@@ -388,9 +436,10 @@ export class ContainerBuilder<
 		this.ensureNotBuilt();
 		this.validateServiceName(key);
 
-		const borrow = (source as unknown as Partial<BorrowableSingletonSource>)[
-			borrowableSourceCapability
-		];
+		// JavaScript callers can pass null or undefined.
+		const borrow = (
+			source as unknown as Partial<BorrowableSingletonSource> | null | undefined
+		)?.[borrowableSourceCapability];
 		if (typeof borrow !== "function") {
 			throw new SingletonBorrowError(
 				key,
@@ -519,7 +568,7 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 		TCtor extends ServiceConstructor,
 	>(
-		token: TToken,
+		token: SingleInterfaceToken<TToken>,
 		implementationType: InterfaceImplementationConstructor<
 			InterfaceTokenService<TToken>,
 			TCtor
@@ -560,7 +609,7 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 		TCtor extends ServiceConstructor,
 	>(
-		token: TToken,
+		token: SingleInterfaceToken<TToken>,
 		implementationType: InterfaceImplementationConstructor<
 			InterfaceTokenService<TToken>,
 			TCtor
@@ -601,7 +650,7 @@ export class ContainerBuilder<
 		TToken extends InterfaceToken<unknown, string>,
 		TCtor extends ServiceConstructor,
 	>(
-		token: TToken,
+		token: SingleInterfaceToken<TToken>,
 		implementationType: InterfaceImplementationConstructor<
 			InterfaceTokenService<TToken>,
 			TCtor

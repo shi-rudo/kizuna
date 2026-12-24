@@ -12,31 +12,36 @@ interface ValidationIssueBase {
 	readonly registrationIndex?: number;
 }
 
-interface InvalidServiceKeyIssue extends ValidationIssueBase {
+/** A registration has a key that is not valid. */
+export interface InvalidServiceKeyIssue extends ValidationIssueBase {
 	readonly code: "INVALID_SERVICE_KEY";
 	readonly dependencyKey?: never;
 	readonly dependencyRegistrationIndex?: never;
 }
 
-interface DisposedRegistrationIssue extends ValidationIssueBase {
+/** A registration is already disposed. */
+export interface DisposedRegistrationIssue extends ValidationIssueBase {
 	readonly code: "DISPOSED_REGISTRATION";
 	readonly dependencyKey?: never;
 	readonly dependencyRegistrationIndex?: never;
 }
 
-interface MissingDependencyIssue extends ValidationIssueBase {
+/** A registration declares a dependency key that has no registration. */
+export interface MissingDependencyIssue extends ValidationIssueBase {
 	readonly code: "MISSING_DEPENDENCY";
 	readonly dependencyKey: string;
 	readonly dependencyRegistrationIndex?: never;
 }
 
+/** A singleton reaches a scoped service through its declared dependencies. */
 export interface CaptiveDependencyIssue extends ValidationIssueBase {
 	readonly code: "CAPTIVE_DEPENDENCY";
 	readonly dependencyKey: string;
 	readonly dependencyRegistrationIndex?: number;
 }
 
-interface CircularDependencyIssue extends ValidationIssueBase {
+/** Declared dependencies form a cycle. */
+export interface CircularDependencyIssue extends ValidationIssueBase {
 	readonly code: "CIRCULAR_DEPENDENCY";
 	readonly dependencyKey: string;
 	readonly dependencyRegistrationIndex?: number;

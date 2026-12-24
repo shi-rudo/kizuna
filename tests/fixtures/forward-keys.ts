@@ -1,6 +1,10 @@
 // Each `expect:` comment comes before a registration that must report a
 // type error with that text. The code before the first comment must compile.
-import { ContainerBuilder, type MultiRegistration } from "kizuna-under-test";
+import {
+	ContainerBuilder,
+	interfaceToken,
+	type MultiRegistration,
+} from "kizuna-under-test";
 
 class Database {
 	query(): string {
@@ -16,6 +20,11 @@ class Logger {
 class Loggers {
 	constructor(...loggers: Logger[]) {
 		void loggers;
+	}
+}
+class OptionalServices {
+	constructor(logger?: Logger, database?: Database) {
+		void [logger, database];
 	}
 }
 const base = () => new ContainerBuilder().registerSingleton("logger", Logger);
@@ -90,12 +99,41 @@ const handler: Logger = numbered.get("handler100");
 const numberedDatabase: Database = numbered.get("db00");
 const constructorDatabase: Database = numbered.get("constructor");
 
+// An interface token in a key array gives the service type to the factory.
+const LoggerToken = interfaceToken<Logger>()("logger");
+const AuditToken = interfaceToken<Logger>()("audit");
+const interfaces = new ContainerBuilder()
+	.registerSingletonInterface(LoggerToken, Logger)
+	.registerScopedInterface(AuditToken, Logger)
+	.build();
+const interfaceLogger: Logger = interfaces.get(LoggerToken);
+const tokens = base()
+	.registerSingleton("database", Database)
+	.registerSingletonFactory(
+		"fromTokens",
+		[LoggerToken, "database"],
+		(logger, database) => [logger, database.query()] as const,
+	)
+	.registerSingleton("firstOptional", OptionalServices, ["logger"])
+	.registerSingleton("allOptional", OptionalServices, ["logger", "database"])
+	.registerSingleton("noOptional", OptionalServices)
+	.build();
+const fromTokens: readonly [Logger, string] = tokens.get("fromTokens");
+const borrowed = new ContainerBuilder()
+	.borrowSingletonFrom(tokens, "database")
+	.borrowSingletonFrom(tokens, LoggerToken)
+	.build();
+const borrowedLogger: Logger = borrowed.get(LoggerToken);
+
 export {
+	borrowedLogger,
 	constructorDatabase,
 	explicit,
+	fromTokens,
 	handler,
 	includedLogger,
 	injected,
+	interfaceLogger,
 	keys,
 	numberedDatabase,
 	repository,
@@ -134,3 +172,27 @@ base().registerSingleton("database", Logger).include(repositoryModule);
 plugins.getAll("plugins").map((plugin) => plugin.audit());
 // expect: parameter of type 'never'
 base().registerSingleton(null as unknown as `${number}px`, Database);
+// expect: Type 'undefined' is not assignable to type
+base()
+	.registerSingleton("database", Database)
+	.registerSingleton("services", OptionalServices, [undefined, "database"]);
+// expect: parameter of type 'never'
+new ContainerBuilder().borrowSingletonFrom(
+	tokens,
+	"logger" as "logger" | "database",
+);
+// expect: parameter of type 'never'
+base().registerSingletonInterface(
+	LoggerToken as typeof LoggerToken | typeof AuditToken,
+	Logger,
+);
+// expect: parameter of type 'never'
+base().registerScopedInterface(
+	LoggerToken as typeof LoggerToken | typeof AuditToken,
+	Logger,
+);
+// expect: parameter of type 'never'
+base().registerTransientInterface(
+	LoggerToken as typeof LoggerToken | typeof AuditToken,
+	Logger,
+);

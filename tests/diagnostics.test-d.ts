@@ -3,8 +3,10 @@ import {
 	type DiagnosticEvent,
 	type DiagnosticLevel,
 	type DiagnosticsOptions,
+	type DisposalMode,
 	type DisposalOperation,
 	type DisposeAsyncOptions,
+	type ServiceLifetime,
 } from "../src";
 
 interface AppLogger {
@@ -64,14 +66,15 @@ const listener = (event: DiagnosticEvent): void => {
 	}
 	if (event.code === "UNDECLARED_DEPENDENCY") {
 		const serviceKey: string = event.serviceKey;
-		const lifetime: "singleton" | "scoped" | "transient" = event.lifetime;
+		const lifetime: ServiceLifetime = event.lifetime;
 		const dependencyKey: string = event.dependencyKey;
 		void [serviceKey, lifetime, dependencyKey];
 	}
 	if (event.code === "CONTAINER_DISPOSED") {
 		const container: "root" | "scope" = event.container;
+		const mode: DisposalMode = event.mode;
 		const failureCount: number = event.failureCount;
-		void [container, failureCount];
+		void [container, mode, failureCount];
 	}
 	// @ts-expect-error Only some events have a service key.
 	void event.serviceKey;

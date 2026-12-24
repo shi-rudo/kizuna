@@ -46,6 +46,36 @@ test("borrowSingletonFrom preserves string-key service types", () => {
 	new ContainerBuilder().borrowSingletonFrom(source, unionKey);
 });
 
+test("borrowSingletonFrom rejects a union of registered keys", () => {
+	class Database {}
+
+	const First = interfaceToken<Database>()("first");
+	const Second = interfaceToken<Database>()("second");
+	const source = new ContainerBuilder()
+		.registerSingleton("primary", Database)
+		.registerSingleton("replica", Database)
+		.registerSingletonInterface(First, Database)
+		.registerSingletonInterface(Second, Database)
+		.build();
+	const key = "primary" as "primary" | "replica";
+	const token = First as typeof First | typeof Second;
+	const mixed = First as typeof First | "primary";
+
+	// @ts-expect-error The call borrows one key, so a union would claim too many.
+	new ContainerBuilder().borrowSingletonFrom(source, key);
+	// @ts-expect-error A union of tokens would claim too many keys as well.
+	new ContainerBuilder().borrowSingletonFrom(source, token);
+	// @ts-expect-error A union of a token and a key is not one fixed key.
+	new ContainerBuilder().borrowSingletonFrom(source, mixed);
+
+	const borrower = new ContainerBuilder()
+		.borrowSingletonFrom(source, "primary")
+		.borrowSingletonFrom(source, Second)
+		.build();
+	expectTypeOf(borrower.get("primary")).toEqualTypeOf<Database>();
+	expectTypeOf(borrower.get(Second)).toEqualTypeOf<Database>();
+});
+
 test("borrowSingletonFrom preserves interface-token service types", () => {
 	interface Clock {
 		now(): number;

@@ -138,6 +138,9 @@ listener that fails on every event produces no output and no error. Kizuna
 also discards an error or a rejection of the handler. The handler runs inside
 Kizuna calls too, with the same limits as the listener.
 
+Kizuna calls both functions as methods of the `diagnostics` object. You can
+therefore pass a class instance whose methods use `this`.
+
 ```typescript
 diagnostics: {
   listener: (event) => transport.send(event),

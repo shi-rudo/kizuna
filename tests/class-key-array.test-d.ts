@@ -16,6 +16,17 @@ class Repository {
 class OptionalLogger {
 	constructor(readonly logger?: Logger) {}
 }
+class TwoOptional {
+	constructor(
+		readonly logger?: Logger,
+		readonly database?: Database,
+	) {}
+}
+class OptionalThenRest {
+	constructor(database: Database, logger?: Logger, ...databases: Database[]) {
+		void [database, logger, databases];
+	}
+}
 class Loggers {
 	constructor(...loggers: Logger[]) {
 		void loggers;
@@ -71,4 +82,54 @@ test("an array without fixed keys does not compile", () => {
 
 	// @ts-expect-error The compiler cannot check the keys of a string array.
 	base().registerScoped("dynamic", Repository, keys);
+});
+
+test("a key array cannot skip an optional parameter", () => {
+	base()
+		.registerScoped("none", TwoOptional)
+		.registerScoped("empty", TwoOptional, [])
+		.registerScoped("first", TwoOptional, ["logger"])
+		.registerScoped("both", TwoOptional, ["logger", "database"])
+		.registerScoped("required", OptionalThenRest, ["database"])
+		.registerScoped("optional", OptionalThenRest, ["database", "logger"])
+		.addScoped("rest", OptionalThenRest, [
+			"database",
+			"logger",
+			"database",
+			"database",
+		])
+		// A factory can pass undefined for the skipped parameter.
+		.registerScopedFactory(
+			"factory",
+			["database"],
+			(database) => new TwoOptional(undefined, database),
+		);
+
+	// @ts-expect-error undefined is not a key.
+	base().registerScoped("skip", TwoOptional, [undefined, "database"]);
+	// @ts-expect-error undefined is not a key at the end either.
+	base().registerScoped("end", TwoOptional, ["logger", undefined]);
+	// @ts-expect-error Multi-registrations reject undefined too.
+	base().addScoped("group", TwoOptional, [undefined]);
+	const skipped = ["database", undefined, "database"] as const;
+	// @ts-expect-error undefined is not a key before a rest parameter.
+	base().registerScoped("skipBeforeRest", OptionalThenRest, skipped);
+	// @ts-expect-error The first parameter needs a Logger.
+	base().registerScoped("wrong", TwoOptional, ["database"]);
+	// @ts-expect-error The constructor has two parameters.
+	base().registerScoped("long", TwoOptional, ["logger", "database", "logger"]);
+	// @ts-expect-error The first parameter is required.
+	base().registerScoped("missing", OptionalThenRest);
+});
+
+test("a required parameter that accepts undefined needs a key", () => {
+	class Nullable {
+		constructor(readonly logger: Logger | undefined) {}
+	}
+
+	base().registerScoped("given", Nullable, ["logger"]);
+	// @ts-expect-error The parameter is required.
+	base().registerScoped("absent", Nullable);
+	// @ts-expect-error undefined is not a key.
+	base().registerScoped("skip", Nullable, [undefined]);
 });

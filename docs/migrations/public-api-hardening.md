@@ -41,7 +41,9 @@ It also exports these public types:
 - `ContainerBuildOptions`
 - `DiagnosticsOptions`
 - `DisposeAsyncOptions`
+- `DisposalMode`
 - `DisposalSignal`
+- `ServiceLifetime`
 - `DiagnosticListener`
 - `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`
@@ -55,6 +57,11 @@ It also exports these public types:
 - `DisposableTransientEvent`
 - `UndeclaredDependencyEvent`
 - `ValidationIssue`
+- `InvalidServiceKeyIssue`
+- `DisposedRegistrationIssue`
+- `MissingDependencyIssue`
+- `CaptiveDependencyIssue`
+- `CircularDependencyIssue`
 - `ValidationIssueCode`
 - `ValidationPathSegment`
 
