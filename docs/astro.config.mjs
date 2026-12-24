@@ -9,10 +9,18 @@ export default defineConfig({
 	base: "/kizuna",
 	integrations: [
 		starlight({
-			title: "Kizuna 絆",
+			title: "Kizuna",
 			description:
 				"A dependency injection container for TypeScript and JavaScript.",
+			// The word in the logo is a path, so it needs no font. The symbol alone
+			// is public/favicon.svg.
+			logo: {
+				light: "./src/assets/logo-light.svg",
+				dark: "./src/assets/logo-dark.svg",
+				replacesTitle: true,
+			},
 			customCss: ["./src/styles/custom.css"],
+			components: { Hero: "./src/components/Hero.astro" },
 			social: [
 				{
 					icon: "github",

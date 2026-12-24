@@ -1,0 +1,129 @@
+---
+title: Kizuna
+description: A dependency injection container for TypeScript and JavaScript.
+template: splash
+head:
+  - tag: title
+    content: Kizuna, dependency injection for TypeScript
+hero:
+  title: Dependency injection that TypeScript can check
+  tagline: Kizuna creates your services in the correct order, gives each one its dependencies, and cleans up the resources that it owns.
+  actions:
+    - text: Quick Start
+      link: /kizuna/quick-start/
+    - text: API reference
+      link: /kizuna/reference/api/
+      variant: secondary
+---
+
+import Lifetimes from "../../components/Lifetimes.astro";
+import Stations from "../../components/Stations.astro";
+
+<section class="start-split">
+
+<div>
+
+## Register, build, run
+
+Give each service a key and list the keys that its constructor needs. TypeScript
+knows the type behind each key, so `scope.get('orders')` returns `Orders`.
+
+Your classes stay plain classes. They need no decorators and no import from
+Kizuna.
+
+[Follow the Quick Start](/kizuna/quick-start/)
+
+</div>
+
+```typescript
+import { ContainerBuilder } from '@shirudo/kizuna';
+
+class Orders {
+  constructor(private database: Database, private mailer: Mailer) {}
+  // …
+}
+
+const container = new ContainerBuilder()
+  .registerSingleton('database', Database)
+  .registerSingleton('mailer', Mailer)
+  .registerScoped('orders', Orders, ['database', 'mailer'])
+  .build();
+
+// One scope for each request. Kizuna cleans it up at the end.
+await container.runInScope((scope) =>
+  scope.get('orders').place('Green tea'),
+);
+```
+
+</section>
+
+<section>
+
+## Three lifetimes
+
+Anna and Ben use your shop at the same time. In both requests, the services `Orders`
+and `Invoices` need a database pool, a transaction, and an email. The lifetime
+decides who gets the same one. [Choose a lifetime](/kizuna/guides/service-lifetimes/)
+
+<Lifetimes />
+
+</section>
+
+<section class="start-split">
+
+<div>
+
+## Catch mistakes before the first request
+
+TypeScript checks the number, the type, and the position of the dependencies in
+your editor.
+
+`build()` then checks how the services depend on each other. It rejects a missing
+dependency, a cycle, and a singleton that holds a scoped service.
+[Read about validation](/kizuna/guides/validation/)
+
+</div>
+
+<div>
+
+```typescript wrap title="In your editor: a wrong key" del="'mailr'"
+const builder = new ContainerBuilder()
+  .registerSingleton('database', Database)
+  .registerSingleton('mailer', Mailer)
+  .registerScoped('orders', Orders, ['database', 'mailr']);
+
+// Type '"mailr"' is not assignable to type '"mailer" | …'.
+// Did you mean '"mailer"'?
+```
+
+```typescript wrap title="In build(): a singleton that holds a scoped service" del="['transaction']"
+const container = new ContainerBuilder()
+  .registerScoped('transaction', Transaction)
+  .registerSingleton('reports', Reports, ['transaction'])
+  .build();
+
+// ContainerValidationError: …
+// [CAPTIVE_DEPENDENCY] Service 'reports' is a singleton
+// but depends on scoped service 'transaction' …
+```
+
+</div>
+
+</section>
+
+<section>
+
+## From the first class to shutdown
+
+<Stations />
+
+</section>
+
+<section class="start-end">
+
+### New to dependency injection?
+
+[Why dependency injection?](/kizuna/concepts/why-dependency-injection/) shows what
+it solves, and when you do not need it.
+
+</section>

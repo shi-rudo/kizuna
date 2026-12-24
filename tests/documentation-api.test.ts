@@ -261,6 +261,75 @@ describe("published TypeScript examples", () => {
 		expect(strictTypeErrors(source, "production")).toEqual([]);
 	});
 
+	it("keeps the example of the start page type-safe", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/index.mdx"),
+			"utf8",
+		);
+		const example = codeBlockAfter(page, "## Register, build, run")
+			.replace("from '@shirudo/kizuna'", 'from "../src"')
+			.replace("// …", "declare place: (item: string) => Promise<void>;");
+		const source = `
+declare class Database { save(item: string): Promise<void>; }
+declare class Mailer { send(text: string): Promise<void>; }
+${example}
+export {};
+`;
+
+		expect(example).toContain("declare place");
+		expect(strictTypeErrors(source, "start-page")).toEqual([]);
+	});
+
+	it("shows the real messages for the mistakes on the start page", () => {
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/index.mdx"),
+			"utf8",
+		);
+		const [wrongKey = "", captive = ""] = [
+			...page
+				.slice(page.indexOf("## Catch mistakes before the first request"))
+				.matchAll(/```typescript[^\n]*\n([\s\S]*?)```/g),
+		].map((match) => match[1] ?? "");
+		// The page shortens a message with "…" and breaks it into lines.
+		const shownParts = (example: string) =>
+			[...example.matchAll(/^\/\/ (.*)$/gm)]
+				.map((match) => match[1])
+				.join(" ")
+				.split(/…|ContainerValidationError: /)
+				.map((part) => part.replace(/^'\. /, "").trim())
+				.filter(Boolean);
+
+		const typeErrors = strictTypeErrors(
+			`
+import { ContainerBuilder } from "../src";
+declare class Database { save(item: string): Promise<void>; }
+declare class Mailer { send(text: string): Promise<void>; }
+declare class Orders { constructor(database: Database, mailer: Mailer); }
+${wrongKey}`,
+			"start-page-mistake",
+		).join("\n");
+		expect(shownParts(wrongKey)).toHaveLength(2);
+		for (const part of shownParts(wrongKey)) {
+			expect(typeErrors).toContain(part);
+		}
+		expect(typeErrors.match(/error TS/g)).toHaveLength(1);
+
+		class Transaction {}
+		class Reports {
+			constructor(readonly transaction: Transaction) {}
+		}
+		const build = () =>
+			new ContainerBuilder()
+				.registerScoped("transaction", Transaction)
+				.registerSingleton("reports", Reports, ["transaction"])
+				.build();
+		expect(captive.replaceAll("'", '"').replace(/\s+/g, "")).toContain(
+			`newContainerBuilder().registerScoped("transaction",Transaction).registerSingleton("reports",Reports,["transaction"]).build();`,
+		);
+		expect(shownParts(captive)).toHaveLength(1);
+		expect(build).toThrow(shownParts(captive)[0]);
+	});
+
 	it("keeps the container example of the introduction type-safe", () => {
 		const page = readFileSync(
 			join(

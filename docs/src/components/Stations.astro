@@ -1,0 +1,190 @@
+---
+import { tieKnot } from "./knot";
+
+const stations = [
+	{
+		name: "Write",
+		text: "Register classes, interfaces, and factories with one builder. Kizuna installs no other packages.",
+		link: "/kizuna/guides/service-registration/",
+		linkText: "Service registration",
+	},
+	{
+		name: "Test",
+		text: "Replace a service with a test double. TypeScript checks that it has the correct type.",
+		link: "/kizuna/guides/testing/",
+		linkText: "Testing",
+	},
+	{
+		name: "Deploy",
+		text: "Use Node.js, Bun, Deno, or Cloudflare Workers. CI tests Kizuna on each of them.",
+		link: "/kizuna/guides/runtimes/",
+		linkText: "Runtimes",
+	},
+	{
+		name: "Shut down",
+		text: "Kizuna closes a service before the services that it depends on, also asynchronously.",
+		link: "/kizuna/guides/disposal/",
+		linkText: "Disposal",
+	},
+];
+
+// One loop. The cord comes in on the left and leaves on the right.
+const loop = tieKnot(
+	[
+		[-20, 48],
+		[0, 48],
+		[28, 47],
+		[49, 42],
+		[62, 33],
+		[65.5, 22],
+		[60, 11.5],
+		[48, 7.5],
+		[36, 11.5],
+		[30.5, 22],
+		[34, 33],
+		[47, 42],
+		[68, 47],
+		[96, 48],
+		[116, 48],
+	],
+	3,
+	5,
+);
+const drawn = [...loop].sort((a, b) => Number(a.over) - Number(b.over));
+const colors = ["singleton", "scoped", "transient"];
+---
+
+<ol class="stations not-content">
+	{
+		stations.map(({ name, text, link, linkText }) => (
+			<li>
+				<div class="cord" aria-hidden="true">
+					<svg viewBox="0 0 96 96" width="96" height="96">
+						{drawn.map((piece) => (
+							<g>
+								{piece.over && <path class="gap" d={piece.middle} />}
+								{piece.strands.map((strand, i) => (
+									<path class={colors[i]} d={strand} />
+								))}
+							</g>
+						))}
+					</svg>
+				</div>
+				<div class="text">
+					<h3>{name}</h3>
+					<p>{text}</p>
+					<a href={link}>{linkText}</a>
+				</div>
+			</li>
+		))
+	}
+</ol>
+
+<style>
+	.stations {
+		display: grid;
+		margin-top: 1.5rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: 5rem 1fr;
+	}
+
+	/* Between two loops, the cord is a background with three stripes. */
+	.cord {
+		--direction: to left;
+		--stripes: linear-gradient(
+			var(--direction),
+			var(--cord-singleton) 4px,
+			transparent 4px 5px,
+			var(--knot-scoped) 5px 9px,
+			transparent 9px 10px,
+			var(--cord-transient) 10px 14px
+		);
+		position: relative;
+		width: 96px;
+		margin-inline-start: -2.25rem;
+		background: var(--stripes) center 96px / 14px 100% no-repeat;
+	}
+
+	li:last-child .cord {
+		background: none;
+	}
+
+	svg {
+		display: block;
+		fill: none;
+		stroke-width: 4;
+		rotate: 90deg;
+	}
+
+	.gap {
+		stroke: var(--sl-color-bg);
+		stroke-width: 19;
+	}
+
+	.singleton {
+		stroke: var(--cord-singleton);
+	}
+
+	.scoped {
+		stroke: var(--knot-scoped);
+	}
+
+	.transient {
+		stroke: var(--cord-transient);
+	}
+
+	.text {
+		padding-block: 1.75rem 1.5rem;
+	}
+
+	h3 {
+		font-family: var(--font-display);
+		font-size: var(--sl-text-2xl);
+		line-height: 1.3;
+		color: var(--sl-color-white);
+	}
+
+	p {
+		margin-block: 0.25rem 0.5rem;
+		text-wrap: pretty;
+	}
+
+	a {
+		color: var(--sl-color-text-accent);
+	}
+
+	@media (min-width: 50rem) {
+		.stations {
+			grid-template-columns: repeat(4, 1fr);
+		}
+
+		li {
+			grid-template-columns: 100%;
+			align-content: start;
+		}
+
+		.cord {
+			--direction: to bottom;
+			width: 100%;
+			margin: 0;
+			background-position: 96px center;
+			background-size: 100% 14px;
+		}
+
+		svg {
+			rotate: none;
+		}
+
+		/* The space below the cord belongs to the loop on a small screen. */
+		.text {
+			margin-top: -1.5rem;
+			padding-block: 0;
+			padding-inline-end: 1.75rem;
+		}
+	}
+</style>
