@@ -371,15 +371,19 @@ export class ContainerBuilder<
 	 * @param token - The registered interface token to borrow
 	 * @param key - The registered singleton key to borrow
 	 * @returns This builder with the borrowed service in its registry type
-	 * @throws {TypeError} If the source does not implement the compatible protocol
-	 * @throws {Error} If the source is disposed or does not own the singleton
+	 * @throws {SingletonBorrowError} If the source is not a compatible root
+	 * container, or does not own the singleton. `reason` names the cause.
+	 * @throws {ContainerDisposedError} If the source is disposed
 	 */
 	borrowSingletonFrom<
 		TSourceRegistry extends ServiceRegistry,
 		TToken extends InterfaceToken<unknown, string>,
 	>(
 		source: RootServiceContainer<TSourceRegistry>,
-		token: RegisteredInterfaceToken<TSourceRegistry, TToken>,
+		// A union of tokens has no fixed key, so it gives `never`.
+		token: [LiteralServiceKey<InterfaceTokenKey<TToken>>] extends [never]
+			? never
+			: RegisteredInterfaceToken<TSourceRegistry, TToken>,
 	): ContainerBuilder<
 		TRegistry & Record<InterfaceTokenKey<TToken>, InterfaceTokenService<TToken>>
 	>;
@@ -388,7 +392,8 @@ export class ContainerBuilder<
 		K extends string & SingleRegistrationKey<TSourceRegistry>,
 	>(
 		source: RootServiceContainer<TSourceRegistry>,
-		key: K extends InterfaceToken<unknown, string>
+		// The tuples keep a union together, so LiteralServiceKey can reject it.
+		key: [K] extends [InterfaceToken<unknown, string>]
 			? never
 			: LiteralServiceKey<K>,
 	): ContainerBuilder<TRegistry & Record<K, TSourceRegistry[K]>>;
@@ -399,9 +404,10 @@ export class ContainerBuilder<
 		this.ensureNotBuilt();
 		this.validateServiceName(key);
 
-		const borrow = (source as unknown as Partial<BorrowableSingletonSource>)[
-			borrowableSourceCapability
-		];
+		// JavaScript callers can pass null or undefined.
+		const borrow = (
+			source as unknown as Partial<BorrowableSingletonSource> | null | undefined
+		)?.[borrowableSourceCapability];
 		if (typeof borrow !== "function") {
 			throw new SingletonBorrowError(
 				key,
