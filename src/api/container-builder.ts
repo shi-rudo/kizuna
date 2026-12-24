@@ -117,15 +117,48 @@ type DependencyArguments<
 	TRegistry,
 	TParameters extends readonly unknown[],
 > = TParameters extends unknown
-	? KeysFor<TRegistry, TParameters> extends infer TKeys extends (
-			| string
-			| undefined
-		)[]
+	? KeysFor<
+			TRegistry,
+			SuppliedParameters<TParameters>
+		> extends infer TKeys extends string[]
 		? [] extends TKeys
 			? [dependencies?: readonly [...TKeys]]
 			: [dependencies: readonly [...TKeys]]
 		: never
 	: never;
+
+/**
+ * The parameter lists that a key array can supply. An optional element also
+ * accepts `undefined`, which is not a key. So optional parameters give one list
+ * for each count of supplied parameters, and each list has only required
+ * elements. Other parameters stay as they are.
+ */
+type SuppliedParameters<TParameters extends readonly unknown[]> =
+	undefined extends TParameters[number]
+		? LeadingParameters<Required<TParameters>, TParameters>
+		: TParameters;
+
+/** `TSupplied` and each shorter list that still has all required parameters. */
+type LeadingParameters<
+	TSupplied extends readonly unknown[],
+	TParameters extends readonly unknown[],
+> = TSupplied extends TParameters
+	?
+			| TSupplied
+			| (TSupplied extends readonly [...infer TShorter, unknown]
+					? LeadingParameters<TShorter, TParameters>
+					: number extends TSupplied["length"]
+						? LeadingParameters<FixedParameters<TSupplied>, TParameters>
+						: never)
+	: never;
+
+/** The parameters before a rest parameter. */
+type FixedParameters<
+	TParameters extends readonly unknown[],
+	TFixed extends readonly unknown[] = [],
+> = TParameters extends readonly [infer TFirst, ...infer TOthers]
+	? FixedParameters<TOthers, [...TFixed, TFirst]>
+	: TFixed;
 
 /**
  * The keys for constructor parameters. Each parameter also takes a string type
