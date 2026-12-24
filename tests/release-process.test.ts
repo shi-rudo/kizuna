@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -18,6 +19,31 @@ const readJson = (relativePath: string) => JSON.parse(readText(relativePath));
 
 const semVerPattern =
 	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+
+const skillPath = join("skills", "kizuna", "SKILL.md");
+
+/** Runs the check in a temporary repository whose package version is 2.3.0. */
+function withVersionRoot(check: (root: string) => void): void {
+	const root = mkdtempSync(join(tmpdir(), "kizuna-version-"));
+
+	try {
+		mkdirSync(join(root, "skills", "kizuna"), { recursive: true });
+		writeFileSync(
+			join(root, "package.json"),
+			JSON.stringify({ name: "@shirudo/kizuna", version: "2.3.0" }),
+		);
+		check(root);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
+
+function syncVersion(root: string): void {
+	const script = fileURLToPath(
+		new URL("../scripts/sync-version.mjs", import.meta.url),
+	);
+	execFileSync(process.execPath, [script], { cwd: root, stdio: "pipe" });
+}
 
 describe("Release process", () => {
 	it("uses a valid Semantic Version", () => {
@@ -86,32 +112,41 @@ describe("Release process", () => {
 		});
 	});
 
-	it("synchronizes jsr.json without changing other fields", () => {
-		const root = mkdtempSync(join(tmpdir(), "kizuna-version-"));
-		const script = fileURLToPath(
-			new URL("../scripts/sync-version.mjs", import.meta.url),
-		);
-
-		try {
-			writeFileSync(
-				join(root, "package.json"),
-				JSON.stringify({ name: "@shirudo/kizuna", version: "2.3.0" }),
-			);
+	it.each([
+		"2.2.0",
+		"2.3.0",
+	])("synchronizes jsr.json at %s and the skill without changing other fields", (jsrVersion) => {
+		withVersionRoot((root) => {
+			const skill = (version: string) =>
+				`---\nname: kizuna\nlibrary_version: "${version}"\n---\n\nUse \`library_version\` 2.2.0.\n`;
 			writeFileSync(
 				join(root, "jsr.json"),
-				`${JSON.stringify({ name: "@shirudo/kizuna", version: "2.2.0", exports: "./mod.ts" }, null, 4)}\n`,
+				`${JSON.stringify({ name: "@shirudo/kizuna", version: jsrVersion, exports: "./mod.ts" }, null, 4)}\n`,
 			);
+			writeFileSync(join(root, skillPath), skill("2.2.0"));
 
-			execFileSync(process.execPath, [script], { cwd: root });
+			syncVersion(root);
 
 			expect(JSON.parse(readFileSync(join(root, "jsr.json"), "utf8"))).toEqual({
 				name: "@shirudo/kizuna",
 				version: "2.3.0",
 				exports: "./mod.ts",
 			});
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
+			expect(readFileSync(join(root, skillPath), "utf8")).toBe(skill("2.3.0"));
+		});
+	});
+
+	it("rejects a skill without a version and changes no file", () => {
+		withVersionRoot((root) => {
+			const jsr = JSON.stringify({ version: "2.2.0" });
+			writeFileSync(join(root, "jsr.json"), jsr);
+			writeFileSync(join(root, skillPath), "---\nname: kizuna\n---\n");
+
+			expect(() => syncVersion(root)).toThrow(
+				"skills/kizuna/SKILL.md must contain a library_version.",
+			);
+			expect(readFileSync(join(root, "jsr.json"), "utf8")).toBe(jsr);
+		});
 	});
 
 	it("creates version pull requests and publishes releases with npm OIDC", () => {

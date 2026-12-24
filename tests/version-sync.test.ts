@@ -11,4 +11,14 @@ describe("Publishing metadata", () => {
 
 		expect(jsr.version).toBe(pkg.version);
 	});
+
+	it("keeps the version of the packaged skill in sync with package.json", () => {
+		const pkg = readJson("../package.json");
+		const skill = readFileSync(
+			new URL("../skills/kizuna/SKILL.md", import.meta.url),
+			"utf8",
+		);
+
+		expect(skill).toContain(`\nlibrary_version: "${pkg.version}"\n`);
+	});
 });
