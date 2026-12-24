@@ -374,6 +374,9 @@ export class Container<TRegistry extends ServiceRegistry>
 			service,
 			resolver,
 		);
+		// The root can start its disposal while a scope creates a value. The scope
+		// then hands out no cached value: it can hold a singleton that the root
+		// closes. A transient value goes to the caller, who owns it.
 		if (this.ownership.root.isClosed && service.getLifetime() !== "transient") {
 			observeDiscardedPromise(value);
 			throw new ContainerDisposedError();
