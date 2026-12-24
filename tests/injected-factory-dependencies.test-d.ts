@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from "vitest";
-import { ContainerBuilder } from "../src";
+import { ContainerBuilder, interfaceToken } from "../src";
 
 class Logger {
 	readonly kind = "logger" as const;
@@ -253,4 +253,108 @@ test("the locator form still compiles", () => {
 
 	// @ts-expect-error The locator form still rejects an unknown declared key.
 	builder.registerSingletonFactory("invalid", () => ({}), "missing");
+});
+
+interface Clock {
+	now(): number;
+}
+
+class SystemClock implements Clock {
+	now(): number {
+		return 0;
+	}
+}
+
+interface Plugin {
+	run(): void;
+}
+
+const ClockToken = interfaceToken<Clock>()("clock");
+const PluginToken = interfaceToken<Plugin>()("plugins");
+
+const tokenBuilder = builder
+	.registerSingletonInterface(ClockToken, SystemClock)
+	.addSingletonFactory("plugins", (): Plugin => ({ run() {} }));
+
+test("an interface token in a key array gives the service type", () => {
+	const container = tokenBuilder
+		.registerSingletonFactory("singleton", [ClockToken], (clock) => {
+			expectTypeOf(clock).toEqualTypeOf<Clock>();
+			return clock;
+		})
+		.registerScopedFactory("scoped", [ClockToken], (clock) => clock)
+		.registerTransientFactory("transient", [ClockToken], (clock) => clock)
+		.addSingletonFactory("group", [ClockToken], (clock) => clock)
+		.addScopedFactory("group", [ClockToken], (clock) => clock)
+		.addTransientFactory("group", [ClockToken], (clock) => clock)
+		.registerSingletonFactory("annotated", [ClockToken], (clock: Clock) =>
+			clock.now(),
+		)
+		.build();
+
+	expectTypeOf(container.get("singleton")).toEqualTypeOf<Clock>();
+	expectTypeOf(container.get("scoped")).toEqualTypeOf<Clock>();
+	expectTypeOf(container.get("transient")).toEqualTypeOf<Clock>();
+	expectTypeOf(container.getAll("group")).toEqualTypeOf<Clock[]>();
+	expectTypeOf(container.get("annotated")).toEqualTypeOf<number>();
+});
+
+test("a key array can mix tokens and plain keys", () => {
+	tokenBuilder.registerSingletonFactory(
+		"inline",
+		["logger", ClockToken, PluginToken],
+		(logger, clock, plugins) => {
+			expectTypeOf(logger).toEqualTypeOf<Logger>();
+			expectTypeOf(clock).toEqualTypeOf<Clock>();
+			expectTypeOf(plugins).toEqualTypeOf<Plugin[]>();
+			return 0;
+		},
+	);
+
+	const keys = [ClockToken, "logger"] as const;
+	tokenBuilder.registerScopedFactory("constant", keys, (clock, logger) => {
+		expectTypeOf(clock).toEqualTypeOf<Clock>();
+		expectTypeOf(logger).toEqualTypeOf<Logger>();
+		return 0;
+	});
+
+	const trailing: readonly ["logger", ...(typeof ClockToken)[]] = ["logger"];
+	tokenBuilder.addTransientFactory("rest", trailing, (logger, clock) => {
+		expectTypeOf(logger).toEqualTypeOf<Logger>();
+		expectTypeOf(clock).toEqualTypeOf<Clock | undefined>();
+		return 0;
+	});
+
+	const leading: readonly [...(typeof ClockToken)[], "logger"] = ["logger"];
+	tokenBuilder.addScopedFactory("rest", leading, (...values) => {
+		expectTypeOf(values).toEqualTypeOf<
+			[...(Clock | undefined)[], Logger | undefined]
+		>();
+		return 0;
+	});
+
+	const either = ClockToken as typeof ClockToken | "logger";
+	tokenBuilder.registerSingletonFactory("either", [either], (value) => {
+		expectTypeOf(value).toEqualTypeOf<Clock | Logger>();
+		return 0;
+	});
+});
+
+test("a token in a key array is still checked", () => {
+	const Missing = interfaceToken<Clock>()("missing");
+	const Other = interfaceToken<Plugin>()("clock");
+
+	// @ts-expect-error No registration above has the key of the token.
+	tokenBuilder.registerSingletonFactory("unknown", [Missing], () => 0);
+	tokenBuilder.registerSingletonFactory(
+		"wrongType",
+		// @ts-expect-error The parameter type must match the service of the token.
+		[ClockToken],
+		(logger: Logger) => logger,
+	);
+	// The factory receives the registered service, whatever the token claims.
+	tokenBuilder.registerSingletonFactory("other", [Other], (value) => {
+		expectTypeOf(value).toEqualTypeOf<Clock>();
+		return 0;
+	});
 });

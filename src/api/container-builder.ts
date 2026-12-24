@@ -272,9 +272,20 @@ type CheckedFactory<
  */
 type InjectedValues<TRegistry, TKeys extends readonly unknown[]> = {
 	-readonly [I in keyof TKeys]: I extends `${number}`
-		? ResolvedDependency<TRegistry[TKeys[I] & keyof TRegistry]>
-		: ResolvedDependency<TRegistry[TKeys[I] & keyof TRegistry]> | undefined;
+		? InjectedValue<TRegistry, TKeys[I]>
+		: InjectedValue<TRegistry, TKeys[I]> | undefined;
 };
+
+/**
+ * The value for one key. An interface token is not a property name of the
+ * registry, so its plain key finds the entry.
+ */
+type InjectedValue<TRegistry, TKey> = ResolvedDependency<
+	TRegistry[PlainKey<TKey> & keyof TRegistry]
+>;
+
+type PlainKey<TKey> =
+	TKey extends InterfaceToken<unknown, string> ? InterfaceTokenKey<TKey> : TKey;
 
 /** Factory that receives the resolved values of its keys instead of a container. */
 type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
