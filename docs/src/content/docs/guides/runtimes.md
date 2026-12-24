@@ -19,19 +19,17 @@ A test keeps `engines` and the CI matrix in sync.
 
 ### Bun
 
-Bun is a JavaScript runtime like Node.js. A second CI job runs the test suite on Bun
-`1.5.0`, on Linux amd64 and Linux arm64. Vitest runs its workers on Bun, so the code
-under test runs on Bun.
+A second CI job runs the test suite on Bun `1.5.0`, on Linux amd64 and Linux arm64.
+Vitest runs its workers on Bun, so the code under test runs on Bun.
 The job also runs the built package on Bun. It builds a container, resolves
 services, uses scopes, and disposes values with sync and async cleanup hooks.
 A test keeps the documented Bun version and the CI version in sync.
 
 ### Deno
 
-Deno is another JavaScript runtime like Node.js. A third CI job runs the test suite
-and the built package on Deno `2.9.8`, on Linux amd64. Vitest runs its workers on
-Deno, so the code under test runs on Deno. A test keeps the documented Deno version
-and the CI version in sync.
+A third CI job runs the test suite and the built package on Deno `2.9.8`, on Linux
+amd64. Vitest runs its workers on Deno, so the code under test runs on Deno. A test
+keeps the documented Deno version and the CI version in sync.
 
 ### Bundlers and module formats
 
@@ -187,8 +185,7 @@ export const handler = async (event: OrderEvent): Promise<OrderResult> => {
 - **Do not let a cleanup error replace the result.** If the handler rejects,
   Lambda can send the same event again, for example for a queue. The shop then
   gets the same order twice.
-- **Keep connection pools small.** A pool is a set of open database connections. By
-  default, an environment handles one
+- **Keep connection pools small.** By default, an environment handles one
   invocation at a time. Each environment has its own pool, so the number of
   connections grows with the number of environments.
 - **Do not wait for a shutdown.** Lambda does not guarantee time for the disposal

@@ -62,7 +62,7 @@ needed.
 | Use case | Why |
 | --- | --- |
 | Configuration | The values do not change while the program runs. |
-| Database connection pool | A pool keeps a few open connections and lends them to the requests, because a new connection takes time. All requests share them. With one pool for each request, the database can run out of connections. Cloudflare Workers is [an exception](#serverless-and-edge-platforms). |
+| Database connection pool | All requests share the open connections. With one pool for each request, the database can run out of connections. Cloudflare Workers is [an exception](#serverless-and-edge-platforms). |
 | Logger | All services write to the same output, and the logger holds no data of a request. |
 | Client for an external service, for example a payment provider | The client holds the API key of your application, but no data of a user. |
 | Cache for shared data, for example a product catalog | All users see the same data. The next request can use the cache only if the cache outlives the first request. |
@@ -74,7 +74,7 @@ needed.
 | --- | --- |
 | Current user or request context | Each request can come from another user. In a singleton, one user can see the data of another user. |
 | Service that collects data during a request, for example messages for an email | The data belongs to one request. In a singleton, one request can send the messages of another request. |
-| Database transaction | It groups the changes of one request, so that all of them succeed or all of them fail. Two requests must not share a transaction. |
+| Database transaction | If two requests share a transaction, a rollback in one request also removes the changes of the other. |
 | Repository that uses the transaction | It must write through the transaction of its own request. |
 | Service that handles a request, for example a checkout | It often has no data of its own, but it uses scoped services. |
 | Logger that adds the request ID | The ID belongs to one request. This logger can use the singleton logger for the output. |
@@ -103,9 +103,6 @@ Ask these questions in this order:
    cleanup? Use **transient**.
 
 ## Example: the checkout of an online shop
-
-A checkout saves the order in a database and charges the credit card through a
-payment provider.
 
 ```typescript
 const container = new ContainerBuilder()

@@ -184,9 +184,8 @@ shutdown, and the request gets no response.
 Do not dispose a request scope from a response event:
 
 - `res.on('finish')` does not fire when the client aborts the request. Nothing
-  then releases the scope and its database connection. The connection comes from a
-  pool, a fixed set of open connections that all requests share. After some aborted
-  requests, the pool is empty, and new requests wait forever or fail.
+  then releases the scope and its database connection. After some aborted
+  requests, the connection pool is empty, and new requests wait forever or fail.
 - `res.on('close')` fires on an abort while the handler can still run. The
   connection goes back to the pool, but the handler still uses it. Another
   request can then get the same connection, and the first handler writes into
@@ -253,7 +252,7 @@ process.once('SIGTERM', async () => {
 
 ### Limits of the shutdown
 
-The drain waits for handlers, not for connections. A request that still uploads its body has no running handler, and neither has a response that is still on its way. The exit can therefore cut both, also with exit code 0. Node.js closes a connection as soon as its response ends, also when bytes are still in the queue. `server.close()` can therefore cut a large response to a slow client, however long the deadline is. A load balancer distributes the requests to the instances of your application. To avoid this problem, remove the instance from the load balancer before the shutdown, and give running transfers time to finish. As an alternative, use a proxy. This is a server in front of your application that receives each request and response completely before it sends it on. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
+The drain waits for handlers, not for connections. A request that still uploads its body has no running handler, and neither has a response that is still on its way. The exit can therefore cut both, also with exit code 0. Node.js closes a connection as soon as its response ends, also when bytes are still in the queue. `server.close()` can therefore cut a large response to a slow client, however long the deadline is. To avoid this problem, remove the instance from the load balancer before the shutdown, and give running transfers time to finish. As an alternative, use a proxy that receives each request and response completely before it sends it on. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
 
 All steps share one deadline. If the deadline passes while requests still run,
 the process exits with code 1 and does not dispose the root. The running
