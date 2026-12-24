@@ -35,6 +35,31 @@ describe("GitHub Actions workflows", () => {
 		}
 	});
 
+	it("limits the default token of every workflow", () => {
+		for (const file of workflowFiles) {
+			const workflow = readFileSync(new URL(file, workflowDirectory), "utf8");
+
+			expect(workflow, file).toMatch(/^permissions:$/m);
+		}
+		for (const file of ["ci.yml", "e2e.yml"]) {
+			const workflow = readFileSync(new URL(file, workflowDirectory), "utf8");
+
+			expect(workflow, file).toMatch(/^permissions:\n {2}contents: read\n\n/m);
+		}
+	});
+
+	it("pins the version of every scaffolder", () => {
+		for (const file of workflowFiles) {
+			const workflow = readFileSync(new URL(file, workflowDirectory), "utf8");
+
+			for (const [, scaffolder] of workflow.matchAll(
+				/\bpnpm (?:create|dlx) (\S+)/g,
+			)) {
+				expect(scaffolder, file).toMatch(/.@\d+\.\d+\.\d+$/);
+			}
+		}
+	});
+
 	it("uses packageManager as the single pnpm version source", () => {
 		const pkg = JSON.parse(
 			readFileSync(new URL("../package.json", import.meta.url), "utf8"),
