@@ -10,14 +10,17 @@ no log, and no rejection.
 ## Log every event
 
 ```typescript
-const logger = pino(); // exists before the container
+// The logger exists before the container. pino writes an Error in the field
+// `error` as {} unless a serializer is set.
+const logger = pino({ serializers: { error: pino.stdSerializers.err } });
 
 const container = builder
   .registerSingletonFactory('logger', () => logger)
   .build({
     diagnostics: {
       level: 'debug', // optional, the default is 'warn'
-      listener: (event) => logger[event.level](event, event.message),
+      listener: ({ level, message, ...fields }) =>
+        logger[level](fields, message),
     },
   });
 ```
@@ -28,14 +31,18 @@ root container calls it at shutdown. See
 [common-mistakes.md](common-mistakes.md#high-returning-a-shared-object-from-a-singleton-or-scoped-factory).
 
 Each event has a `code`, a `level`, and a `message`. The level names match
-common logger methods (`error`, `warn`, `debug`), so this listener needs no
-code. Pass
-the event itself as the structured log fields.
+common logger methods (`error`, `warn`, `debug`), so this listener does not
+check the code. Pass the other fields of the event as the structured log fields.
+Leave out `level` and `message`, because the logger writes its own.
+
+`UNAWAITED_CLEANUP_FAILED` carries the reason of the failure in `error`. Many
+JSON loggers write an `Error` as `{}`. Configure a serializer for the field, as
+the example does for pino.
 
 The `level` option is a threshold. `error` delivers only failures that no
 other channel reports. The default `warn` also delivers transient values that
-Kizuna never cleans up. `debug` also delivers build, scope, disposal, and
-creation events. Use `debug` for development and troubleshooting.
+Kizuna never cleans up and lookups of undeclared dependencies. `debug` also
+delivers build, scope, disposal, and creation events. Use `debug` for development and troubleshooting.
 
 ## Events
 
@@ -47,7 +54,7 @@ creation events. Use `debug` for development and troubleshooting.
 | `CONTAINER_DISPOSED` | `debug` | `container`, `mode`, `failureCount` | Confirm shutdown and match scope disposals |
 | `SERVICE_CREATED` | `debug` | `serviceKey`, `lifetime`, `container`, `path` | Find services that are created more often than expected |
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` | Find transient values whose cleanup hook nobody calls |
-| `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` | Find lookups that validation cannot check, and declare their keys |
+| `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` | Find lookups that validation cannot check |
 
 If `SCOPE_STARTED` events grow faster than the `CONTAINER_DISPOSED` events of
 scopes, look for a scope that a response event disposes. Such an event does not fire for a
@@ -92,7 +99,11 @@ declared keys, so they cannot check a missing key, a cycle, or a captive
 dependency through this lookup. Declare the key after the factory, or use the
 form with a key array. A factory that chooses its key at runtime reports each
 key that it resolves: declare every key that it can choose, or ignore the code
-in the listener. A root container and its scopes report each registration and
+in the listener. Do not declare a scoped key that a singleton creation
+resolves through a scope that it starts itself: `build()` rejects the
+declaration as a captive dependency. Use the value only
+while that scope is open, and ignore the code for this key. A root container and
+its scopes report each registration and
 key once, after a creation returned its value. Only the lookups until then
 count: an `async` factory reports the lookups before its first `await`, also
 when its Promise rejects later, and none after it. A transient value that a

@@ -8,7 +8,7 @@ Every registration in Kizuna has one of three lifecycles. The lifecycle controls
 | --- | --- | --- | --- | --- |
 | Singleton | Lazy, on first `get()` | One instance forever | Instance cleanup runs when root container is disposed (see [Disposal behavior](#disposal-behavior) for sync vs async resolution rules) | DB pools, config, loggers |
 | Scoped | Lazy, on first `get()` within scope | One per scope; the root container rejects it by default | Instance cleanup runs when scope is disposed (see [Disposal behavior](#disposal-behavior)) | Per-request state, transactions |
-| Transient | Every `get()` call | Never shared | Not tracked | Stateless services, timestamps, UUIDs |
+| Transient | Every `get()` call | Never shared | Not tracked | Values that no two consumers can share: stopwatches, builders, timestamps, UUIDs |
 
 ## Singleton
 
@@ -65,20 +65,20 @@ new ContainerBuilder()
 
 - Created fresh on every `get()` call. Never cached.
 - Instances are not tracked by the lifecycle — the container does not hold references and cannot dispose them.
-- After disposal, `get()` throws `"Cannot resolve from a disposed transient lifecycle"`.
+- After disposal, `get()` throws a `ContainerDisposedError`.
 
 ## Choosing the right lifecycle
 
 ```
-Does this service hold state? ─── No ──→ Transient
+Does it hold data of one request, or use a scoped service? ─── Yes ──→ Scoped
         │
-       Yes
+        No
         │
-Is the state per-request? ─── Yes ──→ Scoped
+Does each consumer need its own instance? ─── Yes ──→ Transient
         │
-       No (application-wide)
+        No (shared state or no state)
         │
-       Singleton
+        Singleton
 ```
 
 ## Captive dependency trap
@@ -97,13 +97,16 @@ new ContainerBuilder()
 
 Kizuna also rejects the lookup during resolution. A singleton factory receives the singleton resolver of the root container, not the scope that asks for the singleton. That resolver throws a `CaptiveDependencyError` for a scoped key, also for a lookup that the factory does not declare and for a lookup after the creation of the singleton.
 
-**Rule:** A service should only depend on services with equal or longer lifetimes.
+**Rule:** A service must not hold a service that ends before it.
 
 | Depending service | Can depend on |
 | --- | --- |
-| Singleton | Singleton only |
-| Scoped | Singleton, Scoped |
+| Singleton | Singleton, Transient |
+| Scoped | Singleton, Scoped, Transient |
 | Transient | Singleton, Scoped, Transient |
+
+A singleton or scoped service keeps the transient instance that it receives. That
+instance then lives as long as its consumer.
 
 A transient service that depends on a scoped service must come from a scope.
 By default, the root container rejects it with a `ScopeRequiredError`.
