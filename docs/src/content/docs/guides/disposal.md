@@ -33,7 +33,7 @@ The situation decides which way is the best:
 | A response is a stream. | [`disposeAsync()` in `finally` of the stream](/kizuna/guides/scopes/#streaming-responses) |
 | The application stops. | [`disposeAsync()` on the root container](/kizuna/guides/scopes/#shut-down-a-server), after all scopes |
 | All cleanup hooks are synchronous, and the code cannot wait. | [`dispose()`](#choose-the-disposal-api) |
-| A test is complete. | `disposeAsync()` in `afterEach` |
+| A test is complete. | `disposeAsync()` in `afterEach`, or `dispose()` when all cleanup hooks are synchronous |
 
 A short script also needs the disposal of its root container. An open database
 connection can keep the process alive, and data in a buffer can get lost.

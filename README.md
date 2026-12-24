@@ -1622,8 +1622,8 @@ Creates a reusable token that carries an interface type and one fixed string key
 const EmailService = interfaceToken<IEmailService>()('EmailService');
 ```
 
-Pass the token to an interface registration method, `container.get()`, or a
-constructor dependency list. A token holds one registration, so `add*()` methods
+Pass the token to an interface registration method, `container.get()`,
+`borrowSingletonFrom()`, or the key array of a constructor or a factory. A token holds one registration, so `add*()` methods
 and `container.getAll()` do not accept it. For several implementations, use a
 string key.
 
@@ -1766,9 +1766,11 @@ registrations, so `get()` and `getAll()` reject the key. The same applies to
 
 ### Error Contracts
 
-Each error that the public API can throw has an exported class. Each class has
-a literal `code` and the fields that a caller needs. Check `instanceof` or
-`code`. Do not parse the message, because the message text can change.
+Each error that Kizuna throws has an exported class, with one exception: an
+argument of the wrong type, such as a `signal` that is no `AbortSignal`, can give
+a plain `TypeError`. Each class has a literal `code` and the fields that a caller
+needs. Check `instanceof` or `code`. Do not parse the message, because the message
+text can change.
 
 | Class | `code` | Fields | Thrown when |
 | --- | --- | --- | --- |

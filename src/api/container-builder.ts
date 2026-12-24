@@ -129,29 +129,43 @@ type DependencyArguments<
 	: never;
 
 /**
- * The parameter lists that a key array can supply. An optional element also
- * accepts `undefined`, which is not a key. So optional parameters give one list
- * for each count of supplied parameters, and each list has only required
- * elements. Other parameters stay as they are.
+ * Each parameter type in a tuple of its own. `Required` then removes only the
+ * optional element, and not the `undefined` that a parameter accepts.
+ */
+type Boxed<TParameters extends readonly unknown[]> = {
+	[I in keyof TParameters]: [TParameters[I]];
+};
+
+/**
+ * The parameter lists that a key array can supply, with boxed types. An
+ * optional element also accepts `undefined`, which is not a key. So optional
+ * parameters give one list for each count of supplied parameters, and each list
+ * has only required elements. Other parameters stay as they are.
  */
 type SuppliedParameters<TParameters extends readonly unknown[]> =
 	undefined extends TParameters[number]
-		? LeadingParameters<Required<TParameters>, TParameters>
-		: TParameters;
+		? LeadingParameters<Required<Boxed<TParameters>>, Boxed<TParameters>>
+		: Boxed<TParameters>;
 
-/** `TSupplied` and each shorter list that still has all required parameters. */
+/**
+ * `TSupplied` and each shorter list that still has all required parameters.
+ * `TFound` collects them, so that many parameters need no deep recursion.
+ */
 type LeadingParameters<
 	TSupplied extends readonly unknown[],
 	TParameters extends readonly unknown[],
+	TFound = never,
 > = TSupplied extends TParameters
-	?
-			| TSupplied
-			| (TSupplied extends readonly [...infer TShorter, unknown]
-					? LeadingParameters<TShorter, TParameters>
-					: number extends TSupplied["length"]
-						? LeadingParameters<FixedParameters<TSupplied>, TParameters>
-						: never)
-	: never;
+	? TSupplied extends readonly [...infer TShorter, unknown]
+		? LeadingParameters<TShorter, TParameters, TFound | TSupplied>
+		: number extends TSupplied["length"]
+			? LeadingParameters<
+					FixedParameters<TSupplied>,
+					TParameters,
+					TFound | TSupplied
+				>
+			: TFound | TSupplied
+	: TFound;
 
 /** The parameters before a rest parameter. */
 type FixedParameters<
@@ -162,18 +176,34 @@ type FixedParameters<
 	: TFixed;
 
 /**
- * The keys for constructor parameters. Each parameter also takes a string type
+ * The keys for boxed constructor parameters. Each parameter also takes a string type
  * that names the rule. No string literal has its property, so it only changes
  * the type error. It stays inline, so that the error shows its text.
  */
 type KeysFor<TRegistry, TParameters extends readonly unknown[]> = {
 	// A readonly rest parameter must give a mutable array of keys.
 	-readonly [I in keyof TParameters]:
-		| MatchingDependencyKey<TRegistry, TParameters[I]>
+		| MatchingDependencyKey<
+				TRegistry,
+				TParameters[I] extends readonly [infer TParameter] ? TParameter : never
+		  >
 		| (string & {
 				readonly [K in `Constructor ${I extends string ? `parameter ${I}` : "rest parameter"} needs a key registered above this registration with a matching type`]: never;
 		  });
 };
+
+/**
+ * Accepts one fixed key of a single registration. For any other string, it is
+ * the union of these keys, so that the error and the completions show them. No
+ * key has the property that names the rule for a union.
+ */
+type BorrowableKey<TRegistry, K extends string> = [K] extends [
+	SingleRegistrationKey<TRegistry>,
+]
+	? [LiteralServiceKey<K>] extends [never]
+		? K & { readonly "borrowSingletonFrom() needs one fixed key": never }
+		: K
+	: string & SingleRegistrationKey<TRegistry>;
 
 /**
  * Keys with multiple registrations above whose service type the module
@@ -421,14 +451,15 @@ export class ContainerBuilder<
 	>;
 	borrowSingletonFrom<
 		TSourceRegistry extends ServiceRegistry,
-		K extends string & SingleRegistrationKey<TSourceRegistry>,
+		K extends string,
 	>(
 		source: RootServiceContainer<TSourceRegistry>,
-		// The tuples keep a union together, so LiteralServiceKey can reject it.
 		key: [K] extends [InterfaceToken<unknown, string>]
 			? never
-			: LiteralServiceKey<K>,
-	): ContainerBuilder<TRegistry & Record<K, TSourceRegistry[K]>>;
+			: BorrowableKey<TSourceRegistry, K>,
+	): ContainerBuilder<
+		TRegistry & Record<K, TSourceRegistry[K & keyof TSourceRegistry]>
+	>;
 	borrowSingletonFrom(
 		source: RootServiceContainer<ServiceRegistry>,
 		key: string,

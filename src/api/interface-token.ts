@@ -25,13 +25,13 @@ export type InterfaceTokenKey<TToken> = TToken extends {
 	: never;
 
 /**
- * Accepts a token only when it has one fixed key. A union of tokens gives
- * `never`, because the call registers or borrows one key.
+ * Accepts a token only when it has one fixed key, because the call registers
+ * or borrows one key. No token has the property that names this rule.
  */
 export type SingleInterfaceToken<TToken> = [
 	LiteralServiceKey<InterfaceTokenKey<TToken>>,
 ] extends [never]
-	? never
+	? { readonly "The registration needs a token with one fixed key": never }
 	: TToken;
 
 type IsSameType<A, B> =
