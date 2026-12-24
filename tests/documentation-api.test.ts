@@ -177,7 +177,7 @@ describe("published TypeScript examples", () => {
 	it("shows the README Quick Start example on the documentation site", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			join(repositoryRoot, "docs/src/content/docs/quick-start.mdx"),
 			"utf8",
 		);
 
@@ -217,7 +217,7 @@ describe("published TypeScript examples", () => {
 	])("compiles the Quick Start example with the documented tsconfig.json and %s", (compiler) => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			join(repositoryRoot, "docs/src/content/docs/quick-start.mdx"),
 			"utf8",
 		);
 		const options = (markdown: string) =>
@@ -265,7 +265,7 @@ describe("published TypeScript examples", () => {
 
 	it("keeps the production example of the Quick Start page type-safe", () => {
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/quick-start.md"),
+			join(repositoryRoot, "docs/src/content/docs/quick-start.mdx"),
 			"utf8",
 		);
 		const services = codeBlockAfter(page, "## Example")
