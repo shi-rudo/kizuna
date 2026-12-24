@@ -8,6 +8,7 @@ import type {
 } from "../contracts.js";
 import type { DiagnosticsReporter } from "../diagnostics.js";
 import { ContainerDisposedError, type DisposalOperation } from "../errors.js";
+import type { DependencyRef } from "./disposal-order.js";
 
 /**
  * Resolves one declared constructor dependency. A key with multiple
@@ -48,7 +49,7 @@ interface ServiceResolver {
 	[resolveDependency](key: string): unknown;
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void;
 	[trackCreation](service: ServiceWrapper, create: CreateInstance): void;
-	[holdValue](value: unknown, key: string): void;
+	[holdValue](value: unknown, registration: object): void;
 	[trackTransient](service: ServiceWrapper, create: () => void): void;
 }
 
@@ -74,14 +75,14 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * services. The wrappers of scopes share the set of the root wrapper, so
 	 * the disposal plan holds the lookups of all values of a registration.
 	 */
-	readonly observed: Set<string>;
+	readonly observed: Set<DependencyRef>;
 	/**
 	 * The number of the creation that finished last, or 0 before the first.
 	 * In one disposal layer, the higher number is disposed first.
 	 */
 	created = 0;
 	/** The keys that the creation of the cached value resolved. */
-	lookups: ReadonlySet<string> | undefined;
+	lookups: ReadonlySet<DependencyRef> | undefined;
 
 	constructor(
 		name: string,
@@ -89,7 +90,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		dependencies: string[],
 		injects = false,
 		// The declared keys are known edges, so their lookups drop no plan.
-		observed = new Set<string>(dependencies),
+		observed = new Set<DependencyRef>(dependencies),
 	) {
 		this.observed = observed;
 		this._name = name;
@@ -121,7 +122,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * Runs the creation of a cached value and records when it finishes.
 	 */
 	hold(container: ServiceResolver, value: unknown): void {
-		container[holdValue](value, this._name);
+		container[holdValue](value, this.observed);
 	}
 
 	creating(container: ServiceResolver, create: CreateInstance): void {
@@ -203,7 +204,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 				mode === "async" ? "disposeAsync" : "dispose";
 			this._lifecycle.close(
 				mode,
-				diagnostics.unawaitedFailureSink(this, operation),
+				diagnostics.unawaitedFailureSink(this._name, this._lifetime, operation),
 			);
 		}
 	}

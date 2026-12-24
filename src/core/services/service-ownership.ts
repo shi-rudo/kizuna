@@ -4,6 +4,7 @@ import { ContainerDisposedError } from "../errors.js";
 import {
 	createDisposalSubplan,
 	createGroupIndex,
+	type DependencyRef,
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
@@ -14,8 +15,10 @@ import type { ServiceWrapper } from "./service-wrapper.js";
 const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };
 
 /** Orders lookups by the registration index of their consumer; a stable sort. */
-const byConsumer = (left: [number, string], right: [number, string]): number =>
-	left[0] - right[0];
+const byConsumer = (
+	left: [number, DependencyRef],
+	right: [number, DependencyRef],
+): number => left[0] - right[0];
 
 /**
  * Which service a container uses for each registration, and which services it
@@ -73,12 +76,12 @@ interface RootState {
 function ownLookups(
 	catalog: ServiceCatalog,
 	services: Iterable<[number, ServiceWrapper]>,
-): [number, string][] | undefined {
+): [number, DependencyRef][] | undefined {
 	const dropped = catalog.disposalPlan().dropped;
 	if (!dropped) {
 		return undefined;
 	}
-	const lookups: [number, string][] = [];
+	const lookups: [number, DependencyRef][] = [];
 	let conflicts = false;
 	for (const [index, service] of services) {
 		if (service.getLifetime() !== "scoped") {
@@ -129,11 +132,10 @@ export class RootOwnership implements ServiceOwnership, RootState {
 	}
 
 	disposalSequence(): readonly number[] {
-		const own = ownLookups(this.catalog, this.catalog.order.entries());
 		return this.catalog.disposalSequence(
 			this.catalog.order.keys(),
 			this,
-			own && this.catalog.disposalPlan(own),
+			this.disposalPlan(),
 		);
 	}
 
@@ -219,11 +221,10 @@ export class ScopeOwnership implements ServiceOwnership {
 
 	/** Orders only the created services, by the layers of the shared plan. */
 	disposalSequence(): readonly number[] {
-		const own = ownLookups(this.catalog, this.created);
 		return this.catalog.disposalSequence(
 			this.created.keys(),
 			this,
-			own && this.catalog.disposalPlan(own),
+			this.fullPlan(),
 		);
 	}
 
@@ -236,11 +237,10 @@ export class ScopeOwnership implements ServiceOwnership {
 		if (this.created.size === 0) {
 			return emptyPlan;
 		}
-		const own = ownLookups(this.catalog, this.created);
-		const plan = this.catalog.disposalPlan(own);
+		const plan = this.fullPlan();
 		return createDisposalSubplan(
 			plan,
-			own ? createGroupIndex(plan) : this.catalog.disposalGroupOf(),
+			createGroupIndex(plan),
 			this.created.keys(),
 		);
 	}
@@ -253,6 +253,11 @@ export class ScopeOwnership implements ServiceOwnership {
 		this.ownServices.clear();
 		this.ownGroups.clear();
 		this.created.clear();
+	}
+
+	/** The plan over all registrations, with the order of the own lookups. */
+	private fullPlan(): DisposalPlan {
+		return this.catalog.disposalPlan(ownLookups(this.catalog, this.created));
 	}
 
 	private ensureRootOpen(): void {
@@ -271,7 +276,7 @@ export class ScopeOwnership implements ServiceOwnership {
 	private serviceFor(root: ServiceWrapper): ServiceWrapper {
 		const service = root.createScope();
 		if (service !== root) {
-			this.created.set(this.catalog.indexOf(root), service);
+			this.created.set(this.catalog.indexOf(root.observed), service);
 		}
 		return service;
 	}

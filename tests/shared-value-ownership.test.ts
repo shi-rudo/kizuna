@@ -1,26 +1,7 @@
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ContainerBuilder, ContainerDisposedError } from "../src";
+import { garbageCollector } from "./support/garbage-collector";
 
-declare const Bun: { gc(force: boolean): void } | undefined;
-
-/**
- * Returns the gc() function of the runtime. On Node.js without --expose-gc,
- * a new context created after the flag is set has it. Bun ignores the flag
- * and has its own function.
- */
-const garbageCollector = (): (() => void) => {
-	const exposed = (globalThis as { gc?: () => void }).gc;
-	if (typeof exposed === "function") {
-		return exposed;
-	}
-	if (typeof Bun !== "undefined") {
-		return () => Bun?.gc(true);
-	}
-	setFlagsFromString("--expose-gc");
-	return runInNewContext("gc") as () => void;
-};
 const collectGarbage = garbageCollector();
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));

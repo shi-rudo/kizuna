@@ -4,6 +4,7 @@ import {
 	ignoreUnawaitedFailure,
 	invokeAsyncDispose,
 	invokeSyncDispose,
+	isObjectLike,
 	isPromiseLike,
 	requireSynchronousDispose,
 	selectAsyncCleanup,
@@ -54,6 +55,8 @@ export class CachedInstance {
 	private _takeBack: TakeBack | undefined;
 	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
+	/** True when another container owns the aliased value and its rejection. */
+	private _foreign = false;
 	/** The held values of the container that created the value. */
 	private _held!: HeldValues;
 	/**
@@ -93,6 +96,12 @@ export class CachedInstance {
 	): void {
 		if (this._factory.close(mode)) {
 			this._reportUnawaitedFailure = reportUnawaitedFailure;
+			// This disposal reports a rejection, also one that arrives while the
+			// cleanup still waits for a consumer or a slot. A Promise of another
+			// container keeps its ignored rejection visible.
+			if (mode === "async" && this._takeBack && !this._foreign) {
+				observeDiscardedPromise(this._instance);
+			}
 		}
 	}
 
@@ -184,7 +193,7 @@ export class CachedInstance {
 						factory(...args),
 						resolved,
 						held,
-						source.getName(),
+						source.observed,
 						aliasOf,
 					);
 				} finally {
@@ -211,8 +220,8 @@ export class CachedInstance {
 		factoryValue: unknown,
 		resolved: ReadonlyMap<unknown, HeldValues>,
 		held: HeldValues,
-		key: string,
-		aliasOf: (key: string) => void,
+		registration: object,
+		aliasOf: (registration: object) => void,
 	): void {
 		this._held = held;
 		// Notes who owns a value that the factory returned or its Promise gave.
@@ -223,7 +232,7 @@ export class CachedInstance {
 		// the object again and owns it.
 		const isAlias = (value: unknown, source?: HeldValues): boolean => {
 			const owner = held.ownerOf(value);
-			if (owner && owner !== key) {
+			if (owner && owner !== registration) {
 				aliasOf(owner);
 			}
 			return (
@@ -234,9 +243,8 @@ export class CachedInstance {
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
-		const instance = observePromiseRejection(factoryValue, () =>
-			this.evict(instance),
-		);
+		this._foreign = alias && !held.owns(factoryValue);
+		const instance = this.observe(factoryValue);
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
 		const closedBeforeInspection = this._factory.closedBy !== null;
@@ -244,7 +252,13 @@ export class CachedInstance {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
 			const dependencies: [ReadonlySet<unknown>, HeldValues][] = [];
+			// The callback lives as long as the Promise stays pending, so it must
+			// not keep the resolved values in memory.
+			const sources = new WeakMap<object, HeldValues>();
 			for (const [dependency, source] of resolved) {
+				if (isObjectLike(dependency)) {
+					sources.set(dependency, source);
+				}
 				if (isPromiseLike(dependency)) {
 					dependencies.push([settledValuesOf(dependency), source]);
 				}
@@ -254,15 +268,19 @@ export class CachedInstance {
 			void whenDeliveredFulfilled(instance, (settled) => {
 				this._alias = isAlias(
 					settled,
-					resolved.get(settled) ??
+					sources.get(settled as object) ??
 						dependencies.find(([values]) => values.has(settled))?.[1],
 				);
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.
 				if (!this._alias) {
-					held.hold(settled, key);
+					held.hold(settled, registration);
 				}
 			});
+		}
+		// Held also after a close: a running factory can return the same object.
+		if (!alias) {
+			held.hold(instance, registration);
 		}
 		// Reading then on the result or a dependency can close the scope
 		// and clear the cache. Decide ownership before storing anything.
@@ -279,9 +297,15 @@ export class CachedInstance {
 			);
 		}
 		this.keep(instance, instance !== factoryValue);
-		if (!alias) {
-			held.hold(instance, key);
-		}
+	}
+
+	/**
+	 * Makes a rejection of a Promise clear the cache. A method of its own, so
+	 * that the callback does not keep the resolved values of `create()`.
+	 */
+	private observe(value: unknown): unknown {
+		const instance = observePromiseRejection(value, () => this.evict(instance));
+		return instance;
 	}
 
 	private keep(instance: unknown, isDelivery: boolean): void {
@@ -360,11 +384,13 @@ export class CachedInstance {
 		try {
 			// A value whose then getter throws here counts as a plain value, so
 			// what a Promise with such a getter settles to gets no cleanup.
-			if (this._initialized && isPromiseLike(this._instance)) {
-				await this.cleanUp(this._instance, start);
-			} else if (this._initialized && !this._alias) {
-				const cleanup = this.selectedCleanup();
-				if (cleanup) {
+			// The owner of an aliased value cleans it and reports its rejection.
+			if (this._initialized && !this._alias) {
+				const isPromise = isPromiseLike(this._instance);
+				const cleanup = !isPromise && this.selectedCleanup();
+				if (isPromise) {
+					await this.cleanUp(this._instance, start);
+				} else if (cleanup) {
 					await start(async () => this.releasing(this._instance, cleanup));
 				}
 			} else if (this._creating) {
@@ -450,16 +476,7 @@ export class CachedInstance {
 	 * through `start`.
 	 */
 	private async cleanUp(value: unknown, start: CleanupStart): Promise<void> {
-		let settled: unknown;
-		try {
-			settled = isPromiseLike(value) ? await value : value;
-		} catch (error) {
-			// The owner of an aliased Promise reports its rejection.
-			if (this._alias) {
-				return;
-			}
-			throw error;
-		}
+		const settled = isPromiseLike(value) ? await value : value;
 		if (!this._alias) {
 			await start(() => this.releasing(settled, invokeAsyncDispose));
 		}

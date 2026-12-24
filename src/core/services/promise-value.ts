@@ -2,6 +2,7 @@ import type { ObservedFactoryValue } from "../../api/contracts/types.js";
 import {
 	ignoreUnawaitedFailure,
 	isConstructed,
+	isObjectLike,
 	sharedByCopies,
 } from "./async-dispose.js";
 import { received } from "./resolution-log.js";
@@ -13,8 +14,7 @@ import { received } from "./resolution-log.js";
  */
 export function receivedTransient(value: unknown): void {
 	if (
-		typeof value !== "object" ||
-		value === null ||
+		!isObjectLike(value) ||
 		isConstructed(value) ||
 		sources.has(value) ||
 		!looksLikePromise(value)
@@ -180,11 +180,7 @@ export function observePromiseRejection<T>(
 	value: T,
 	onRejected: () => void,
 ): ObservedFactoryValue<T> {
-	if (
-		value === null ||
-		(typeof value !== "object" && typeof value !== "function") ||
-		isConstructed(value)
-	) {
+	if (!isObjectLike(value) || isConstructed(value)) {
 		return value as ObservedFactoryValue<T>;
 	}
 
