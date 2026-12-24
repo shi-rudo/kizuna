@@ -32,6 +32,9 @@ export const createdLifetime = (event: Kizuna.ServiceCreatedEvent) =>
 	event.lifetime;
 export const disposalMode = (event: Kizuna.ContainerDisposedEvent) =>
 	event.mode;
+export const missingDependencies = (
+	issues: readonly Kizuna.ValidationIssue[],
+) => issues.flatMap((i) => (i.code === "MISSING_DEPENDENCY" ? [i] : []));
 
 borrower.dispose();
 container.dispose();

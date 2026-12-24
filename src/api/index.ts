@@ -96,6 +96,11 @@ export type { MultiRegistration } from "./contracts/types.js";
 export type { InterfaceToken } from "./interface-token.js";
 export { interfaceToken } from "./interface-token.js";
 export type {
+	CaptiveDependencyIssue,
+	CircularDependencyIssue,
+	DisposedRegistrationIssue,
+	InvalidServiceKeyIssue,
+	MissingDependencyIssue,
 	ValidationIssue,
 	ValidationIssueCode,
 	ValidationPathSegment,
