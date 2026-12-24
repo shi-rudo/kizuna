@@ -5,6 +5,7 @@ import {
 	type DiagnosticsOptions,
 	type DisposalOperation,
 	type DisposeAsyncOptions,
+	type ServiceLifetime,
 } from "../src";
 
 interface AppLogger {
@@ -64,7 +65,7 @@ const listener = (event: DiagnosticEvent): void => {
 	}
 	if (event.code === "UNDECLARED_DEPENDENCY") {
 		const serviceKey: string = event.serviceKey;
-		const lifetime: "singleton" | "scoped" | "transient" = event.lifetime;
+		const lifetime: ServiceLifetime = event.lifetime;
 		const dependencyKey: string = event.dependencyKey;
 		void [serviceKey, lifetime, dependencyKey];
 	}

@@ -206,6 +206,7 @@ It also exports these public types:
 - `DiagnosticsOptions`
 - `DisposeAsyncOptions`
 - `DisposalSignal`
+- `ServiceLifetime`
 - `DiagnosticListener`
 - `DiagnosticListenerErrorHandler`
 - `DiagnosticLevel`

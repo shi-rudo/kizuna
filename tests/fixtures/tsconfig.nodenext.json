@@ -6,6 +6,7 @@
 		"lib": ["ESNext"],
 		"strict": true,
 		"exactOptionalPropertyTypes": true,
+		"declaration": true,
 		"noEmit": true,
 		"skipLibCheck": false
 	},
