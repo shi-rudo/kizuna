@@ -27,7 +27,7 @@ function markdownFiles(directory: string): string[] {
 			return generatedDirectories.has(entry.name) ? [] : markdownFiles(path);
 		}
 
-		return entry.name.endsWith(".md") ? [path] : [];
+		return /\.mdx?$/.test(entry.name) ? [path] : [];
 	});
 }
 
@@ -378,7 +378,10 @@ export const service: SignupService = container
 
 	it("keeps the shop example of the lifetimes guide type-safe", () => {
 		const page = readFileSync(
-			join(repositoryRoot, "docs/src/content/docs/guides/service-lifetimes.md"),
+			join(
+				repositoryRoot,
+				"docs/src/content/docs/guides/service-lifetimes.mdx",
+			),
 			"utf8",
 		);
 		const source = `

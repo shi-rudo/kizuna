@@ -3,10 +3,18 @@ title: Service lifetimes
 description: What singleton, scoped, and transient mean, when to use each one, and which lifetimes can depend on each other.
 ---
 
+import Lifetimes from "../../../components/Lifetimes.astro";
+
 The lifetime of a service decides how many instances exist, who shares them, and
 who cleans them up. You choose it with the name of the registration method.
 
 ## The three lifetimes
+
+Anna and Ben use a shop at the same time. In both requests, the services `Orders`
+and `Invoices` need a database pool, a transaction, and an email. The width of a bar
+shows who shares an instance.
+
+<Lifetimes nameTag="p" />
 
 ### Singleton
 
