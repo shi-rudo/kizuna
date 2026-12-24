@@ -110,7 +110,9 @@ Only `config` is a fixed key. The pool key depends on a value at runtime.
 A factory may return a value that a singleton or scoped service of its
 container already holds, also after an `await`. The registration that holds
 the value owns it and cleans it up; the alias cleans up nothing, so a scope
-never closes a singleton that the root owns. A value that the container does
+never closes a singleton that the root owns. The owner releases the value when
+its cleanup starts, so an object that a pool hands out again belongs to the
+registration that receives it next. A value that the container does
 not hold yet, for example one from another container, belongs to the
 registration that returns it.
 

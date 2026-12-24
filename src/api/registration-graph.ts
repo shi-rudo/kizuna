@@ -1,6 +1,11 @@
+import { appendTo } from "../core/services/append-to.js";
 import { findStronglyConnectedComponents } from "../core/services/strongly-connected-components.js";
 import type { RegistrationSnapshot } from "./registration-snapshots.js";
-import { createValidationIssue, type ValidationIssue } from "./validation.js";
+import {
+	type CaptiveDependencyIssue,
+	createValidationIssue,
+	type ValidationIssue,
+} from "./validation.js";
 
 interface RegistrationNode extends RegistrationSnapshot {
 	readonly id: number;
@@ -25,12 +30,7 @@ const buildRegistrationGraph = (
 			...snapshot,
 		};
 		nodes.push(node);
-		const keyNodes = nodesByKey.get(node.key);
-		if (keyNodes) {
-			keyNodes.push(node);
-		} else {
-			nodesByKey.set(node.key, [node]);
-		}
+		appendTo(nodesByKey, node.key, node);
 	};
 
 	for (const snapshot of snapshots) {
@@ -61,20 +61,34 @@ const nodeLabel = (node: RegistrationNode): string =>
 		? `Service '${node.key}'`
 		: `Multi-service '${node.key}' registration ${node.registrationIndex}`;
 
+/** The registration index of a multi-registration; a single one has none. */
+const indexOf = ({
+	registrationIndex,
+}: RegistrationNode): { readonly registrationIndex?: number } =>
+	registrationIndex === undefined ? {} : { registrationIndex };
+
 const issueLocation = (
 	node: RegistrationNode,
 ): Pick<ValidationIssue, "registrationIndex" | "serviceKey"> => ({
-	...(node.registrationIndex === undefined
-		? {}
-		: { registrationIndex: node.registrationIndex }),
+	...indexOf(node),
 	serviceKey: node.key,
 });
 
 const pathSegment = (node: RegistrationNode) => ({
 	key: node.key,
+	...indexOf(node),
+});
+
+const dependencyLocation = (
+	node: RegistrationNode,
+): Pick<
+	CaptiveDependencyIssue,
+	"dependencyKey" | "dependencyRegistrationIndex"
+> => ({
+	dependencyKey: node.key,
 	...(node.registrationIndex === undefined
 		? {}
-		: { registrationIndex: node.registrationIndex }),
+		: { dependencyRegistrationIndex: node.registrationIndex }),
 });
 
 const validateNodes = (graph: RegistrationGraph): ValidationIssue[] => {
@@ -123,10 +137,7 @@ const findNodesThatReachScoped = (graph: RegistrationGraph): Uint8Array => {
 	}
 
 	while (reachableStack.length > 0) {
-		const nodeId = reachableStack.pop();
-		if (nodeId === undefined) {
-			continue;
-		}
+		const nodeId = reachableStack.pop() as number;
 		for (const consumerId of graph.reverseEdges[nodeId]) {
 			if (canReachScoped[consumerId] === 0) {
 				canReachScoped[consumerId] = 1;
@@ -137,135 +148,61 @@ const findNodesThatReachScoped = (graph: RegistrationGraph): Uint8Array => {
 	return canReachScoped;
 };
 
-interface CaptiveTraversalWorkspace {
-	generation: number;
-	readonly predecessors: Int32Array;
-	readonly visitGenerations: Uint32Array;
-}
-
-interface CaptiveTraversalContext {
-	readonly canReachScoped: Uint8Array;
-	readonly graph: RegistrationGraph;
-	readonly workspace: CaptiveTraversalWorkspace;
-}
-
-const startCaptiveTraversal = (
-	workspace: CaptiveTraversalWorkspace,
-	rootId: number,
-): number => {
-	// Each node starts at most one traversal, so the generation stays in the Uint32 range.
-	workspace.generation++;
-	workspace.visitGenerations[rootId] = workspace.generation;
-	return workspace.generation;
-};
-
-const createCaptiveDependencyIssue = ({
-	graph,
-	root,
-	node,
-	pathIds,
-}: {
-	readonly graph: RegistrationGraph;
-	readonly root: RegistrationNode;
-	readonly node: RegistrationNode;
-	readonly pathIds: readonly number[];
-}): ValidationIssue => {
-	const path = pathIds.map((id) => graph.nodes[id].key);
-	const pathSegments = pathIds.map((id) => pathSegment(graph.nodes[id]));
-	return createValidationIssue({
-		code: "CAPTIVE_DEPENDENCY",
-		dependencyKey: node.key,
-		...(node.registrationIndex === undefined
-			? {}
-			: { dependencyRegistrationIndex: node.registrationIndex }),
-		message:
-			`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +
-			`(captive dependency) via ${path.join(" -> ")}: ` +
-			`the scoped instance would be captured beyond its scope's lifetime`,
-		pathSegments,
-		...issueLocation(root),
-	});
-};
-
-const collectCaptiveDependenciesWithWorkspace = (
-	context: CaptiveTraversalContext,
-	root: RegistrationNode,
-): ValidationIssue[] => {
-	const { canReachScoped, graph, workspace } = context;
-	const issues: ValidationIssue[] = [];
-	const visitGeneration = startCaptiveTraversal(workspace, root.id);
-	const stack: number[] = [];
-	const addTargets = (nodeId: number): void => {
-		const targets = graph.edges[nodeId];
-		for (let index = targets.length - 1; index >= 0; index--) {
-			const targetId = targets[index];
-			if (
-				workspace.visitGenerations[targetId] === visitGeneration ||
-				canReachScoped[targetId] === 0
-			) {
-				continue;
-			}
-			workspace.visitGenerations[targetId] = visitGeneration;
-			workspace.predecessors[targetId] = nodeId;
-			stack.push(targetId);
-		}
-	};
-
-	addTargets(root.id);
-	while (stack.length > 0) {
-		const nodeId = stack.pop();
-		if (nodeId === undefined) {
-			continue;
-		}
-		const node = graph.nodes[nodeId];
-		if (node.lifetime !== "scoped") {
-			addTargets(nodeId);
-			continue;
-		}
-
-		const pathIds: number[] = [];
-		let pathNodeId = nodeId;
-		while (pathNodeId !== root.id) {
-			pathIds.push(pathNodeId);
-			pathNodeId = workspace.predecessors[pathNodeId];
-		}
-		pathIds.push(root.id);
-		pathIds.reverse();
-		issues.push(createCaptiveDependencyIssue({ graph, node, pathIds, root }));
-	}
-
-	return issues;
-};
-
+/**
+ * Reports each scoped service that a singleton reaches, with one path to it.
+ * All singletons share the two arrays, so a search allocates nothing for each
+ * node of the graph.
+ */
 const detectCaptiveDependencies = (
 	graph: RegistrationGraph,
 ): ValidationIssue[] => {
+	const { nodes, edges } = graph;
 	const canReachScoped = findNodesThatReachScoped(graph);
-	const workspace: CaptiveTraversalWorkspace = {
-		generation: 0,
-		predecessors: new Int32Array(graph.nodes.length),
-		visitGenerations: new Uint32Array(graph.nodes.length),
-	};
-	const context: CaptiveTraversalContext = {
-		canReachScoped,
-		graph,
-		workspace,
-	};
-	return graph.nodes.flatMap((root) =>
-		root.lifetime === "singleton" && canReachScoped[root.id] === 1
-			? collectCaptiveDependenciesWithWorkspace(context, root)
-			: [],
-	);
-};
-
-const lowestNodeId = (component: readonly number[]): number => {
-	let lowest = component[0];
-	for (let index = 1; index < component.length; index++) {
-		if (component[index] < lowest) {
-			lowest = component[index];
+	const predecessors = new Int32Array(nodes.length);
+	/** The singleton whose search visited the node last, as its id + 1. */
+	const visitedBy = new Uint32Array(nodes.length);
+	return nodes.flatMap((root) => {
+		if (root.lifetime !== "singleton") {
+			return [];
 		}
-	}
-	return lowest;
+		const issues: ValidationIssue[] = [];
+		visitedBy[root.id] = root.id + 1;
+		const stack = [root.id];
+		while (stack.length > 0) {
+			const nodeId = stack.pop() as number;
+			const node = nodes[nodeId];
+			if (node.lifetime !== "scoped") {
+				const targets = edges[nodeId];
+				for (let index = targets.length - 1; index >= 0; index--) {
+					const targetId = targets[index];
+					if (visitedBy[targetId] !== root.id + 1 && canReachScoped[targetId]) {
+						visitedBy[targetId] = root.id + 1;
+						predecessors[targetId] = nodeId;
+						stack.push(targetId);
+					}
+				}
+				continue;
+			}
+
+			const path = [node];
+			while (path[0] !== root) {
+				path.unshift(nodes[predecessors[path[0].id]]);
+			}
+			issues.push(
+				createValidationIssue({
+					code: "CAPTIVE_DEPENDENCY",
+					...dependencyLocation(node),
+					message:
+						`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +
+						`(captive dependency) via ${path.map(({ key }) => key).join(" -> ")}: ` +
+						`the scoped instance would be captured beyond its scope's lifetime`,
+					pathSegments: path.map(pathSegment),
+					...issueLocation(root),
+				}),
+			);
+		}
+		return issues;
+	});
 };
 
 const isCyclicComponent = (
@@ -279,19 +216,20 @@ const isCyclicComponent = (
 	return graph.edges[onlyNodeId].includes(onlyNodeId);
 };
 
-const traceCyclePathWithWorkspace = (
+const traceCyclePath = (
 	graph: RegistrationGraph,
 	component: readonly number[],
 	visited: Uint8Array,
-): readonly number[] | undefined => {
-	const rootId = lowestNodeId(component);
+): readonly number[] => {
+	const rootId = component[0];
 	const memberIds = new Set(component);
 	visited[rootId] = 1;
 	const stack: Array<{ nodeId: number; nextEdge: number }> = [
 		{ nodeId: rootId, nextEdge: 0 },
 	];
 
-	while (stack.length > 0) {
+	// The component is cyclic, so a path back to its lowest node exists.
+	for (;;) {
 		const frame = stack[stack.length - 1];
 		const targets = graph.edges[frame.nodeId];
 		if (frame.nextEdge >= targets.length) {
@@ -313,8 +251,6 @@ const traceCyclePathWithWorkspace = (
 		visited[targetId] = 1;
 		stack.push({ nodeId: targetId, nextEdge: 0 });
 	}
-
-	return undefined;
 };
 
 const detectCircularDependencies = (
@@ -325,34 +261,23 @@ const detectCircularDependencies = (
 		graph.reverseEdges,
 	)
 		.filter((component) => isCyclicComponent(graph, component))
-		.sort((left, right) => lowestNodeId(left) - lowestNodeId(right));
+		// The lowest id of a component names its cycle and starts the path.
+		.map((component) => component.sort((left, right) => left - right))
+		.sort((left, right) => left[0] - right[0]);
 	const visited = new Uint8Array(graph.nodes.length);
 
-	return cyclicComponents.flatMap((component) => {
-		const rootId = lowestNodeId(component);
-		const root = graph.nodes[rootId];
-		const cycleIds = traceCyclePathWithWorkspace(graph, component, visited);
-		if (!cycleIds) {
-			return [];
-		}
-		const keyPath = cycleIds.map((nodeId) => graph.nodes[nodeId].key);
-		const pathSegments = cycleIds.map((nodeId) =>
-			pathSegment(graph.nodes[nodeId]),
+	return cyclicComponents.map((component) => {
+		const cycle = traceCyclePath(graph, component, visited).map(
+			(nodeId) => graph.nodes[nodeId],
 		);
-		return [
-			createValidationIssue({
-				code: "CIRCULAR_DEPENDENCY",
-				dependencyKey: root.key,
-				...(root.registrationIndex === undefined
-					? {}
-					: {
-							dependencyRegistrationIndex: root.registrationIndex,
-						}),
-				message: `Circular dependency detected: ${keyPath.join(" -> ")}`,
-				pathSegments,
-				...issueLocation(root),
-			}),
-		];
+		const [root] = cycle;
+		return createValidationIssue({
+			code: "CIRCULAR_DEPENDENCY",
+			...dependencyLocation(root),
+			message: `Circular dependency detected: ${cycle.map(({ key }) => key).join(" -> ")}`,
+			pathSegments: cycle.map(pathSegment),
+			...issueLocation(root),
+		});
 	});
 };
 

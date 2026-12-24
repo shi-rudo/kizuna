@@ -6,7 +6,8 @@ Accepted. Revised on 2026-12-08: the graph also holds the keys that the
 creation of a value resolved, and sync disposal disposes the value that was
 created last first inside a layer. See the revision below. Revised on
 2026-12-16: a transient factory that receives the container records its
-lookups for the transient registration, also outside a cached creation.
+lookups for the transient registration, also outside a cached creation. Revised
+on 2026-12-24: an alias has an edge to the key that owns its value.
 
 ## Context
 
@@ -105,6 +106,13 @@ A scope whose lookups the shared plan kept uses the shared plan, and scopes
 with the same lookups share their plan until a new lookup drops it, so only
 such conflicts cost an extra plan. Once the root released its registrations,
 a scope keeps the plan that the root had then (revised on 2026-12-16).
+
+A creation can return a value that another registration owns, without a lookup
+of its key. An example is a factory that returns a value from a service that it
+injected. The alias then gets an observed edge to the owner. Its consumers use
+the value, so they are cleaned up before the owner. The edge of an async alias
+exists when its Promise settles. If the Promise settles during a running
+disposal, the plan of that disposal does not change (revised on 2026-12-24).
 
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come

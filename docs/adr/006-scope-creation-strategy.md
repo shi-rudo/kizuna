@@ -17,7 +17,9 @@ the earlier behavior, in which the root also acts as a scope for scoped values.
 Also revised on 2026-12-16: the alias rule compares a value with the values
 that the services of the resolving container hold (for a scope, also the
 values that its root holds), so a value that a factory returns after an
-`await` is also an alias.
+`await` is also an alias. Revised on 2026-12-24: each held value has the key of
+its owner, and the owner releases the value when it starts the cleanup. A
+creation that receives a released object from a pool therefore owns it.
 
 This ADR defines registration replication for `startScope()`. ADR-003 defines
 the public builder and container types.

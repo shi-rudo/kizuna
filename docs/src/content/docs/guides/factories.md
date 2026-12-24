@@ -130,9 +130,13 @@ other value belongs to the registration that returns it. Examples are a
 module-level object, an element of another value, and a value from another root.
 The same applies to a value of another scope that the factory got after an
 `await`. Within one container, the first registration that returns such a value
-owns it, and the others are aliases. An alias does not count as held, so an
-object that a pool hands out again belongs to the registration that receives it
-next.
+owns it, and the others are aliases.
+
+The owner releases a value when it starts the cleanup of that value. If a pool
+hands out the same object again, the registration that receives it next owns
+it, also when the first scope has already ended. Disposal also follows aliases:
+it cleans up a service that uses an alias before it cleans up the owner of the
+value.
 
 ### Objects from outside the container
 

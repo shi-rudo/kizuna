@@ -30,7 +30,7 @@ interface MissingDependencyIssue extends ValidationIssueBase {
 	readonly dependencyRegistrationIndex?: never;
 }
 
-interface CaptiveDependencyIssue extends ValidationIssueBase {
+export interface CaptiveDependencyIssue extends ValidationIssueBase {
 	readonly code: "CAPTIVE_DEPENDENCY";
 	readonly dependencyKey: string;
 	readonly dependencyRegistrationIndex?: number;

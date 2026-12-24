@@ -3,6 +3,7 @@ import {
 	InvalidServiceKeyError,
 	RegistrationConflictError,
 } from "../core/errors.js";
+import { appendTo } from "../core/services/append-to.js";
 import type { ServiceWrapper } from "../core/services/service-wrapper.js";
 import { validateRegistrationGraph } from "./registration-graph.js";
 import { createRegistrationSnapshots } from "./registration-snapshots.js";
@@ -142,12 +143,7 @@ export abstract class BaseContainerBuilder {
 		serviceName: string,
 		resolver: ServiceWrapper,
 	): void {
-		const existing = this.multiRegistrations.get(serviceName);
-		if (existing) {
-			existing.push(resolver);
-		} else {
-			this.multiRegistrations.set(serviceName, [resolver]);
-		}
+		appendTo(this.multiRegistrations, serviceName, resolver);
 		this.registrationOrder.push(resolver);
 		this.registrationNames.add(serviceName);
 	}
