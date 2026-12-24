@@ -7,14 +7,14 @@ const rows = [
 		className: "singleton",
 		text: "All requests share one.",
 		method: "registerSingleton()",
-		values: ["One database pool"],
+		values: ["Database pool"],
 	},
 	{
 		name: "Scoped",
 		className: "scoped",
 		text: "Each request gets its own. The services in the request share it.",
 		method: "registerScoped()",
-		values: ["Anna’s transaction", "Ben’s transaction"],
+		values: ["Transaction A", "Transaction B"],
 	},
 	{
 		name: "Transient",
@@ -29,8 +29,8 @@ const rows = [
 <div class="lifetimes not-content">
 	<div class="row head" aria-hidden="true">
 		<div class="picture">
-			<span class="request">Anna’s request</span>
-			<span class="request">Ben’s request</span>
+			<span class="request">Request A</span>
+			<span class="request">Request B</span>
 			{services.map((service) => <span class="service">{service}</span>)}
 		</div>
 	</div>

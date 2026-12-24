@@ -61,9 +61,8 @@ await container.runInScope((scope) =>
 
 ## Three lifetimes
 
-Anna and Ben use your shop at the same time. In both requests, the services `Orders`
-and `Invoices` need a database pool, a transaction, and an email. The lifetime
-decides who gets the same one. [Choose a lifetime](/kizuna/guides/service-lifetimes/)
+Two requests use the services `Orders` and `Invoices`. The width of a bar shows who
+shares an instance. [Choose a lifetime](/kizuna/guides/service-lifetimes/)
 
 <Lifetimes />
 

@@ -104,8 +104,8 @@ Ask these questions in this order:
 
 ## Example: the checkout of an online shop
 
-A customer sends an order. The shop saves the order in a database and charges
-the credit card through a payment provider.
+A checkout saves the order in a database and charges the credit card through a
+payment provider.
 
 ```typescript
 const container = new ContainerBuilder()
@@ -138,26 +138,25 @@ connections. Kizuna calls only a
 [cleanup hook](/kizuna/guides/disposal/#cleanup-hooks), not a method such as
 `end()` or `close()`.
 
-Two customers send an order at the same time. Each request starts its own scope:
+Each request starts its own scope:
 
 ```typescript
-const anna = container.startScope();
-const ben = container.startScope();
+const requestA = container.startScope();
+const requestB = container.startScope();
 
 // Singleton: both requests use the same pool
-anna.get('pool') === ben.get('pool'); // true
+requestA.get('pool') === requestB.get('pool'); // true
 
-// Scoped: one transaction inside a request, another one in the other request
-anna.get('transaction') === anna.get('transaction'); // true
-anna.get('transaction') === ben.get('transaction');  // false
+// Scoped: one transaction for each request
+requestA.get('transaction') === requestA.get('transaction'); // true
+requestA.get('transaction') === requestB.get('transaction'); // false
 
 // Transient: always a new stopwatch
-anna.get('stopwatch') === anna.get('stopwatch'); // false
+requestA.get('stopwatch') === requestA.get('stopwatch'); // false
 ```
 
-The order of Anna and the order of Ben use the same connection pool, but they
-never share a transaction. If the payment of Ben fails, the shop can roll back
-that order, and the order of Anna stays.
+A rollback in request B does not change the data of request A, because each request
+has its own transaction.
 
 ## Serverless and edge platforms
 
