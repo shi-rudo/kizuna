@@ -1,5 +1,85 @@
 # Changelog
 
+## 1.0.0-rc.19
+
+### Minor Changes
+
+- db63b02: Add `runInScope(work)` to the container and to each scope.
+
+  - It starts a scope, awaits the work, disposes the scope, and returns the result. The work can be sync or async.
+  - If the work fails, the Promise rejects with the error of the work. A cleanup that also fails goes to the diagnostics listener as `UNAWAITED_CLEANUP_FAILED`. If only the cleanup fails, the Promise rejects with a `DisposalError`.
+  - An object that implements the `ServiceContainer` interface by hand, for example a test double, now needs this method, with the return type `Promise<Awaited<T>>`.
+  - The documentation explains when to use which way to dispose a scope or a container.
+
+### Patch Changes
+
+- 5e199fa: `borrowSingletonFrom()` and the interface registrations check their arguments more strictly.
+
+  - A union of registered keys or tokens, such as `'primary' | 'replica'`, no longer compiles in `borrowSingletonFrom()`. The call borrows one key, but the registry type claimed all keys of the union. The error names this rule.
+  - A union of tokens, or a token with the key type `string`, no longer compiles in `registerSingletonInterface()`, `registerScopedInterface()`, and `registerTransientInterface()`, for the same reason.
+  - A source that is `null` or `undefined` throws a `SingletonBorrowError` with the reason `INCOMPATIBLE_SOURCE`. Before, it threw a `TypeError` without a code.
+
+- 449ed2a: Test Kizuna on Bun `1.5.0` in CI, instead of Bun `1.4.4`. The README names the new version.
+- f24c1df: CommonJS TypeScript projects can import the package with `module: node16` and `node18`, and with `nodenext` before TypeScript 5.8. Before, TypeScript reported TS1479, because the export map had only ES module declarations. The `require` condition now has its own declaration entry, `index.d.cts`. Both entries use the same declarations, so ES module and CommonJS files of one program can exchange containers and tokens.
+- 449ed2a: Test Kizuna on Deno `2.9.8` in CI.
+
+  - A CI job runs the test suite and the built package on Deno `2.9.8`, on Linux amd64. The code under test runs on Deno.
+  - The README lists Deno `2.9.8` as a tested runtime. A test keeps the documented version and the CI version in sync.
+
+- 5e199fa: Kizuna calls `diagnostics.listener` and `diagnostics.onListenerError` as methods of the options object. A class instance, or an object literal whose methods use `this`, now receives its events. Before, each call failed because `this` was `undefined`, and the events were lost.
+- f28db0e: Documentation corrections:
+
+  - The logging example for diagnostics keeps the reason of a failed cleanup. Before, pino wrote the `error` field as `{}`.
+  - An interface token works with `get()`, not with `getAll()`.
+  - The advice for `UNDECLARED_DEPENDENCY` names the case in which you must not declare the key: a singleton that reads a scoped value through its own scope.
+  - The error reference lists all build options that `InvalidBuildOptionsError` reports.
+  - The validation guide says that keys of `add*()` methods can form a cycle.
+  - The skill describes one scope for each server function call in TanStack Start, and its lifetime, migration, and testing references are correct.
+  - The `library_version` of the skill follows the package version.
+
+- 5e199fa: Export the types `ServiceLifetime` and `DisposalMode`. A project that emits declarations can now export a function whose inferred type contains `DisposalFailure.lifetime`, the `lifetime` of a diagnostic event, or `ContainerDisposedEvent.mode`.
+
+  Also export the member types of `ValidationIssue`: `InvalidServiceKeyIssue`, `DisposedRegistrationIssue`, `MissingDependencyIssue`, `CaptiveDependencyIssue`, and `CircularDependencyIssue`. A function that returns only one kind of issue has such a type.
+
+- 5e199fa: An interface token in the key array of a factory gives the factory the service type of the token. Before, the value had the type `unknown`. This applies to all `register*Factory()` and `add*Factory()` methods.
+
+  ```typescript
+  builder.registerSingletonFactory("report", [Clock], (clock) => clock.now());
+  ```
+
+- d8178f1: Correct the cleanup of shared and late values in rare cases.
+
+  - An alias of a value that one member of a multi-registration owns is cleaned before that member only. Before, the other members could lose their cleanup order.
+  - A value whose factory disposes its own scope is cleaned once, also when a pending factory of the same scope returns it too.
+  - A scope that passes on a pending Promise of its root no longer waits for it at its disposal, and no longer hides an ignored rejection of it.
+  - A rejection that arrives while `disposeAsync()` waits for a consumer or a free slot goes to the `DisposalError`. Before, it could end the process first.
+  - When an abort ends the wait for a scope and the root closes, a later rejection of a cached Promise goes to the diagnostics listener.
+  - A pending singleton Promise also releases the values of ended scopes when a scoped factory returns that Promise.
+  - The package no longer contains type files that its entry does not use.
+
+- 35f8164: Documentation: the README and the agent skill no longer name package sizes or size budgets.
+- 5e199fa: `undefined` in the key array of a class no longer compiles for an optional constructor parameter. The registration always threw an `InvalidServiceKeyError` for it. To skip an optional parameter, register a factory that passes `undefined` to the constructor. For the same reason, a key array with an optional element, such as `readonly ['log', 'clock'?]`, no longer compiles.
+- 5e199fa: Document two limits of constructor types. For a generic class, only the last constructor overload is visible, unless you pass the class with a type argument, such as `Repository<User>`. TypeScript 5.2 does not check the key positions of a constructor with a rest element before a fixed one.
+- 88c707c: Documentation: the README shows the Kizuna logo.
+- d61cb1b: Documentation: the README and the agent skill no longer link to the feature evidence matrix, which is removed. The README now states three limits next to the feature that they belong to: TypeScript cannot tell two services with the same members apart, a singleton can still get a scoped value from a variable, and `runInScope()` has no time limit. It also explains the TypeScript message for a wrong factory parameter.
+- fde162d: Fix the `scopedStream` recipe for a client that leaves before the response starts. Some server adapters then neither read nor cancel the body, so the scope stayed open and the shutdown timed out. The helper now takes the request `signal`, stops the producer when it aborts, and disposes the scope once. If the signal has already aborted, the helper creates no scope.
+
+  The helper also takes `waitUntil`, so that Cloudflare Workers finish the cleanup after the response. It logs an error from the cleanup of the producer after a cancel.
+
+  Correct the rule for streaming responses in the README, the guide, and the skill. A `finally` block in a generator does not run after an abort when the generator is sent with `.pipe(res)`, or when it never started. The guide and the skill show an example with `pipeline()`.
+
+- 5ab3b97: Fix the ownership and the cleanup order of shared values, and some errors at shutdown.
+
+  - A service that uses an alias is cleaned up before the owner of the value. Before, the order was wrong when the creation of the alias did not look up the key of the owner.
+  - The owner releases a value when its cleanup starts. If a creation used an object through a scope that ended, and then receives the same object from a pool again, it cleans the object up. Before, it counted as an alias, and nothing returned the object to the pool.
+  - A singleton Promise that stays pending no longer keeps the values of ended scopes in memory.
+  - An ignored rejection of a pending async service stays visible to the runtime after `dispose()`, as documented. Before, only a generic error of `dispose()` was visible.
+  - `disposeAsync({ signal })` rejects with a `TypeError` for a value that is not an `AbortSignal`, before it closes the container. A second call can then still clean up.
+  - `getAll()` returns transient values also when one of their factories closes the root, as `get()` does.
+  - A root container with `rootScopedServices: 'allow'` orders its scoped values by its own lookups, as a scope does.
+  - `get()` for a borrowed singleton throws a `ContainerDisposedError` when the borrower closes during the creation. Before, it returned the value.
+  - `disposeAsync()` plans its cleanup faster for a scope with many services in a container with many singletons.
+
 ## 1.0.0-rc.18
 
 ### Major Changes
