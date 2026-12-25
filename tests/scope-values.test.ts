@@ -517,6 +517,39 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps the owner when it gets the lent value back through another singleton", async () => {
+		const values = [resource(), resource()];
+		const scopes: Lookup[] = [];
+		const lend = (root: { startScope(options: never): unknown }, at: number) =>
+			scopes.push(
+				root.startScope({
+					values: { connection: values[at] },
+				} as never) as Lookup,
+			);
+		const container = withAliases()
+			.registerSingletonFactory("reader", () => scopes[0]?.get("connection"))
+			.registerSingletonFactory("asyncReader", async () =>
+				scopes[1]?.get("connection"),
+			)
+			.registerSingletonFactory("db", (root) => {
+				lend(root, 0);
+				return root.get("reader");
+			})
+			.registerSingletonFactory("asyncDb", async (root) => {
+				lend(root, 1);
+				return await root.get("asyncReader");
+			})
+			.build();
+		container.get("db");
+		await container.get("asyncDb");
+
+		await container.disposeAsync();
+
+		expect(
+			values.map((value) => value[Symbol.asyncDispose].mock.calls.length),
+		).toEqual([1, 1]);
+	});
+
 	it("rejects a thenable that a registered class created", () => {
 		class Query {
 			// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
