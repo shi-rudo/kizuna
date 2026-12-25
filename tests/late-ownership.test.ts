@@ -347,6 +347,36 @@ describe("a Promise that rejects during the disposal", () => {
 	});
 });
 
+describe("a root that caches scoped services", () => {
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("keeps the order of an alias when another scope looks up in the opposite direction, %s()", async (operation) => {
+		const log: string[] = [];
+		const client = { dispose: () => void log.push("client") };
+		let opposite = false;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("session", (resolver) =>
+				opposite ? { repository: resolver.get("repository") } : client,
+			)
+			.registerSingletonFactory("client", () => client)
+			.registerSingletonFactory("repository", ["client"], () => ({
+				dispose: () => void log.push("repository"),
+			}))
+			.build({ rootScopedServices: "allow" });
+		root.get("session");
+		root.get("repository");
+		opposite = true;
+		const scope = root.startScope();
+		scope.get("session");
+		await scope.disposeAsync();
+
+		await root[operation]();
+
+		expect(log).toEqual(["repository", "client"]);
+	});
+});
+
 describe("a singleton Promise that stays pending", () => {
 	it.each([
 		["returns it", (_: object, pool: Promise<never>) => pool],
@@ -382,5 +412,44 @@ describe("a singleton Promise that stays pending", () => {
 
 		expect(contexts.filter((context) => context.deref())).toHaveLength(0);
 		expect(root.get("pool")).toBeInstanceOf(Promise);
+	});
+
+	it("releases the async dependencies and the container of an ended scope", async () => {
+		const held: WeakRef<object>[] = [];
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("config", () => new Promise<object>(() => {}))
+			.registerScopedFactory("context", (resolver) => {
+				const context = {};
+				held.push(new WeakRef(context), new WeakRef(resolver));
+				return Promise.resolve(context);
+			})
+			.registerScopedFactory("db", ["context", "config"], (_, config) =>
+				config.then((value) => ({ value })),
+			)
+			.build();
+		// A function of its own, so that the test keeps no scope in a variable.
+		const useScope = async () => {
+			const scope = root.startScope();
+			scope.get("db");
+			await wait();
+			try {
+				scope.dispose();
+			} catch {
+				// It cannot wait for a Promise that the scope owns.
+			}
+		};
+		for (let run = 0; run < 20; run++) {
+			await useScope();
+		}
+
+		for (let run = 0; run < 5; run++) {
+			await wait();
+			collectGarbage();
+		}
+
+		// 40 objects, 2 for each scope. The collector of Bun scans the stack
+		// conservatively, so it can keep the objects of the last scopes.
+		expect(held.filter((value) => value.deref()).length).toBeLessThan(10);
+		expect(root.get("config")).toBeInstanceOf(Promise);
 	});
 });

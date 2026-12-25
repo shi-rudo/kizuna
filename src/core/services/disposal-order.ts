@@ -391,10 +391,13 @@ export function disposeInSequence<TService extends { dispose(): void }>(
  * starts synchronously until its first `await`, so the list holds an owner
  * only while one of its hooks runs that synchronous part.
  */
-const ownersStartingCleanup: unknown[] = [];
+const startingCleanups: (CleanupContext | undefined)[] = [];
 
-/** Stands for an owner whose cleanup hooks may no longer start. */
-const withoutHooks = {};
+/** The owner of a cleanup, and whether the owner still allows its hook. */
+interface CleanupContext {
+	readonly owner: unknown;
+	mayStart(): boolean;
+}
 
 /**
  * Returns true while a cleanup hook of `owner` runs the synchronous part of
@@ -404,19 +407,22 @@ const withoutHooks = {};
  * @internal
  */
 export function isStartingCleanup(owner: unknown): boolean {
-	return ownersStartingCleanup.includes(owner);
+	return startingCleanups.some((context) => context?.owner === owner);
 }
 
 /** Runs the synchronous start of a cleanup hook. @internal */
 export type CleanupStart = <T>(start: () => T) => T;
 
-/** Runs `start` while `owner` counts as an owner whose cleanup starts. */
-function startCleanupOf<T>(owner: unknown, start: () => T): T {
-	ownersStartingCleanup.push(owner);
+/** Runs `start` while the owner of `context` counts as starting a cleanup. */
+function startCleanupOf<T>(
+	context: CleanupContext | undefined,
+	start: () => T,
+): T {
+	startingCleanups.push(context);
 	try {
 		return start();
 	} finally {
-		ownersStartingCleanup.pop();
+		startingCleanups.pop();
 	}
 }
 
@@ -427,7 +433,9 @@ function startCleanupOf<T>(owner: unknown, start: () => T): T {
  * value settles, and the hook of a value that a factory returned after the
  * close. The returned function marks the owner again for the synchronous part
  * of such a hook. A `disposeAsync()` call from there then returns at once, as
- * it does for the hook of a plain value.
+ * it does for the hook of a plain value. A hook that the owner no longer allows
+ * does not start: the lifecycle still waits for its Promise and reports a
+ * rejection.
  *
  * Only the owner of the lifecycle counts. An outer owner of a nested disposal
  * does not: Kizuna cannot tell whether its hook waits for this disposal, and
@@ -436,10 +444,11 @@ function startCleanupOf<T>(owner: unknown, start: () => T): T {
  * @internal
  */
 export function captureCleanupStart(): CleanupStart {
-	const owner = ownersStartingCleanup[ownersStartingCleanup.length - 1];
-	return owner === withoutHooks
-		? <T>() => undefined as T
-		: (start) => startCleanupOf(owner, start);
+	const context = startingCleanups[startingCleanups.length - 1];
+	return <T>(start: () => T) =>
+		context?.mayStart() === false
+			? (undefined as T)
+			: startCleanupOf(context, start);
 }
 
 /**
@@ -524,14 +533,12 @@ export async function disposeByPlan<
 					// allows it. A service without cleanup work needs no slot: its
 					// cleanup only closes the lifecycle and settles at once.
 					let isLate = waits !== undefined;
-					const start = async (): Promise<void> => {
-						// Without its hooks, a service still waits for its Promise and
-						// reports a rejection.
-						const allowed = !isLate || owner.allowsLateCleanup?.() !== false;
-						await startCleanupOf(allowed ? owner : withoutHooks, () =>
-							service.disposeAsync(),
-						);
+					const context: CleanupContext = {
+						owner,
+						mayStart: () => !isLate || owner.allowsLateCleanup?.() !== false,
 					};
+					const start = async (): Promise<void> =>
+						startCleanupOf(context, () => service.disposeAsync());
 					const run = (): Promise<void> =>
 						service.needsCleanup() ? runCleanup(start) : start();
 					const fail = (error: unknown): void => {

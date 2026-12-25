@@ -298,7 +298,9 @@ shared `Promise` gets the same treatment. Kizuna does not look into a value: a
 `Promise` inside an array or an object stays yours. All this applies to a
 factory that throws synchronously, with declared dependencies or with its own
 `get()` calls. An `async` factory never does: it must handle what it looked up
-before it throws.
+before it throws. A `Promise` that an alias returns too counts as handled. If
+only failed resolutions received the alias, an ignored rejection of the first
+`Promise` is not visible either.
 
 While an `async` dependency is pending, each failed resolution that received it
 and each later lookup of it add one `Promise`. Kizuna releases them when the
@@ -345,7 +347,11 @@ class Repository {
 If disposal starts while a `Promise` is pending, the container keeps ownership.
 `disposeAsync()` reports a later rejection in its `DisposalError`. This also
 applies when the rejection arrives while the cleanup still waits for a consumer
-or for a free slot.
+or for a free slot. An alias of the `Promise` in another container does not
+report it again. If only the container of the alias closes, an ignored rejection
+stays visible to the runtime. The `DisposalError` arrives when the disposal
+settles. If a cleanup hook never settles, you do not see the rejection, so
+[limit the shutdown time](/kizuna/guides/disposal/#limit-the-shutdown-time).
 
 A caller that awaits such a Promise can receive a value that is already cleaned
 up. This is a known limitation. The disposal waits for the same Promise as the

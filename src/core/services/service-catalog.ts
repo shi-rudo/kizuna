@@ -266,9 +266,7 @@ export class ServiceCatalog {
 			if (transparent) {
 				this.passOn(level);
 			}
-			if (service.getLifetime() === "scoped") {
-				service.lookups = level.keys;
-			}
+			service.lookups = level.keys;
 		} finally {
 			if (this.undeclared.length !== start) {
 				this.undeclared.length = start;

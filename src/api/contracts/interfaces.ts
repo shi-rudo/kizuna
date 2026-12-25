@@ -15,10 +15,13 @@ import type {
 export interface DisposeAsyncOptions {
 	/**
 	 * Stops the wait for cleanup that has not settled one task after the
-	 * signal aborts, for example from `AbortSignal.timeout()`. Each such
-	 * cleanup becomes a failure with `signal.reason`, and the disposal goes on
-	 * with the other services. A cleanup that fails later goes to the
-	 * diagnostics listener.
+	 * signal aborts. Each such cleanup becomes a failure with
+	 * `signal.reason`, and the disposal goes on with the other services. A
+	 * cleanup that fails later goes to the diagnostics listener.
+	 *
+	 * For a time limit, abort an `AbortController` from `setTimeout()`. The
+	 * timer of `AbortSignal.timeout()` does not keep the process alive, so the
+	 * process can end before the limit.
 	 */
 	readonly signal?: DisposalSignal;
 }

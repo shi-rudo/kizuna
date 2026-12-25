@@ -66,12 +66,12 @@ interface RootState {
 }
 
 /**
- * The lookups of the scoped values that a container created, also of one whose
+ * The lookups of the cached values that a container created, also of one whose
  * creation still runs, when the shared plan dropped one of them: another scope
  * looked up in the opposite direction first. The plan of this container then
  * adds its own lookups right after the declared edges, in registration order
- * like the rest of the plan. A root has such values with
- * `rootScopedServices: "allow"`.
+ * like the rest of the plan. On a root, two singletons can also
+ * look up in opposite directions, when one is created again after a rejection.
  */
 function ownLookups(
 	catalog: ServiceCatalog,
@@ -84,7 +84,7 @@ function ownLookups(
 	const lookups: [number, DependencyRef][] = [];
 	let conflicts = false;
 	for (const [index, service] of services) {
-		if (service.getLifetime() !== "scoped") {
+		if (service.getLifetime() === "transient") {
 			continue;
 		}
 		for (const key of service.lookups ?? catalog.runningLookups(service)) {

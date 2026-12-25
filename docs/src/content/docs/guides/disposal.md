@@ -206,7 +206,8 @@ in another. The shared plan then keeps the edge of the registration that comes
 first. A scope that the shared plan does not fit builds its own plan at its
 disposal. Its own lookups, also those of a creation that still runs, come right
 after the declared edges, in registration order, so declared edges still win.
-Each scope is therefore cleaned in the order of its own lookups. If you dispose
+Each scope is therefore cleaned in the order of its own lookups. The root does
+the same for the values that it created. If you dispose
 a scope after its root, the scope keeps the plan that the root had at its
 release.
 

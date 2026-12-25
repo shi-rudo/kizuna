@@ -77,7 +77,9 @@ resolution throws a `ContainerDisposedError`. The same applies when a
 diagnostics listener disposes the container during `SERVICE_CREATED`. If the
 last factory in a `getAll()` call closes the container, Kizuna rejects the whole
 group when it contains a cached service. The cleanup of an earlier member can
-already be complete.
+already be complete. If the factory returned a pending `Promise`, the caller
+never receives it, and Kizuna does not report its later rejection. Handle that
+rejection in the factory.
 
 ## Failed `getAll()` calls
 

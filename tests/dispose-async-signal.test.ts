@@ -742,4 +742,31 @@ describe("dependencies of a consumer that an aborted disposal stopped waiting fo
 				: ["hanging:start", "hanging:end", "waiting"],
 		);
 	});
+
+	it.each([
+		["starts", false],
+		["does not start", true],
+	] as const)("%s the hook of a Promise value that settles late, depending on whether the root closed", async (_, rootClosed) => {
+		const events: string[] = [];
+		const connection = Promise.withResolvers<{ dispose(): void }>();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => recorded("pool", events))
+			.registerScopedFactory("connection", ["pool"], () => connection.promise)
+			.build();
+		const scope = container.startScope();
+		void scope.get("connection");
+		await rejection(
+			scope.disposeAsync({
+				signal: AbortSignal.abort(new Error("request deadline")),
+			}),
+		);
+		if (rootClosed) {
+			await container.disposeAsync();
+		}
+
+		connection.resolve(recorded("connection", events));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(events).toEqual([rootClosed ? "pool" : "connection"]);
+	});
 });

@@ -94,16 +94,24 @@
 			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
 		},
 		{
+			"mutator": "BlockStatement",
+			"original": "{ return; }",
+			"replacement": "{}",
+			"context": ["settled = await value;", "} catch {", "return;"],
+			"kind": "equivalent",
+			"reason": "After a rejection, the callback then runs with undefined. Each callback ignores a value that is no object: nothing is held or added to the settled objects, and undefined has no cleanup hook."
+		},
+		{
 			"mutator": "ConditionalExpression",
 			"original": "!values",
 			"replacement": "true",
 			"context": [
 				"let values = settledValues.get(dependency);",
 				"if (!values) {",
-				"const settled = new Set<unknown>();"
+				"const settled = new WeakSet<object>();"
 			],
 			"kind": "performance",
-			"reason": "settledValuesOf() then observes the dependency again for each creation. Each observer collects the same settled values, and an observer of a pending Promise holds only an empty set. The shared observer saves the repeated handlers."
+			"reason": "settledValuesOf() then observes the dependency again for each creation. Each observer collects the same settled objects, and an observer of a pending Promise holds only an empty set. The shared observer saves the repeated handlers."
 		},
 		{
 			"mutator": "CallExpression",
@@ -112,10 +120,10 @@
 			"context": [
 				"values = settled;",
 				"settledValues.set(dependency, settled);",
-				"whenDependencyFulfilled(dependency, (value) => settled.add(value));"
+				"whenDependencyFulfilled(dependency, (value) => {"
 			],
 			"kind": "performance",
-			"reason": "settledValuesOf() then observes the dependency again for each creation. Each observer collects the same settled values, and an observer of a pending Promise holds only an empty set. The shared observer saves the repeated handlers."
+			"reason": "settledValuesOf() then observes the dependency again for each creation. Each observer collects the same settled objects, and an observer of a pending Promise holds only an empty set. The shared observer saves the repeated handlers."
 		}
 	]
 }

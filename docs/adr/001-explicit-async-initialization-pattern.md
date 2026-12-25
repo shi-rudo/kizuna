@@ -72,8 +72,8 @@ does not supply a retry limit, a delay, or backoff.
 
 The consumer receives the original rejection through the stored `Promise`.
 Kizuna does not consume that rejection. If a consumer ignores it, normal runtime
-unhandled-rejection reporting still applies. If disposal already owns the pending
-`Promise`, its `DisposalError` also contains the rejection.
+unhandled-rejection reporting still applies. If `disposeAsync()` already started,
+its `DisposalError` contains the rejection instead (revised on 2026-12-25).
 
 Disposal waits while a stored Promise is pending. A Promise that never settles
 also prevents asynchronous disposal from settling.

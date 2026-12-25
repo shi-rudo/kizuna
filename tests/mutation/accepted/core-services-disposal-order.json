@@ -356,30 +356,6 @@
 			"reason": "Each selected group is a key of membersByGroup, so the fallback array is never used."
 		},
 		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": [
-				"*/",
-				"const ownersStartingCleanup: unknown[] = [];",
-				"/** Stands for an owner whose cleanup hooks may no longer start. */"
-			],
-			"kind": "equivalent",
-			"reason": "No owner is the string. isStartingCleanup() never matches it, and captureCleanupStart() outside a cleanup start then marks the string instead of undefined, which no owner matches either."
-		},
-		{
-			"mutator": "ArrowFunction",
-			"original": "<T>() => undefined as T",
-			"replacement": "() => undefined",
-			"context": [
-				"return owner === withoutHooks",
-				"? <T>() => undefined as T",
-				": (start) => startCleanupOf(owner, start);"
-			],
-			"kind": "equivalent",
-			"reason": "The mutant removes only the type parameter and the cast. The function returns undefined in both forms."
-		},
-		{
 			"mutator": "ConditionalExpression",
 			"original": "service === undefined",
 			"replacement": "false",
@@ -416,6 +392,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "A group waits for late consumers only after giveUp, which runs only after the signal aborted, so `signal` is always defined here."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "context?.owner",
+			"replacement": "context.owner",
+			"context": [
+				"export function isStartingCleanup(owner: unknown): boolean {",
+				"return startingCleanups.some((context) => context?.owner === owner);",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "Only disposeByPlan() cleans the services of a container, and it always sets a context. The list holds undefined only when a unit test disposes a lifecycle directly, and no container asks for its owner then."
 		}
 	]
 }
