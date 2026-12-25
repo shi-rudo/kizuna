@@ -104,17 +104,11 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Creates a new transient lifecycle with the same factory configuration.
+	 * Returns a transient lifecycle with the same factory.
 	 *
-	 * For transient lifecycles, creating a scope doesn't change the behavior
-	 * since each getInstance() call already creates a new instance. However,
-	 * this method maintains consistency with the ServiceLifecycle interface and
-	 * provides a fresh TransientLifecycle instance with the same factory.
-	 *
-	 * @returns {TransientLifecycle} A new TransientLifecycle instance with the same factory
-	 * @throws {Error} If this lifecycle has been disposed
-	 * @throws {Error} If no factory is available to copy to the new scope
+	 * @throws {Error} If this lifecycle is disposed or has no factory
 	 */
+
 	public createScope(): TransientLifecycle {
 		const factory = this._factory.forNewScope();
 		const lifecycle = new TransientLifecycle();

@@ -80,18 +80,10 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Disposes the singleton lifecycle and its managed instance.
-	 *
-	 * This method is called when the root container is disposed (application shutdown).
-	 * If the singleton instance has a `dispose()` method, it will be called to allow
-	 * resource cleanup. After disposal, the lifecycle is permanently marked as disposed
-	 * and cannot be reused.
-	 *
-	 * **Note:** Child scope disposal does NOT trigger this — only the root container
-	 * disposes singletons. This is because `createScope()` returns `this`, so a
-	 * scope uses the service wrapper of the root and does not record it for
-	 * disposal.
+	 * Cleans up the singleton. Only the root container does this: `createScope()`
+	 * returns `this`, so a scope does not record the service for disposal.
 	 */
+
 	public dispose(): void {
 		this._cache.dispose();
 	}
