@@ -424,9 +424,7 @@ export class ServiceCatalog {
 		if (this.registrations.length) {
 			const index = this.indexOf(owner);
 			keys.add(index);
-			if (!this.released) {
-				this.record(service.observed, index);
-			}
+			this.record(service.observed, index);
 		}
 	}
 

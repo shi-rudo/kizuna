@@ -10,20 +10,19 @@ import { isObjectLike } from "./async-dispose.js";
  */
 export class HeldValues {
 	/** The registration of the owner, or null after the release. */
-	private readonly owners = new WeakMap<object, object | null>();
+	private readonly owners = new WeakMap<object, object | null | undefined>();
 
 	constructor(private readonly parent?: HeldValues) {}
 
-	hold(value: unknown, registration: object): void {
+	/** Without a registration, the value belongs to another container. */
+	hold(value: unknown, registration: object | null | undefined): void {
 		if (isObjectLike(value)) {
 			this.owners.set(value, registration);
 		}
 	}
 
 	release(value: unknown): void {
-		if (isObjectLike(value)) {
-			this.owners.set(value, null);
-		}
+		this.hold(value, null);
 	}
 
 	/** As `ownerOf()`, but only for this container and not for its root. */

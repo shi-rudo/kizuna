@@ -50,18 +50,6 @@
 			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
 		},
 		{
-			"mutator": "StringLiteral",
-			"original": "\"One or more services failed to dispose\"",
-			"replacement": "\"\"",
-			"context": [
-				"errors: Iterable<unknown>,",
-				"message = \"One or more services failed to dispose\",",
-				"failures: readonly DisposalFailure[] = [],"
-			],
-			"kind": "message",
-			"reason": "Only the message text changes; callers branch on the error code, the class, and the structured fields, which stay the same."
-		},
-		{
 			"mutator": "ConditionalExpression",
 			"original": "registrationKind === \"multi\"",
 			"replacement": "false",

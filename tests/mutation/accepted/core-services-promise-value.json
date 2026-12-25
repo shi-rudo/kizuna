@@ -2,54 +2,6 @@
 	"file": "src/core/services/promise-value.ts",
 	"survivors": [
 		{
-			"mutator": "ConditionalExpression",
-			"original": "value === null",
-			"replacement": "false",
-			"context": [
-				"if (",
-				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\") ||"
-			],
-			"kind": "performance",
-			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
-		},
-		{
-			"mutator": "LogicalOperator",
-			"original": "value === null || (typeof value !== \"object\" && typeof value !== \"function\")",
-			"replacement": "value === null && typeof value !== \"object\" && typeof value !== \"function\"",
-			"context": [
-				"if (",
-				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\") ||"
-			],
-			"kind": "performance",
-			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "value === null || (typeof value !== \"object\" && typeof value !== \"function\")",
-			"replacement": "false",
-			"context": [
-				"if (",
-				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\") ||"
-			],
-			"kind": "performance",
-			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "typeof value !== \"object\" && typeof value !== \"function\"",
-			"replacement": "false",
-			"context": [
-				"value === null ||",
-				"(typeof value !== \"object\" && typeof value !== \"function\") ||",
-				"isConstructed(value)"
-			],
-			"kind": "performance",
-			"reason": "Reflect.get throws for every primitive, and its catch returns the value unchanged. The check only spares each primitive singleton or scoped value a thrown and caught TypeError."
-		},
-		{
 			"mutator": "BlockStatement",
 			"original": "{ return value as ObservedFactoryValue<T>; }",
 			"replacement": "{}",
@@ -60,78 +12,6 @@
 			],
 			"kind": "equivalent",
 			"reason": "After a throwing then getter, then stays undefined, and the typeof check right below returns the value unchanged."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "typeof value !== \"object\"",
-			"replacement": "false",
-			"context": [
-				"if (",
-				"typeof value !== \"object\" ||",
-				"value === null ||"
-			],
-			"kind": "performance",
-			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "typeof value !== \"object\" || value === null",
-			"replacement": "false",
-			"context": [
-				"if (",
-				"typeof value !== \"object\" ||",
-				"value === null ||"
-			],
-			"kind": "performance",
-			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
-		},
-		{
-			"mutator": "LogicalOperator",
-			"original": "typeof value !== \"object\" || value === null",
-			"replacement": "typeof value !== \"object\" && value === null",
-			"context": [
-				"if (",
-				"typeof value !== \"object\" ||",
-				"value === null ||"
-			],
-			"kind": "performance",
-			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "typeof value !== \"object\" || value === null || isConstructed(value)",
-			"replacement": "false",
-			"context": [
-				"if (",
-				"typeof value !== \"object\" ||",
-				"value === null ||"
-			],
-			"kind": "performance",
-			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
-		},
-		{
-			"mutator": "LogicalOperator",
-			"original": "typeof value !== \"object\" || value === null || isConstructed(value)",
-			"replacement": "(typeof value !== \"object\" || value === null) && isConstructed(value)",
-			"context": [
-				"if (",
-				"typeof value !== \"object\" ||",
-				"value === null ||"
-			],
-			"kind": "performance",
-			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "value === null",
-			"replacement": "false",
-			"context": [
-				"typeof value !== \"object\" ||",
-				"value === null ||",
-				"isConstructed(value) ||"
-			],
-			"kind": "performance",
-			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -196,6 +76,46 @@
 			],
 			"kind": "performance",
 			"reason": "For a Promise without its own then, the call adds a second reaction that records the same value. The check only saves that reaction."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!isObjectLike(value) || isConstructed(value)",
+			"replacement": "false",
+			"context": ["if (", "!isObjectLike(value) ||", "isConstructed(value) ||"],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "!isObjectLike(value) || isConstructed(value)",
+			"replacement": "!isObjectLike(value) && isConstructed(value)",
+			"context": ["if (", "!isObjectLike(value) ||", "isConstructed(value) ||"],
+			"kind": "performance",
+			"reason": "looksLikePromise() returns false for a primitive, for null, and for a constructed instance that is no Promise, or throws inside its try. The check only saves that work."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!values",
+			"replacement": "true",
+			"context": [
+				"let values = settledValues.get(dependency);",
+				"if (!values) {",
+				"const settled = new Set<unknown>();"
+			],
+			"kind": "performance",
+			"reason": "settledValuesOf() then observes the dependency again for each creation. Each observer collects the same settled values, and an observer of a pending Promise holds only an empty set. The shared observer saves the repeated handlers."
+		},
+		{
+			"mutator": "CallExpression",
+			"original": "settledValues.set(dependency, settled);",
+			"replacement": ";",
+			"context": [
+				"values = settled;",
+				"settledValues.set(dependency, settled);",
+				"whenDependencyFulfilled(dependency, (value) => settled.add(value));"
+			],
+			"kind": "performance",
+			"reason": "settledValuesOf() then observes the dependency again for each creation. Each observer collects the same settled values, and an observer of a pending Promise holds only an empty set. The shared observer saves the repeated handlers."
 		}
 	]
 }

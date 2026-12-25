@@ -114,6 +114,40 @@ describe("a factory that disposes its own scope", () => {
 	});
 });
 
+describe("an alias that settles after the root released its registrations", () => {
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("keeps the cleanup order of its scope, %s()", async (operation) => {
+		const log: string[] = [];
+		const gate = Promise.withResolvers<void>();
+		const root = new ContainerBuilder()
+			.registerScopedFactory("connection", () => ({
+				dispose: () => void log.push("connection"),
+			}))
+			.registerScopedFactory("alias", ["connection"], async (connection) => {
+				await gate.promise;
+				return connection;
+			})
+			.registerScopedFactory("repository", (resolver) => {
+				resolver.get("connection");
+				return { dispose: () => void log.push("repository") };
+			})
+			.build();
+		const scope = root.startScope();
+		scope.get("repository");
+		const alias = scope.get("alias");
+		await root.disposeAsync();
+		gate.resolve();
+		await alias;
+
+		// dispose() cannot wait for the Promise of the alias and reports that.
+		await (async () => scope[operation]())().catch(() => {});
+
+		expect(log).toEqual(["repository", "connection"]);
+	});
+});
+
 describe("a Promise that rejects during the disposal", () => {
 	it("stays visible when an open root owns the Promise of the scope", async () => {
 		const failure = new Error("connect failed");

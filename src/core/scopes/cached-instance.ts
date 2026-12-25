@@ -284,9 +284,7 @@ export class CachedInstance {
 		// Held also after a close: a running factory can return the same object.
 		// An alias holds its own Promise for the owner, so an alias of it finds
 		// the owner too.
-		if (this._owner) {
-			held.hold(instance, this._owner);
-		}
+		held.hold(instance, this._owner);
 		// Reading then on the result or a dependency can close the scope
 		// and clear the cache. Decide ownership before storing anything.
 		const closedBy = this._factory.closedBy;
@@ -347,9 +345,7 @@ export class CachedInstance {
 	private renew(): void {
 		const instance = deliverAgain(this._instance, () => this.evict(instance));
 		this.keep(instance, true);
-		if (this._owner) {
-			this._held.hold(instance, this._owner);
-		}
+		this._held.hold(instance, this._owner);
 	}
 
 	/**

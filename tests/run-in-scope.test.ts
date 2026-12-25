@@ -180,9 +180,10 @@ describe("runInScope", () => {
 	});
 
 	it("keeps the error of the work when the disposal fails without a DisposalError", async () => {
+		const events: DiagnosticEvent[] = [];
 		const container = new ContainerBuilder()
 			.registerScopedFactory("db", () => ({ dispose() {} }))
-			.build();
+			.build({ diagnostics: { listener: (event) => events.push(event) } });
 		const failure = new Error("work failed");
 		// This signal has no removeEventListener, so the disposal throws a TypeError.
 		const signal = { aborted: false, addEventListener() {} } as never;
@@ -194,5 +195,6 @@ describe("runInScope", () => {
 				throw failure;
 			}),
 		).rejects.toBe(failure);
+		expect(events).toEqual([]);
 	});
 });
