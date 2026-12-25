@@ -144,10 +144,18 @@ jobs:
         run: pnpm test:bun
 
       - name: Run PostgreSQL integration tests on Bun
-        # Pool, request scopes, cleanup order and abort against a real database.
+        # Pool, request scopes, cleanup order, abort, and the shutdown of a server
+        # process against a real database.
         env:
           KIZUNA_TEST_POSTGRES_URL: postgres://kizuna:kizuna@localhost:5432/kizuna
         run: pnpm test:postgres
+
+      - name: Run the PostgreSQL shutdown test on Node.js
+        # Stops a server process with SIGTERM under load. The step above runs the
+        # same test on Bun.
+        env:
+          KIZUNA_TEST_POSTGRES_URL: postgres://kizuna:kizuna@localhost:5432/kizuna
+        run: pnpm test:postgres:node
 
       - name: Check the built package on Bun
         run: |

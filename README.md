@@ -860,7 +860,11 @@ process.once('SIGTERM', async () => {
   const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), 5000);
   let exitCode = 0;
   try {
-    server.close();                 // 1. Stop accepting new connections.
+    // 1. Accept no new connections, and end the reuse of the open ones.
+    server.prependListener('request', (_req, res) => {
+      res.setHeader('Connection', 'close');
+    });
+    server.close();
     await drain(controller.signal); // 2. Wait for the running requests.
     await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
   } catch (error) {
@@ -872,6 +876,12 @@ process.once('SIGTERM', async () => {
   process.exit(exitCode);
 });
 ```
+
+`server.close()` stops new connections, but clients can still send requests on
+connections that are already open. Under constant load, `drain()` would then
+wait until the deadline. The header `Connection: close` tells the client not to
+use the connection again. Each open connection therefore sends one more request
+at most.
 
 The drain waits for handlers, not for connections. A request that still uploads its body has no running handler, and neither has a response that is still on its way. The exit can therefore cut both, also with exit code 0. Node.js closes a connection as soon as its response ends, also when bytes are still in the queue. `server.close()` can therefore cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish. As an alternative, put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts.
 

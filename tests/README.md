@@ -15,7 +15,8 @@ platforms, and options.
 | `pnpm test:examples` | The examples |
 | `pnpm test:bun` | The test suite on Bun |
 | `pnpm test:deno` | The test suite on Deno |
-| `pnpm test:postgres` | A pool, request scopes, and a shutdown with a real PostgreSQL. Set `KIZUNA_TEST_POSTGRES_URL`, or the tests are skipped. |
+| `pnpm test:postgres` | On Bun: a pool, request scopes, and a server that receives `SIGTERM` under load, with a real PostgreSQL. Set `KIZUNA_TEST_POSTGRES_URL`, or the tests are skipped. |
+| `pnpm test:postgres:node` | The same server shutdown on Node.js |
 
 [`ci.yml`](../.github/workflows/ci.yml) runs these commands and checks the built
 package on each runtime. [`e2e.yml`](../.github/workflows/e2e.yml) packs the

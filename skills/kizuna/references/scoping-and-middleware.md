@@ -141,7 +141,7 @@ export async function withDeadline(
 
 `withDeadline()` uses `setTimeout()` because an `AbortSignal.timeout()` timer does not keep the process alive, so a stuck cleanup can end the process before the deadline without an error. If the deadline passes while requests still run, `drain()` rejects and the root container stays undisposed: the running handlers can still use its singletons. Exit with a failure code in that case.
 
-The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit can cut them, also with exit code 0. Node.js closes a connection as soon as its response has ended, also when bytes are still queued, so `server.close()` can cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish, or put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts. NestJS differs: it waits for every connection before its shutdown hook, so a slow upload runs into the deadline there.
+The drain waits for handlers, not for connections. A request that still uploads its body and a response that is still sent have no running handler, so the exit can cut them, also with exit code 0. Node.js closes a connection as soon as its response has ended, also when bytes are still queued, so `server.close()` can cut a large response to a slow client, however long the deadline is. To avoid this, take the instance out of the load balancer before the shutdown, and give running transfers time to finish, or put a proxy in front that buffers requests and responses. A long-lived response, for example an event stream, keeps `drain()` waiting until the deadline: end it when the shutdown starts. `server.close()` does not stop requests on connections that are already open. Under constant load, `drain()` then waits until the deadline. With Express or a plain `node:http` server, set `Connection: close` on each response from the signal on, as the [Express](#express) example does. Fastify answers such requests with 503 by itself. NestJS differs: it waits for every connection before its shutdown hook, so a slow upload runs into the deadline there.
 
 ## Express
 
@@ -205,6 +205,11 @@ const server = app.listen(3000);
 process.once('SIGTERM', async () => {
   try {
     await withDeadline(5000, async (signal) => {
+      // End the reuse of open connections. Otherwise clients keep sending
+      // requests on them, and drain() waits until the deadline.
+      server.prependListener('request', (_req, res) => {
+        res.setHeader('Connection', 'close');
+      });
       server.close(); // Stop accepting new connections.
       await drain(signal); // Wait for running handlers and their scope disposals.
       await container.disposeAsync({ signal }); // Awaits async singleton cleanup (DB pools).
