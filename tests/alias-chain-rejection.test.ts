@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ContainerBuilder, type DisposalError } from "../src";
 import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
@@ -110,13 +110,20 @@ describe("a rejection behind a chain of aliases", () => {
 		expect(unhandled).toEqual([]);
 	});
 
-	it("reaches only the disposal of the source when a borrower passes it on", async () => {
+	it.each([
+		"the same copy",
+		"another copy",
+	])("reaches only the disposal of the source when a borrower from %s of the package passes it on", async (copy) => {
+		if (copy === "another copy") {
+			vi.resetModules();
+		}
+		const { ContainerBuilder: BorrowerBuilder } = await import("../src");
 		const failure = new Error("connect failed");
 		const pending = Promise.withResolvers<never>();
 		const source = new ContainerBuilder()
 			.registerSingletonFactory("pool", () => pending.promise)
 			.build();
-		const borrower = new ContainerBuilder()
+		const borrower = new BorrowerBuilder()
 			.borrowSingletonFrom(source, "pool")
 			.registerSingletonFactory("db", ["pool"], (pool) => pool)
 			.build();

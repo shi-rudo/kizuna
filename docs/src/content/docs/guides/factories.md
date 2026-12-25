@@ -349,7 +349,9 @@ If disposal starts while a `Promise` is pending, the container keeps ownership.
 applies when the rejection arrives while the cleanup still waits for a consumer
 or for a free slot. An alias of the `Promise` in another container does not
 report it again. If only the container of the alias closes, an ignored rejection
-stays visible to the runtime.
+stays visible to the runtime. The `DisposalError` arrives when the disposal
+settles. If a cleanup hook never settles, you do not see the rejection, so
+[limit the shutdown time](/kizuna/guides/disposal/#limit-the-shutdown-time).
 
 A caller that awaits such a Promise can receive a value that is already cleaned
 up. This is a known limitation. The disposal waits for the same Promise as the

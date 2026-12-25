@@ -8,6 +8,7 @@ import {
 	isPromiseLike,
 	requireSynchronousDispose,
 	selectAsyncCleanup,
+	sharedByCopies,
 	type UnawaitedFailureSink,
 } from "../services/async-dispose.js";
 import {
@@ -31,8 +32,14 @@ import {
 } from "../services/resolution-log.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
-/** The Promises whose rejection a running `disposeAsync()` reports. */
-const reported = new WeakSet<object>();
+/**
+ * The Promises whose rejection a running `disposeAsync()` reports. All copies
+ * of the package share the set: one copy can borrow a Promise of another.
+ */
+const reported = sharedByCopies(
+	"@shirudo/kizuna.reported.v1",
+	() => new WeakSet<object>(),
+);
 
 /** Lifetimes that keep one service value per lifecycle instance. */
 export type CachingLifetime = "singleton" | "scoped";
@@ -59,8 +66,8 @@ export class CachedInstance {
 	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
 	/**
-	 * The registration of this container that owns the value and reports its
-	 * rejection; none when another container owns the aliased value.
+	 * The registration of this container that owns the value; none when another
+	 * container owns the aliased value.
 	 */
 	private _owner: object | null | undefined;
 	/** The held values of the container that created the value. */

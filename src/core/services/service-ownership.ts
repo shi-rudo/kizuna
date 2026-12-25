@@ -70,8 +70,8 @@ interface RootState {
  * creation still runs, when the shared plan dropped one of them: another scope
  * looked up in the opposite direction first. The plan of this container then
  * adds its own lookups right after the declared edges, in registration order
- * like the rest of the plan. On a root, this happens only with
- * `rootScopedServices: "allow"`. Its singletons then add their lookups too.
+ * like the rest of the plan. On a root, two singletons can also
+ * look up in opposite directions, when one is created again after a rejection.
  */
 function ownLookups(
 	catalog: ServiceCatalog,

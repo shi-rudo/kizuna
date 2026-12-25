@@ -104,8 +104,10 @@ the registration order of their consumers, and the other observed edges
 follow. Each scoped value keeps the keys that its creation resolved for this.
 A scope whose lookups the shared plan kept uses the shared plan, and scopes
 with the same lookups share their plan until a new lookup drops it, so only
-such conflicts cost an extra plan. Once the root released its registrations,
-a scope keeps the plan that the root had then (revised on 2026-12-16).
+such conflicts cost an extra plan. The root does the same for the singletons and
+scoped values that it created (revised on 2026-12-25). Once the root released
+its registrations, a scope keeps the plan that the root had then (revised on
+2026-12-16).
 
 A creation can return a value that another registration owns, without a lookup
 of its key. An example is a factory that returns a value from a service that it

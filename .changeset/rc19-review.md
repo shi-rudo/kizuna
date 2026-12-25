@@ -8,4 +8,4 @@ Correct a rejection that was reported twice, and three rare cases of the cleanup
 - A rejection just before `disposeAsync()` is no longer lost when an alias passes the Promise on.
 - With `rootScopedServices: 'allow'`, the root cleans a singleton that uses an alias before the owner of the value. Before, the order was wrong when another scope looked up the same services in the opposite direction.
 - When an abort ends the wait of a scope for a pending Promise and the root closes, the cleanup hook of the late value does not start. Before, it ran and could use a singleton that was already closed.
-- A singleton Promise that stays pending no longer keeps the async dependencies and the containers of ended scopes in memory.
+- A singleton Promise that stays pending no longer keeps the async dependencies and the containers of scopes in memory that ended with `dispose()`.
