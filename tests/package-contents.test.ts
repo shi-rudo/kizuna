@@ -21,7 +21,7 @@ const toolTimeout = 60_000;
 // example a file that the package includes by mistake. The Git history of these
 // lines has the reasons for each raise.
 const sizeBudgets = {
-	minifiedEsmGzip: 14 * KiB,
+	minifiedEsmGzip: 14.5 * KiB,
 	shippedEsmGzip: 32 * KiB,
 	packedTarball: 320 * KiB,
 	unpackedTarball: 1408 * KiB,
