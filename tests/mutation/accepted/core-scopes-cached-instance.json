@@ -156,6 +156,18 @@
 			],
 			"kind": "performance",
 			"reason": "aliasOf() then also runs for a value without an owner or for the own registration. The catalog finds no index for a missing owner and the plan adds no edge for it. An edge of a registration to itself closes a cycle, so the plan drops it. Only the plan is built again."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"@shirudo/kizuna.reported.v1\"",
+			"replacement": "\"\"",
+			"context": [
+				"const reported = sharedByCopies(",
+				"\"@shirudo/kizuna.reported.v1\",",
+				"() => new WeakSet<object>(),"
+			],
+			"kind": "equivalent",
+			"reason": "Every copy of the package uses the same key, so the copies still share one map; only the name of the global registry key changes."
 		}
 	]
 }

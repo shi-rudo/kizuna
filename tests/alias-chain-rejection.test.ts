@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ContainerBuilder, type DisposalError } from "../src";
+import {
+	ContainerBuilder,
+	type DisposalError,
+	type ServiceContainer,
+} from "../src";
 import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
 type Lifetime = "Singleton" | "Scoped";
@@ -167,5 +171,28 @@ describe("a rejection behind a chain of aliases", () => {
 		});
 
 		expect([...reported, ...unhandled]).toEqual([failure]);
+	});
+
+	it("does not reach the runtime when the root closes while an open scope creates the Promise", async () => {
+		const failure = new Error("connect failed");
+		const pending = Promise.withResolvers<never>();
+		let disposal: Promise<void> | undefined;
+		const root: ServiceContainer<{ connection: Promise<never> }> =
+			new ContainerBuilder()
+				.registerScopedFactory("connection", () => {
+					disposal = root.disposeAsync();
+					return pending.promise;
+				})
+				.build();
+		const scope = root.startScope();
+
+		const unhandled = await unhandledRejectionsOf(async () => {
+			// The caller gets this error and never receives the Promise.
+			expect(() => scope.get("connection")).toThrow();
+			await disposal;
+			pending.reject(failure);
+		});
+
+		expect(unhandled).toEqual([]);
 	});
 });

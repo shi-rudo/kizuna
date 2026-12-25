@@ -255,18 +255,6 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "service.getLifetime() === \"scoped\"",
-			"replacement": "true",
-			"context": [
-				"}",
-				"if (service.getLifetime() === \"scoped\") {",
-				"service.lookups = level.keys;"
-			],
-			"kind": "performance",
-			"reason": "Singleton and transient values then also keep their keys. Only a scope reads the keys, and it skips every value that is not scoped, so this only keeps memory."
-		},
-		{
-			"mutator": "ConditionalExpression",
 			"original": "this.scopePlans.size >= 16",
 			"replacement": "true",
 			"context": [
