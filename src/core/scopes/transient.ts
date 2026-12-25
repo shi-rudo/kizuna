@@ -58,18 +58,9 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Creates and returns a new instance every time it's called.
+	 * Creates a new value on each call. The lifecycle never keeps it.
 	 *
-	 * This method always creates a fresh instance using the registered factory.
-	 * Unlike singleton or scoped lifecycles, transient lifecycles never cache
-	 * or reuse instances. Each call results in a completely new instance.
-	 *
-	 * @template T - The type of the service instance
-	 * @param source - Resolves the factory arguments for this call and receives the created value
-	 * @param resolver - Passed to `source` unchanged
-	 * @returns {T} A new instance of the service
-	 * @throws {Error} If no factory has been registered
-	 * @throws {Error} If the factory function throws an error during instance creation
+	 * @throws {Error} If the lifecycle has no factory, or if the factory throws
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,

@@ -412,7 +412,7 @@ async function serve(root) {
 	if (kind === 3) {
 		stats.workScopes++;
 		await root
-			.runInScope((scope) => serveFull(scope, request), options)
+			.runInScope((workScope) => serveFull(workScope, request), options)
 			.catch(recordDisposalError);
 		request.release();
 		return;

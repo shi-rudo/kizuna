@@ -56,19 +56,9 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Gets or creates the singleton instance.
+	 * Returns the singleton. The first call creates it and resolves its arguments.
 	 *
-	 * On the first call, this method resolves the factory arguments, creates the
-	 * instance using the registered factory, and stores it for future use. All
-	 * subsequent calls return the same instance without resolving arguments.
-	 *
-	 * @template T - The type of the service instance
-	 * @param source - Resolves the factory arguments (only on creation) and receives each created value
-	 * @param resolver - Passed to `source` unchanged
-	 * @returns {T} The singleton instance
-	 * @throws {Error} If the lifecycle has been disposed
-	 * @throws {Error} If no factory has been registered
-	 * @throws {Error} If the factory function throws an error during instance creation
+	 * @throws {Error} If the lifecycle has no factory, or if the factory throws
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,

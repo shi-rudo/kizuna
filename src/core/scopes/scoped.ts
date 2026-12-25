@@ -59,22 +59,10 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Gets or creates the scoped instance within this scope.
+	 * Returns the value of this scope. The first call creates it and resolves its
+	 * arguments.
 	 *
-	 * On the first call within this scope, this method resolves the factory
-	 * arguments, creates the instance using the registered factory, and stores it
-	 * for reuse within the same scope. All subsequent calls within the same scope
-	 * return the same instance without resolving arguments.
-	 *
-	 * **Note:** Each scope maintains its own instance. Different scopes will have
-	 * different instances even if they use the same factory.
-	 *
-	 * @template T - The type of the service instance
-	 * @param source - Resolves the factory arguments (only on creation within this scope) and receives each created value
-	 * @param resolver - Passed to `source` unchanged
-	 * @returns {T} The scoped instance
-	 * @throws {Error} If no factory has been registered
-	 * @throws {Error} If the factory function throws an error during instance creation
+	 * @throws {Error} If the lifecycle has no factory, or if the factory throws
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,

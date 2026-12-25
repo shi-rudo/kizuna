@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+	BuilderAlreadyBuiltError,
 	CaptiveDependencyError,
 	ContainerBuilder,
 	ContainerDisposedError,
@@ -139,7 +140,18 @@ describe("invalid scope values", () => {
 			missing: ["request"],
 			unknown: ["reqest"],
 			thenable: [],
+			message:
+				"The scope values must be an object with exactly the declared keys. Missing: [request]. Not declared: [reqest]. Await first: [].",
 		});
+	});
+
+	it("cannot be declared after build()", () => {
+		const builder = new ContainerBuilder();
+		builder.build();
+
+		expect(() => builder.declareScopeValue(CurrentRequest)).toThrow(
+			BuilderAlreadyBuiltError,
+		);
 	});
 
 	it("rejects a Promise and another thenable without starting it", () => {

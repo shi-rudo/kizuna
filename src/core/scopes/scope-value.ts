@@ -13,7 +13,7 @@ export class ScopeValueLifecycle implements ServiceLifecycle {
 	readonly lifetime = "scoped" as const;
 	readonly valueOwnership = "borrowed" as const;
 
-	constructor(private value?: unknown) {}
+	constructor(private readonly value?: unknown) {}
 
 	getInstance<T>(): T {
 		return this.value as T;
@@ -23,16 +23,8 @@ export class ScopeValueLifecycle implements ServiceLifecycle {
 		return new ScopeValueLifecycle(value);
 	}
 
-	/** Drops the value. A closed scope rejects each lookup before it. */
-	close(): void {
-		this.value = undefined;
-	}
-
-	dispose(): void {
-		this.close();
-	}
-
-	async disposeAsync(): Promise<void> {
-		this.close();
-	}
+	// The scope drops this lifecycle and its values when it is disposed.
+	close(): void {}
+	dispose(): void {}
+	async disposeAsync(): Promise<void> {}
 }

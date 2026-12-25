@@ -519,8 +519,8 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (values === undefined && this.catalog.scopeValues.length === 0) {
 			return undefined;
 		}
-		const valid = values === undefined || isPlainObject(values);
-		const given = new Map(valid ? Object.entries(values ?? {}) : []);
+		const valid = isPlainObject(values);
+		const given = new Map(valid ? Object.entries(values) : []);
 		const declared = this.catalog.scopeValues.map((service) =>
 			service.getName(),
 		);
