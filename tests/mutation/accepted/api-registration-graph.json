@@ -2,50 +2,6 @@
 	"file": "src/api/registration-graph.ts",
 	"survivors": [
 		{
-			"mutator": "BlockStatement",
-			"original": "{ continue; }",
-			"replacement": "{}",
-			"context": [
-				"const nodeId = reachableStack.pop();",
-				"if (nodeId === undefined) {",
-				"continue;"
-			],
-			"kind": "equivalent",
-			"reason": "The loop runs only while the stack is not empty, and the stack holds only node ids, so pop() never returns undefined here. The guard exists for type narrowing."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ continue; }",
-			"replacement": "{}",
-			"context": [
-				"const nodeId = stack.pop();",
-				"if (nodeId === undefined) {",
-				"continue;"
-			],
-			"kind": "equivalent",
-			"reason": "The loop runs only while the stack is not empty, and the stack holds only node ids, so pop() never returns undefined here. The guard exists for type narrowing."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ return []; }",
-			"replacement": "{}",
-			"context": [
-				"const cycleIds = traceCyclePathWithWorkspace(graph, component, visited);",
-				"if (!cycleIds) {",
-				"return [];"
-			],
-			"kind": "equivalent",
-			"reason": "Only cyclic components reach this point (more than one node, or a self-edge). A depth-first search from the lowest node inside such a component always meets an edge back to that node, because the root check runs before the visited check, so traceCyclePathWithWorkspace never returns undefined here."
-		},
-		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": ["if (!cycleIds) {", "return [];", "}"],
-			"kind": "equivalent",
-			"reason": "Only cyclic components reach this point (more than one node, or a self-edge). A depth-first search from the lowest node inside such a component always meets an edge back to that node, because the root check runs before the visited check, so traceCyclePathWithWorkspace never returns undefined here."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
@@ -71,18 +27,6 @@
 		},
 		{
 			"mutator": "StringLiteral",
-			"original": "`Multi-service '${node.key}' registration ${node.registrationIndex}`",
-			"replacement": "``",
-			"context": [
-				"? `Service '${node.key}'`",
-				": `Multi-service '${node.key}' registration ${node.registrationIndex}`;",
-				"const issueLocation = ("
-			],
-			"kind": "message",
-			"reason": "nodeLabel() feeds only the message text of validation issues; code, keys, indexes, and path segments come from other fields."
-		},
-		{
-			"mutator": "StringLiteral",
 			"original": "`${nodeLabel(node)} has been disposed`",
 			"replacement": "``",
 			"context": [
@@ -92,174 +36,6 @@
 			],
 			"kind": "message",
 			"reason": "Changes only the text of a validation issue message. Callers branch on code, serviceKey, dependencyKey, indexes, and pathSegments."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "nodeId === undefined",
-			"replacement": "false",
-			"context": [
-				"const nodeId = reachableStack.pop();",
-				"if (nodeId === undefined) {",
-				"continue;"
-			],
-			"kind": "equivalent",
-			"reason": "The loop runs only while the stack is not empty, and the stack holds only node ids, so pop() never returns undefined here. The guard exists for type narrowing."
-		},
-		{
-			"mutator": "ArrowFunction",
-			"original": "(id) => graph.nodes[id].key",
-			"replacement": "() => undefined",
-			"context": [
-				"}): ValidationIssue => {",
-				"const path = pathIds.map((id) => graph.nodes[id].key);",
-				"const pathSegments = pathIds.map((id) => pathSegment(graph.nodes[id]));"
-			],
-			"kind": "message",
-			"reason": "The joined key path is used only in the message text of a captive issue; path and pathSegments come from pathIds."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' `",
-			"replacement": "``",
-			"context": [
-				"message:",
-				"`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +",
-				"`(captive dependency) via ${path.join(\" -> \")}: ` +"
-			],
-			"kind": "message",
-			"reason": "Changes only the text of a validation issue message. Callers branch on code, serviceKey, dependencyKey, indexes, and pathSegments."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "`(captive dependency) via ${path.join(\" -> \")}: `",
-			"replacement": "``",
-			"context": [
-				"`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +",
-				"`(captive dependency) via ${path.join(\" -> \")}: ` +",
-				"`the scoped instance would be captured beyond its scope's lifetime`,"
-			],
-			"kind": "message",
-			"reason": "The joined key path is used only in the message text of a captive issue; path and pathSegments come from pathIds."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\" -> \"",
-			"replacement": "\"\"",
-			"context": [
-				"`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +",
-				"`(captive dependency) via ${path.join(\" -> \")}: ` +",
-				"`the scoped instance would be captured beyond its scope's lifetime`,"
-			],
-			"kind": "message",
-			"reason": "The joined key path is used only in the message text of a captive issue; path and pathSegments come from pathIds."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "`the scoped instance would be captured beyond its scope's lifetime`",
-			"replacement": "``",
-			"context": [
-				"`(captive dependency) via ${path.join(\" -> \")}: ` +",
-				"`the scoped instance would be captured beyond its scope's lifetime`,",
-				"pathSegments,"
-			],
-			"kind": "message",
-			"reason": "Changes only the text of a validation issue message. Callers branch on code, serviceKey, dependencyKey, indexes, and pathSegments."
-		},
-		{
-			"mutator": "ArithmeticOperator",
-			"original": "targets.length - 1",
-			"replacement": "targets.length + 1",
-			"context": [
-				"const targets = graph.edges[nodeId];",
-				"for (let index = targets.length - 1; index >= 0; index--) {",
-				"const targetId = targets[index];"
-			],
-			"kind": "equivalent",
-			"reason": "The loop starts two slots past the end. Both reads give undefined: the first is marked and pushed, the second is skipped because it is already marked. The undefined entry sits below the real targets, is popped after them, and the pop guard skips it, so the order of real nodes and the issues stay the same."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "canReachScoped[targetId] === 0",
-			"replacement": "false",
-			"context": [
-				"workspace.visitGenerations[targetId] === visitGeneration ||",
-				"canReachScoped[targetId] === 0",
-				") {"
-			],
-			"kind": "performance",
-			"reason": "Lets the captive search enter nodes that cannot reach a scoped node. Nothing reachable from such a node can reach a scoped node either, so it adds no issue, and no reaching node gets it as predecessor or mark. The reaching nodes are popped in the same order; only extra work is done."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "nodeId === undefined",
-			"replacement": "false",
-			"context": [
-				"const nodeId = stack.pop();",
-				"if (nodeId === undefined) {",
-				"continue;"
-			],
-			"kind": "equivalent",
-			"reason": "The loop runs only while the stack is not empty, and the stack holds only node ids, so pop() never returns undefined here. The guard exists for type narrowing."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "index < component.length",
-			"replacement": "index <= component.length",
-			"context": [
-				"let lowest = component[0];",
-				"for (let index = 1; index < component.length; index++) {",
-				"if (component[index] < lowest) {"
-			],
-			"kind": "equivalent",
-			"reason": "The extra iteration reads component[component.length], which is undefined; undefined < lowest is false, so lowest does not change."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "component[index] < lowest",
-			"replacement": "component[index] <= lowest",
-			"context": [
-				"for (let index = 1; index < component.length; index++) {",
-				"if (component[index] < lowest) {",
-				"lowest = component[index];"
-			],
-			"kind": "equivalent",
-			"reason": "A component holds distinct node ids, so component[index] never equals lowest and <= decides like <."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "canReachScoped[root.id] === 1",
-			"replacement": "true",
-			"context": [
-				"return graph.nodes.flatMap((root) =>",
-				"root.lifetime === \"singleton\" && canReachScoped[root.id] === 1",
-				"? collectCaptiveDependenciesWithWorkspace(context, root)"
-			],
-			"kind": "performance",
-			"reason": "Starts a captive search from a singleton that cannot reach a scoped node. Every target of that root is skipped as non-reaching, so the search ends at once with no issue."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "component.length > 1",
-			"replacement": "true",
-			"context": [
-				"): boolean => {",
-				"if (component.length > 1) {",
-				"return true;"
-			],
-			"kind": "performance",
-			"reason": "Lets single-node components without a self-edge into the cycle trace. Such a component has no member edge back to its root, so traceCyclePathWithWorkspace returns undefined and the component yields no issue. The result is identical; only extra work is done."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "stack.length > 0",
-			"replacement": "stack.length >= 0",
-			"context": [
-				"];",
-				"while (stack.length > 0) {",
-				"const frame = stack[stack.length - 1];"
-			],
-			"kind": "equivalent",
-			"reason": "The loop always returns from inside: the component is cyclic, so the search from its lowest node meets an edge back to that node before the stack can become empty. The condition is never evaluated with an empty stack."
 		},
 		{
 			"mutator": "EqualityOperator",
@@ -274,76 +50,124 @@
 			"reason": "At nextEdge === targets.length the mutant reads targets[length], which is undefined; it is not a member id, so the loop continues, increments nextEdge, and then pops the frame. The path is the same; one loop iteration is added."
 		},
 		{
-			"mutator": "EqualityOperator",
-			"original": "component.length > 1",
-			"replacement": "component.length >= 1",
+			"mutator": "StringLiteral",
+			"original": "`Multi-service '${node.key}' registration ${node.registrationIndex}`",
+			"replacement": "``",
 			"context": [
-				"): boolean => {",
-				"if (component.length > 1) {",
-				"return true;"
+				"? `Service '${node.key}'`",
+				": `Multi-service '${node.key}' registration ${node.registrationIndex}`;",
+				"/** The registration index of a multi-registration; a single one has none. */"
 			],
-			"kind": "performance",
-			"reason": "Lets single-node components without a self-edge into the cycle trace. Such a component has no member edge back to its root, so traceCyclePathWithWorkspace returns undefined and the component yields no issue. The result is identical; only extra work is done."
+			"kind": "message",
+			"reason": "nodeLabel() feeds only the message text of validation issues; code, keys, indexes, and path segments come from other fields."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "!cycleIds",
-			"replacement": "false",
+			"mutator": "ArithmeticOperator",
+			"original": "root.id + 1",
+			"replacement": "root.id - 1",
 			"context": [
-				"const cycleIds = traceCyclePathWithWorkspace(graph, component, visited);",
-				"if (!cycleIds) {",
-				"return [];"
+				"const issues: ValidationIssue[] = [];",
+				"visitedBy[root.id] = root.id + 1;",
+				"const stack = [root.id];"
 			],
 			"kind": "equivalent",
-			"reason": "Only cyclic components reach this point (more than one node, or a self-edge). A depth-first search from the lowest node inside such a component always meets an edge back to that node, because the root check runs before the visited check, so traceCyclePathWithWorkspace never returns undefined here."
+			"reason": "The mark then never equals root.id + 1, so the root counts as not visited and a cycle can enter it once more. The visit marks it, its targets are already marked, and its predecessor is not read, because each path ends at the root."
+		},
+		{
+			"mutator": "ArithmeticOperator",
+			"original": "targets.length - 1",
+			"replacement": "targets.length + 1",
+			"context": [
+				"const targets = edges[nodeId];",
+				"for (let index = targets.length - 1; index >= 0; index--) {",
+				"const targetId = targets[index];"
+			],
+			"kind": "equivalent",
+			"reason": "The loop starts two slots past the end. Both reads give undefined: canReachScoped[undefined] is undefined, so the check skips them."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "`(captive dependency) via ${path.map(({ key }) => key).join(\" -> \")}: `",
+			"replacement": "``",
+			"context": [
+				"`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +",
+				"`(captive dependency) via ${path.map(({ key }) => key).join(\" -> \")}: ` +",
+				"`the scoped instance would be captured beyond its scope's lifetime`,"
+			],
+			"kind": "message",
+			"reason": "Changes only the text of a validation issue message. Callers branch on code, serviceKey, dependencyKey, indexes, and pathSegments."
 		},
 		{
 			"mutator": "ArrowFunction",
-			"original": "(nodeId) => graph.nodes[nodeId].key",
+			"original": "({ key }) => key",
 			"replacement": "() => undefined",
 			"context": [
-				"}",
-				"const keyPath = cycleIds.map((nodeId) => graph.nodes[nodeId].key);",
-				"const pathSegments = cycleIds.map((nodeId) =>"
+				"`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +",
+				"`(captive dependency) via ${path.map(({ key }) => key).join(\" -> \")}: ` +",
+				"`the scoped instance would be captured beyond its scope's lifetime`,"
 			],
 			"kind": "message",
-			"reason": "The joined key path is used only in the message text of a cycle issue; path and pathSegments come from cycleIds."
+			"reason": "The joined key path is used only in the message text of the issue; path and pathSegments come from the nodes."
 		},
 		{
 			"mutator": "StringLiteral",
 			"original": "\" -> \"",
 			"replacement": "\"\"",
 			"context": [
-				"}),",
-				"message: `Circular dependency detected: ${keyPath.join(\" -> \")}`,",
-				"pathSegments,"
+				"`${nodeLabel(root)} is a singleton but depends on scoped service '${node.key}' ` +",
+				"`(captive dependency) via ${path.map(({ key }) => key).join(\" -> \")}: ` +",
+				"`the scoped instance would be captured beyond its scope's lifetime`,"
 			],
 			"kind": "message",
-			"reason": "The joined key path is used only in the message text of a cycle issue; path and pathSegments come from cycleIds."
+			"reason": "The joined key path is used only in the message text of the issue; path and pathSegments come from the nodes."
 		},
 		{
 			"mutator": "StringLiteral",
-			"original": "`Circular dependency detected: ${keyPath.join(\" -> \")}`",
+			"original": "`the scoped instance would be captured beyond its scope's lifetime`",
 			"replacement": "``",
 			"context": [
-				"}),",
-				"message: `Circular dependency detected: ${keyPath.join(\" -> \")}`,",
-				"pathSegments,"
+				"`(captive dependency) via ${path.map(({ key }) => key).join(\" -> \")}: ` +",
+				"`the scoped instance would be captured beyond its scope's lifetime`,",
+				"pathSegments: path.map(pathSegment),"
 			],
 			"kind": "message",
 			"reason": "Changes only the text of a validation issue message. Callers branch on code, serviceKey, dependencyKey, indexes, and pathSegments."
 		},
 		{
-			"mutator": "MethodExpression",
-			"original": "findStronglyConnectedComponents( graph.edges, graph.reverseEdges, ) .filter((component) => isCyclicComponent(graph, component))",
-			"replacement": "findStronglyConnectedComponents(graph.edges, graph.reverseEdges)",
+			"mutator": "StringLiteral",
+			"original": "`Circular dependency detected: ${cycle.map(({ key }) => key).join(\" -> \")}`",
+			"replacement": "``",
 			"context": [
-				"): ValidationIssue[] => {",
-				"const cyclicComponents = findStronglyConnectedComponents(",
-				"graph.edges,"
+				"...dependencyLocation(root),",
+				"message: `Circular dependency detected: ${cycle.map(({ key }) => key).join(\" -> \")}`,",
+				"pathSegments: cycle.map(pathSegment),"
 			],
-			"kind": "performance",
-			"reason": "Lets single-node components without a self-edge into the cycle trace. Such a component has no member edge back to its root, so traceCyclePathWithWorkspace returns undefined and the component yields no issue. The result is identical; only extra work is done."
+			"kind": "message",
+			"reason": "Changes only the text of a validation issue message. Callers branch on code, serviceKey, dependencyKey, indexes, and pathSegments."
+		},
+		{
+			"mutator": "ArrowFunction",
+			"original": "({ key }) => key",
+			"replacement": "() => undefined",
+			"context": [
+				"...dependencyLocation(root),",
+				"message: `Circular dependency detected: ${cycle.map(({ key }) => key).join(\" -> \")}`,",
+				"pathSegments: cycle.map(pathSegment),"
+			],
+			"kind": "message",
+			"reason": "The joined key path is used only in the message text of the issue; path and pathSegments come from the nodes."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\" -> \"",
+			"replacement": "\"\"",
+			"context": [
+				"...dependencyLocation(root),",
+				"message: `Circular dependency detected: ${cycle.map(({ key }) => key).join(\" -> \")}`,",
+				"pathSegments: cycle.map(pathSegment),"
+			],
+			"kind": "message",
+			"reason": "The joined key path is used only in the message text of the issue; path and pathSegments come from the nodes."
 		}
 	]
 }

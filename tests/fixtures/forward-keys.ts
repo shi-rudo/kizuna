@@ -176,22 +176,22 @@ base().registerSingleton(null as unknown as `${number}px`, Database);
 base()
 	.registerSingleton("database", Database)
 	.registerSingleton("services", OptionalServices, [undefined, "database"]);
-// expect: parameter of type 'never'
+// expect: borrowSingletonFrom() needs one fixed key
 new ContainerBuilder().borrowSingletonFrom(
 	tokens,
 	"logger" as "logger" | "database",
 );
-// expect: parameter of type 'never'
+// expect: The registration needs a token with one fixed key
 base().registerSingletonInterface(
 	LoggerToken as typeof LoggerToken | typeof AuditToken,
 	Logger,
 );
-// expect: parameter of type 'never'
+// expect: The registration needs a token with one fixed key
 base().registerScopedInterface(
 	LoggerToken as typeof LoggerToken | typeof AuditToken,
 	Logger,
 );
-// expect: parameter of type 'never'
+// expect: The registration needs a token with one fixed key
 base().registerTransientInterface(
 	LoggerToken as typeof LoggerToken | typeof AuditToken,
 	Logger,

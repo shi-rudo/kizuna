@@ -2,42 +2,6 @@
 	"file": "src/core/services/service-catalog.ts",
 	"survivors": [
 		{
-			"mutator": "ConditionalExpression",
-			"original": "index === undefined",
-			"replacement": "false",
-			"context": [
-				"const index = this.indices.get(root);",
-				"if (index === undefined) {",
-				"throw new Error(`Unknown registration '${root.getName()}'`);"
-			],
-			"kind": "equivalent",
-			"reason": "Its only caller, ScopeOwnership.serviceFor(), passes wrappers from catalog.singles and catalog.groups, which the builder always records in the registration order, and a released root throws in ensureRootOpen() before it gets there. So the branch is unreachable; the throw stays as protection against a silent wrong disposal order."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ throw new Error(`Unknown registration '${root.getName()}'`); }",
-			"replacement": "{}",
-			"context": [
-				"const index = this.indices.get(root);",
-				"if (index === undefined) {",
-				"throw new Error(`Unknown registration '${root.getName()}'`);"
-			],
-			"kind": "equivalent",
-			"reason": "Its only caller, ScopeOwnership.serviceFor(), passes wrappers from catalog.singles and catalog.groups, which the builder always records in the registration order, and a released root throws in ensureRootOpen() before it gets there. So the branch is unreachable; the throw stays as protection against a silent wrong disposal order."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "`Unknown registration '${root.getName()}'`",
-			"replacement": "``",
-			"context": [
-				"if (index === undefined) {",
-				"throw new Error(`Unknown registration '${root.getName()}'`);",
-				"}"
-			],
-			"kind": "equivalent",
-			"reason": "Its only caller, ScopeOwnership.serviceFor(), passes wrappers from catalog.singles and catalog.groups, which the builder always records in the registration order, and a released root throws in ensureRootOpen() before it gets there. So the branch is unreachable; the throw stays as protection against a silent wrong disposal order."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "[...this.groupMap]",
 			"replacement": "[]",
@@ -106,34 +70,6 @@
 			"reason": "An empty singletonKeys set makes a key whose services are all singletons resolve each singleton in its own step on the singleton resolver instead of one step for the whole key. The key is on the root stack and on the singleton stack while each service resolves in both ways, so cycles, chains, paths, and values stay the same; one step per key is only faster."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "added.length > 0",
-			"replacement": "true",
-			"context": ["}", "return added.length > 0;", "}"],
-			"kind": "performance",
-			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "added.length > 0",
-			"replacement": "added.length >= 0",
-			"context": ["}", "return added.length > 0;", "}"],
-			"kind": "performance",
-			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
-		},
-		{
-			"mutator": "OptionalChaining",
-			"original": "owner.ownedAt(index)?.created",
-			"replacement": "owner.ownedAt(index).created",
-			"context": [
-				"layers,",
-				"(index) => owner.ownedAt(index)?.created ?? 0,",
-				");"
-			],
-			"kind": "equivalent",
-			"reason": "The indices come from the owner itself: the root passes the keys of catalog.order and a scope the keys of its created map, so ownedAt() never returns undefined for them."
-		},
-		{
 			"mutator": "BlockStatement",
 			"original": "{ this.finishRelease(); }",
 			"replacement": "{}",
@@ -170,18 +106,6 @@
 			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
-			"mutator": "OptionalChaining",
-			"original": "this.resolved[this.resolved.length - 1]?.add",
-			"replacement": "this.resolved[this.resolved.length - 1].add",
-			"context": [
-				"resolvedValue(value: unknown): void {",
-				"this.resolved[this.resolved.length - 1]?.add(value);",
-				"}"
-			],
-			"kind": "equivalent",
-			"reason": "resolvedValue() runs only while creating is not empty, and resolved is pushed and popped together with creating in collect(), so the last level always exists."
-		},
-		{
 			"mutator": "BlockStatement",
 			"original": "{ this.releasePending = true; }",
 			"replacement": "{}",
@@ -206,116 +130,12 @@
 			"reason": "A release is deferred only when a sync dispose() runs inside a creation (disposeAsync() releases after an await, when no creation runs). That dispose() disposes every root wrapper, which drops its lifecycle, so the registration list that stays holds only closed wrappers with keys and key sets. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan that a scope builds later from that list is the plan that finishRelease() would have kept."
 		},
 		{
-			"mutator": "BooleanLiteral",
-			"original": "false",
-			"replacement": "true",
-			"context": [
-				"this.registrations.length = 0;",
-				"this.releasePending = false;",
-				"}"
-			],
-			"kind": "equivalent",
-			"reason": "With releasePending left true, the end of a later creation calls finishRelease() again. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan stays by ??=, the list is already empty, and the second call changes nothing."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "!(this.transientObserved as Set<string>).has(key)",
-			"replacement": "true",
-			"context": [
-				"noteTransientLookup(key: string): void {",
-				"if (!(this.transientObserved as Set<string>).has(key)) {",
-				"this.transientLookups ??= [];"
-			],
-			"kind": "performance",
-			"reason": "A known key is noted again, and record() ignores a key that the observed set already holds."
-		},
-		{
 			"mutator": "ArrayDeclaration",
 			"original": "[]",
 			"replacement": "[\"Stryker was here\"]",
 			"context": ["*/", "private readonly undeclared: string[] = [];", "/**"],
 			"kind": "equivalent",
 			"reason": "The list then starts with one entry. Each creation reads and drops only the part from the length at its start, so no creation ever reads that entry."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "top >= 0",
-			"replacement": "true",
-			"context": [
-				"const top = this.creating.length - 1;",
-				"if (transparent && top >= 0) {",
-				"for (const key of level.keys) {"
-			],
-			"kind": "equivalent",
-			"reason": "trackTransient() passes transparent only while a cached creation runs, so a level below always exists."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "top >= 0",
-			"replacement": "top > 0",
-			"context": [
-				"const top = this.creating.length - 1;",
-				"if (transparent && top >= 0) {",
-				"for (const key of level.keys) {"
-			],
-			"kind": "equivalent",
-			"reason": "A transient inside a cached creation runs inside a resolution step of that creation, so at least two levels are below it and top is at least 1."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "this.creating.length > 0",
-			"replacement": "true",
-			"context": [
-				"const observed = service.observed;",
-				"if (this.creating.length > 0) {",
-				"this.track(service, create, true);"
-			],
-			"kind": "performance",
-			"reason": "Outside a creation the collect level records the same keys through observe(), and there is no level below to pass values to; only the extra sets cost time."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "this.creating.length > 0",
-			"replacement": "this.creating.length >= 0",
-			"context": [
-				"const observed = service.observed;",
-				"if (this.creating.length > 0) {",
-				"this.track(service, create, true);"
-			],
-			"kind": "performance",
-			"reason": "Outside a creation the collect level records the same keys through observe(), and there is no level below to pass values to; only the extra sets cost time."
-		},
-		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": [
-				"const added: [Set<string>, string][] = [];",
-				"let above: string[] = [];",
-				"for (let level = this.creating.length - 1; level >= 0; level--) {"
-			],
-			"kind": "equivalent",
-			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
-		},
-		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": ["if (!this.carries[level]) {", "above = [];", "}"],
-			"kind": "equivalent",
-			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
-		},
-		{
-			"mutator": "BooleanLiteral",
-			"original": "false",
-			"replacement": "true",
-			"context": [
-				"owner?: ServiceWrapper,",
-				"carries = false,",
-				"): { keys: Set<string>; values: Set<unknown> } {"
-			],
-			"kind": "equivalent",
-			"reason": "track() always passes its transparent flag, so the default reaches only the levels that observe() creates for a step. Those levels have no owner, and the flag is read only for a level that has one."
 		},
 		{
 			"mutator": "OptionalChaining",
@@ -328,30 +148,6 @@
 			],
 			"kind": "equivalent",
 			"reason": "The list gets keys only when the reporter has the method, so the call never runs without it."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "!observed.has(key)",
-			"replacement": "true",
-			"context": [
-				"private record(observed: Set<string>, key: string): void {",
-				"if (!observed.has(key)) {",
-				"observed.add(key);"
-			],
-			"kind": "performance",
-			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. record() adds a key only before the deferred release finishes, because finishRelease() waits until the creation stack is empty. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing."
-		},
-		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": [
-				"if (!(this.transientObserved as Set<string>).has(key)) {",
-				"this.transientLookups ??= [];",
-				"this.transientLookups.push(key);"
-			],
-			"kind": "equivalent",
-			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
 		},
 		{
 			"mutator": "ConditionalExpression",
@@ -414,30 +210,6 @@
 			"reason": "The transient then notes every lookup, also without a listener and also a checked key. The report checks the same set again and reports nothing more; without a listener it has no method to call."
 		},
 		{
-			"mutator": "ConditionalExpression",
-			"original": "this.hasRunningLookups()",
-			"replacement": "true",
-			"context": [
-				"layers = createDisposalLayers(plan);",
-				"} else if (this.hasRunningLookups()) {",
-				"layers = createDisposalLayers(this.disposalPlan());"
-			],
-			"kind": "performance",
-			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "this.hasRunningLookups()",
-			"replacement": "true",
-			"context": [
-				"disposalGroupOf(): readonly number[] {",
-				"if (this.hasRunningLookups()) {",
-				"return createGroupIndex(this.disposalPlan());"
-			],
-			"kind": "performance",
-			"reason": "The catalog then builds the order data from the current plan on every call. Without a running creation the cached data is built from that same plan, so the result is the same and only the cache is skipped."
-		},
-		{
 			"mutator": "LogicalOperator",
 			"original": "preferred && this.registrations.length",
 			"replacement": "preferred || this.registrations.length",
@@ -472,26 +244,6 @@
 			],
 			"kind": "performance",
 			"reason": "The scope then builds its plan again instead of taking the one in the map. The plan has the same lookups and the same edges, so it is equal."
-		},
-		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": [
-				"runningLookups(service: ServiceWrapper): string[] {",
-				"let above: string[] = [];",
-				"for (let level = this.creating.length - 1; level >= 0; level--) {"
-			],
-			"kind": "equivalent",
-			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
-		},
-		{
-			"mutator": "ArrayDeclaration",
-			"original": "[]",
-			"replacement": "[\"Stryker was here\"]",
-			"context": ["if (owner && !this.carries[level]) {", "above = [];", "}"],
-			"kind": "equivalent",
-			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
 		},
 		{
 			"mutator": "ArrayDeclaration",
@@ -584,6 +336,106 @@
 			],
 			"kind": "performance",
 			"reason": "The mutant only changes when the map of scope plans starts over. A scope that finds no plan builds an equal one from the same lookups, so the order does not change; only memory or time does."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"const added: [Set<DependencyRef>, DependencyRef][] = [];",
+				"let above: DependencyRef[] = [];",
+				"for (let level = this.creating.length - 1; level >= 0; level--) {"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": ["if (!this.creating[level].carries) {", "above = [];", "}"],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the plan adds no edge for it, and the key is removed again after that plan."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"runningLookups(service: ServiceWrapper): DependencyRef[] {",
+				"let above: DependencyRef[] = [];",
+				"for (let level = this.creating.length - 1; level >= 0; level--) {"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": ["if (owner && !carries) {", "above = [];", "}"],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so it adds no edge and matches no dropped edge."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "owner.ownedAt(index)?.created",
+			"replacement": "owner.ownedAt(index).created",
+			"context": [
+				"createDisposalLayers(plan),",
+				"(index) => owner.ownedAt(index)?.created ?? 0,",
+				");"
+			],
+			"kind": "equivalent",
+			"reason": "The indices come from the owner itself: the root passes the keys of catalog.order and a scope the keys of its created map, so ownedAt() never returns undefined for them."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!observed.has(key)",
+			"replacement": "true",
+			"context": [
+				"private record(observed: Set<DependencyRef>, key: DependencyRef): void {",
+				"if (!observed.has(key)) {",
+				"observed.add(key);"
+			],
+			"kind": "performance",
+			"reason": "The mutant drops the cached plan also for a key that observed already holds. The plan built again from the same registrations and keys is the same. No key is recorded after the release finished."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "!(this.transientObserved as Set<DependencyRef>).has(key)",
+			"replacement": "true",
+			"context": [
+				"noteTransientLookup(key: string): void {",
+				"if (!(this.transientObserved as Set<DependencyRef>).has(key)) {",
+				"this.transientLookups ??= [];"
+			],
+			"kind": "performance",
+			"reason": "A known key is noted again, and record() ignores a key that the observed set already holds."
+		},
+		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"if (!(this.transientObserved as Set<DependencyRef>).has(key)) {",
+				"this.transientLookups ??= [];",
+				"this.transientLookups.push(key);"
+			],
+			"kind": "equivalent",
+			"reason": "The extra key has no registration, so the disposal plan adds no edge for it (indicesByKey gives no index)."
+		},
+		{
+			"mutator": "BooleanLiteral",
+			"original": "false",
+			"replacement": "true",
+			"context": [
+				"this.indices = undefined;",
+				"this.releasePending = false;",
+				"}"
+			],
+			"kind": "equivalent",
+			"reason": "With releasePending left true, the end of a later creation calls finishRelease() again. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan stays by ??=, the list is already empty, and the second call changes nothing."
 		}
 	]
 }

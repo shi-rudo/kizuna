@@ -452,6 +452,23 @@ describe("a class instance as the diagnostics option", () => {
 
 		expect(telemetry.failures).toEqual([failure]);
 	});
+
+	it("calls functions without the methods of Function.prototype", () => {
+		const failure = new Error("transport down");
+		const failures: unknown[] = [];
+		const listener = () => {
+			throw failure;
+		};
+		const onListenerError = (error: unknown) => void failures.push(error);
+		Object.setPrototypeOf(listener, null);
+		Object.setPrototypeOf(onListenerError, null);
+
+		new ContainerBuilder().build({
+			diagnostics: { listener, level: "debug", onListenerError },
+		});
+
+		expect(failures).toEqual([failure]);
+	});
 });
 
 describe("diagnostic levels", () => {

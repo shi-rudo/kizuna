@@ -23,8 +23,8 @@ Creates a reusable token that carries an interface type and one fixed string key
 const EmailService = interfaceToken<IEmailService>()('EmailService');
 ```
 
-Pass the token to an interface registration method, `container.get()`, or a
-constructor dependency list. A token holds one registration, so `add*()` methods
+Pass the token to an interface registration method, `container.get()`,
+`borrowSingletonFrom()`, or the key array of a constructor or a factory. A token holds one registration, so `add*()` methods
 and `container.getAll()` do not accept it. For several implementations, use a
 string key.
 

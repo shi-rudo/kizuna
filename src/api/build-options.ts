@@ -191,10 +191,13 @@ function diagnosticsReporterFor(options: unknown): DiagnosticsReporter {
 		);
 	}
 	// Both can be methods that use `this`, so they keep the options object.
+	// Reflect.apply() also calls a function that has no bind() or its own one.
 	return createDiagnosticsReporter(
-		listener.bind(options),
+		(event) => Reflect.apply(listener, options, [event]),
 		level,
-		onListenerError?.bind(options),
+		onListenerError &&
+			((error, event) =>
+				Reflect.apply(onListenerError, options, [error, event])),
 	);
 }
 

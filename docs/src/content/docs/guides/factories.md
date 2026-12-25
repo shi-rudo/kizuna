@@ -137,6 +137,8 @@ then hands out the same object to another scope, that scope owns it. Within the
 container that is shutting down, the object stays an alias: a factory that is
 still pending and returns it later does not clean it up again. Such a factory
 must not wait for an object that its own container gives back to a pool.
+Do not return a value of another scope that has ended. Kizuna treats it as an object
+that a pool handed out again and cleans it up a second time.
 
 Disposal also follows aliases: it cleans up a service that uses an alias before
 it cleans up the owner of the value. It cannot do this for a consumer of a

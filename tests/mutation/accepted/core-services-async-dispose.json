@@ -12,6 +12,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "Every copy of the package uses the same key, so the copies still share one value; only the name of the global registry key changes."
+		},
+		{
+			"mutator": "BlockStatement",
+			"original": "{ // A throwing hook getter counts as no hook. return false; }",
+			"replacement": "{}",
+			"context": [
+				"return selectAsyncCleanup(value) !== undefined;",
+				"} catch {",
+				"// A throwing hook getter counts as no hook."
+			],
+			"kind": "equivalent",
+			"reason": "The function then returns undefined instead of false. Its only caller negates the result."
 		}
 	]
 }

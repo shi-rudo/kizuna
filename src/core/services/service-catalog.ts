@@ -3,7 +3,7 @@ import {
 	createDisposalLayers,
 	createDisposalPlan,
 	createDisposalSequence,
-	createGroupIndex,
+	type DependencyRef,
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
@@ -15,7 +15,8 @@ type CollectStep = (level: Level) => void;
 
 /** What one running creation, or one resolution step inside it, resolved so far. */
 interface Level {
-	readonly keys: Set<string>;
+	/** The resolved keys, and the owner of an aliased value. */
+	readonly keys: Set<DependencyRef>;
 	/** Each value with the held values of the container that resolved it. */
 	readonly values: Map<unknown, HeldValues>;
 	/** The service that is created; none for a step. */
@@ -50,10 +51,8 @@ export class ServiceCatalog {
 	readonly order: readonly ServiceWrapper[];
 	/** The keys with multiple registrations whose services are all singletons. */
 	readonly singletonKeys: ReadonlySet<string>;
-	private indices: ReadonlyMap<ServiceWrapper, number> | undefined;
+	private indices: ReadonlyMap<object, number> | undefined;
 	private plan: DisposalPlan | undefined;
-	private layers: readonly number[] | undefined;
-	private groupOf: readonly number[] | undefined;
 	/** The plans of scopes whose own lookups the shared plan dropped, by those lookups. */
 	private scopePlans: Map<string, DisposalPlan> | undefined;
 	private releasePending = false;
@@ -82,10 +81,10 @@ export class ServiceCatalog {
 	 * notes only the keys that are not in it, so after the first creations it
 	 * does no work.
 	 */
-	private checked: WeakMap<Set<string>, Set<string>> | undefined;
+	private checked: WeakMap<object, Set<string>> | undefined;
 
 	/** The checked keys of the registration with `observed`. */
-	private checkedFor(observed: Set<string>): Set<string> {
+	private checkedFor(observed: object): Set<string> {
 		this.checked ??= new WeakMap();
 		let checked = this.checked.get(observed);
 		if (!checked) {
@@ -98,7 +97,7 @@ export class ServiceCatalog {
 	// The observed dependencies and the new lookups of a transient creation
 	// outside any cached creation. A cached creation records the lookups of a
 	// transient inside it as its own.
-	transientObserved: Set<string> | undefined;
+	transientObserved: Set<DependencyRef> | undefined;
 	private transientLookups: string[] | undefined;
 	/** The checked keys of that transient registration, while a listener receives them. */
 	private transientChecked: Set<string> | undefined;
@@ -128,20 +127,22 @@ export class ServiceCatalog {
 		);
 	}
 
-	/** The registration index of a root wrapper. */
-	indexOf(root: ServiceWrapper): number {
+	/**
+	 * The index of the registration that `observed` identifies. Every service of
+	 * a container comes from its catalog, so there is one until the release.
+	 */
+	indexOf(observed: object): number {
 		this.indices ??= new Map(
-			this.registrations.map((service, position) => [service, position]),
+			this.registrations.map((service, position) => [
+				service.observed,
+				position,
+			]),
 		);
-		const index = this.indices.get(root);
-		if (index === undefined) {
-			throw new Error(`Unknown registration '${root.getName()}'`);
-		}
-		return index;
+		return this.indices.get(observed) as number;
 	}
 
 	/** The async disposal plan over all registrations. */
-	disposalPlan(preferred?: readonly [number, string][]): DisposalPlan {
+	disposalPlan(preferred?: readonly [number, DependencyRef][]): DisposalPlan {
 		// A creation can start the disposal, for example from its factory. Its
 		// lookups so far order the cleanup of its late value. They count for
 		// this plan only: the creation can still fail, and a failed creation
@@ -182,9 +183,9 @@ export class ServiceCatalog {
 	 * next creation below it. A running transient creation keeps its keys and
 	 * passes them on as well, as it does when it succeeds.
 	 */
-	private addRunningLookups(): [Set<string>, string][] {
-		const added: [Set<string>, string][] = [];
-		let above: string[] = [];
+	private addRunningLookups(): [Set<DependencyRef>, DependencyRef][] {
+		const added: [Set<DependencyRef>, DependencyRef][] = [];
+		let above: DependencyRef[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
 			above.push(...this.creating[level].keys);
 			const observed = this.creating[level].owner?.observed;
@@ -208,8 +209,8 @@ export class ServiceCatalog {
 	 * through the steps and transient values above it; none when no creation
 	 * with it runs.
 	 */
-	runningLookups(service: ServiceWrapper): string[] {
-		let above: string[] = [];
+	runningLookups(service: ServiceWrapper): DependencyRef[] {
+		let above: DependencyRef[] = [];
 		for (let level = this.creating.length - 1; level >= 0; level--) {
 			above.push(...this.creating[level].keys);
 			const { owner, carries } = this.creating[level];
@@ -223,44 +224,17 @@ export class ServiceCatalog {
 		return [];
 	}
 
-	/** True while a running creation has lookups that the plan does not know. */
-	private hasRunningLookups(): boolean {
-		const added = this.addRunningLookups();
-		for (const [observed, key] of added) {
-			observed.delete(key);
-		}
-		return added.length > 0;
-	}
-
 	/** The sync disposal order of the services that `owner` holds at `indices`. */
 	disposalSequence(
 		indices: Iterable<number>,
 		owner: DisposalOwner<ServiceWrapper>,
-		plan?: DisposalPlan,
+		plan: DisposalPlan,
 	): readonly number[] {
-		let layers: readonly number[];
-		if (plan) {
-			layers = createDisposalLayers(plan);
-		} else if (this.hasRunningLookups()) {
-			layers = createDisposalLayers(this.disposalPlan());
-		} else {
-			this.layers ??= createDisposalLayers(this.disposalPlan());
-			layers = this.layers;
-		}
 		return createDisposalSequence(
 			indices,
-			layers,
+			createDisposalLayers(plan),
 			(index) => owner.ownedAt(index)?.created ?? 0,
 		);
-	}
-
-	/** The group of each registration index in the disposal plan. */
-	disposalGroupOf(): readonly number[] {
-		if (this.hasRunningLookups()) {
-			return createGroupIndex(this.disposalPlan());
-		}
-		this.groupOf ??= createGroupIndex(this.disposalPlan());
-		return this.groupOf;
 	}
 
 	/**
@@ -327,10 +301,10 @@ export class ServiceCatalog {
 	}
 
 	/** Adds `key` to `observed`. A new key drops the computed plan. */
-	private record(observed: Set<string>, key: string): void {
+	private record(observed: Set<DependencyRef>, key: DependencyRef): void {
 		if (!observed.has(key)) {
 			observed.add(key);
-			this.plan = this.layers = this.groupOf = this.scopePlans = undefined;
+			this.plan = this.scopePlans = undefined;
 		}
 	}
 
@@ -380,7 +354,7 @@ export class ServiceCatalog {
 	}
 
 	noteTransientLookup(key: string): void {
-		if (!(this.transientObserved as Set<string>).has(key)) {
+		if (!(this.transientObserved as Set<DependencyRef>).has(key)) {
 			this.transientLookups ??= [];
 			this.transientLookups.push(key);
 		}
@@ -437,13 +411,20 @@ export class ServiceCatalog {
 	}
 
 	/**
-	 * Adds the key that owns the value of an alias to `keys`, the lookups of its
-	 * creation, and to the plan. A Promise can settle long after its creation.
+	 * Adds the registration that owns the value of an alias to `keys`, the
+	 * lookups of its creation, and to the plan. A Promise can settle long after
+	 * its creation, also after the plan is final. The key of the owner is not
+	 * enough: its other registrations are no owners.
 	 */
-	addAliasOwner(service: ServiceWrapper, keys: Set<string>, key: string): void {
-		keys.add(key);
-		if (!this.released) {
-			this.record(service.observed, key);
+	addAliasOwner(
+		service: ServiceWrapper,
+		keys: Set<DependencyRef>,
+		owner: object,
+	): void {
+		if (this.registrations.length) {
+			const index = this.indexOf(owner);
+			keys.add(index);
+			this.record(service.observed, index);
 		}
 	}
 
@@ -482,7 +463,6 @@ export class ServiceCatalog {
 		this.released = true;
 		this.singleMap.clear();
 		this.groupMap.clear();
-		this.indices = undefined;
 		// A factory can close the root before it returns a value to its
 		// scope. Wait for the creation stack to unwind so successful lookups
 		// order that value's cleanup and failed creations leave no edges.
@@ -496,6 +476,7 @@ export class ServiceCatalog {
 	private finishRelease(): void {
 		this.plan ??= createDisposalPlan(this.registrations);
 		this.registrations.length = 0;
+		this.indices = undefined;
 		this.releasePending = false;
 	}
 }

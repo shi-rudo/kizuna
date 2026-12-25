@@ -340,3 +340,12 @@ test("factory registrations require one fixed service key", () => {
 	// @ts-expect-error The key array form of a group rejects a union key.
 	builder.addSingletonFactory(key, ["Logger"], () => 1);
 });
+
+test("an interface registration takes a token without a type", () => {
+	class Clock {}
+	const token: any = interfaceToken<Clock>()("clock");
+
+	new ContainerBuilder().registerSingletonInterface(token, Clock);
+	// @ts-expect-error A plain key is no token.
+	new ContainerBuilder().registerSingletonInterface("clock", Clock);
+});

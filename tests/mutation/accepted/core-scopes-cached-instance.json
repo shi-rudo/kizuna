@@ -120,6 +120,42 @@
 			],
 			"kind": "equivalent",
 			"reason": "The wrapper drops its lifecycle and release() drops the catalog, so a disposed container cannot reach the cleared fields; a forced garbage collection collects the values with or without this clear()."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "owner && owner !== registration",
+			"replacement": "true",
+			"context": [
+				"const owner = held.ownerOf(value);",
+				"if (owner && owner !== registration) {",
+				"aliasOf(owner);"
+			],
+			"kind": "performance",
+			"reason": "aliasOf() then also runs for a value without an owner or for the own registration. The catalog finds no index for a missing owner and the plan adds no edge for it. An edge of a registration to itself closes a cycle, so the plan drops it. Only the plan is built again."
+		},
+		{
+			"mutator": "LogicalOperator",
+			"original": "owner && owner !== registration",
+			"replacement": "owner || owner !== registration",
+			"context": [
+				"const owner = held.ownerOf(value);",
+				"if (owner && owner !== registration) {",
+				"aliasOf(owner);"
+			],
+			"kind": "performance",
+			"reason": "aliasOf() then also runs for a value without an owner or for the own registration. The catalog finds no index for a missing owner and the plan adds no edge for it. An edge of a registration to itself closes a cycle, so the plan drops it. Only the plan is built again."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "owner !== registration",
+			"replacement": "true",
+			"context": [
+				"const owner = held.ownerOf(value);",
+				"if (owner && owner !== registration) {",
+				"aliasOf(owner);"
+			],
+			"kind": "performance",
+			"reason": "aliasOf() then also runs for a value without an owner or for the own registration. The catalog finds no index for a missing owner and the plan adds no edge for it. An edge of a registration to itself closes a cycle, so the plan drops it. Only the plan is built again."
 		}
 	]
 }

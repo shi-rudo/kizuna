@@ -32,7 +32,7 @@ interface DiagnosticEventBase<
 	readonly message: string;
 }
 
-/** A cleanup that no caller waits for failed, so no other channel reports it. */
+/** A cleanup failed, and no caller received the error. */
 export interface UnawaitedCleanupFailedEvent
 	extends DiagnosticEventBase<"UNAWAITED_CLEANUP_FAILED", "error"> {
 	readonly serviceKey: string;
@@ -164,11 +164,12 @@ export interface DiagnosticsReporter {
 		dependencyKey: string,
 	) => void;
 	/**
-	 * Returns the sink for cleanup failures of `service` that no caller waits
-	 * for. A silent reporter returns a shared sink that ignores them.
+	 * Returns the sink for cleanup failures of one service that no caller
+	 * receives. A silent reporter returns a shared sink that ignores them.
 	 */
 	unawaitedFailureSink(
-		service: DiagnosticSubject,
+		serviceKey: string,
+		lifetime: ServiceLifetime,
 		operation: DisposalOperation,
 	): UnawaitedFailureSink;
 }
@@ -321,15 +322,14 @@ export function createDiagnosticsReporter(
 					});
 				}
 			: undefined,
-		unawaitedFailureSink(service, operation) {
+		unawaitedFailureSink(serviceKey, lifetime, operation) {
 			return (error) => {
-				const serviceKey = service.getName();
 				deliver({
 					code: "UNAWAITED_CLEANUP_FAILED",
 					level: "error",
-					message: `Cleanup of '${serviceKey}' failed, and no caller waited for it`,
+					message: `Cleanup of '${serviceKey}' failed, and no caller received the error`,
 					serviceKey,
-					lifetime: service.getLifetime(),
+					lifetime,
 					operation,
 					error,
 				});

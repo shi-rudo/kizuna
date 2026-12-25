@@ -322,6 +322,8 @@ then hands out the same object to another scope, that scope owns it. Within the
 container that is shutting down, the object stays an alias: a factory that is
 still pending and returns it later does not clean it up again. Such a factory
 must not wait for an object that its own container gives back to a pool.
+Do not return a value of another scope that has ended. Kizuna treats it as an object
+that a pool handed out again and cleans it up a second time.
 
 Disposal also follows aliases: it cleans up a service that uses an alias before
 it cleans up the owner of the value. It cannot do this for a consumer of a
@@ -685,8 +687,9 @@ If the work fails, you get the error of the work. If the cleanup then fails too,
 diagnostics listener receives that second error. If only the cleanup fails,
 `runInScope()` rejects with a `DisposalError`, although the work succeeded.
 
-`runInScope()` has no time limit for the cleanup. If you need one, use `startScope()`
-and pass a signal to `disposeAsync()`.
+`runInScope()` has no time limit for the cleanup. If the cleanup never settles, you
+receive neither the result nor the error of the work. If you need a limit, use
+`startScope()` and pass a signal to `disposeAsync()`.
 
 If one function cannot hold all the work, for example in a middleware, start the
 scope with `startScope()` and end it with `disposeAsync()` in `finally`. There is no
@@ -1125,7 +1128,7 @@ failed.
 multiple cleanup errors and does not represent a domain aggregate.
 
 The container clears its internal state before it reports errors. Later calls to
-`get()`, `getAll()`, or `startScope()` fail. A `disposeAsync()` call while the
+`get()`, `getAll()`, or `startScope()` fail, and `runInScope()` rejects. A `disposeAsync()` call while the
 cleanup still runs waits for it and receives the same result: it resolves, or it
 rejects with the same `DisposalError`. A disposal call after the end of the
 cleanup has no effect. A `dispose()` call while `disposeAsync()` still runs
@@ -1619,8 +1622,8 @@ Creates a reusable token that carries an interface type and one fixed string key
 const EmailService = interfaceToken<IEmailService>()('EmailService');
 ```
 
-Pass the token to an interface registration method, `container.get()`, or a
-constructor dependency list. A token holds one registration, so `add*()` methods
+Pass the token to an interface registration method, `container.get()`,
+`borrowSingletonFrom()`, or the key array of a constructor or a factory. A token holds one registration, so `add*()` methods
 and `container.getAll()` do not accept it. For several implementations, use a
 string key.
 
@@ -1763,9 +1766,11 @@ registrations, so `get()` and `getAll()` reject the key. The same applies to
 
 ### Error Contracts
 
-Each error that the public API can throw has an exported class. Each class has
-a literal `code` and the fields that a caller needs. Check `instanceof` or
-`code`. Do not parse the message, because the message text can change.
+Each error that Kizuna throws has an exported class, with one exception: an
+argument of the wrong type, such as a `signal` that is no `AbortSignal`, can give
+a plain `TypeError`. Each class has a literal `code` and the fields that a caller
+needs. Check `instanceof` or `code`. Do not parse the message, because the message
+text can change.
 
 | Class | `code` | Fields | Thrown when |
 | --- | --- | --- | --- |
@@ -1922,7 +1927,7 @@ enumerable. Configure the logger to write both, as the example does for pino.
 | `DISPOSABLE_TRANSIENT` | `warn` | `serviceKey`, `container`, `path` |
 | `UNDECLARED_DEPENDENCY` | `warn` | `serviceKey`, `lifetime`, `dependencyKey` |
 
-- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure that no caller waits for:
+- `UNAWAITED_CLEANUP_FAILED` reports a cleanup failure when no caller received the error:
   - the Promise value of a factory that disposed its own container with
     `disposeAsync()`
   - an asynchronous cleanup that `dispose()` started but cannot wait for
@@ -1931,7 +1936,7 @@ enumerable. Configure the logger to write both, as the example does for pino.
   - a cleanup that fails after the signal of `disposeAsync()` aborts
   - a cleanup that starts after the abort, in the background
 
-  No other channel reports these failures. Without a
+  Usually no other channel reports these failures. Without a
   listener, Kizuna drops them: no event, no log, and no rejection.
 - The `level` option is a threshold. The default `warn` delivers `error` and
   `warn` events. `error` delivers only `error` events. `debug` delivers all

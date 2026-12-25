@@ -3,9 +3,11 @@ title: Errors
 description: All error classes with their codes, their fields, and the situations that throw them.
 ---
 
-Each error that the public API can throw has an exported class. Each class has
-a literal `code` and the fields that a caller needs. Check `instanceof` or
-`code`. Do not parse the message, because the message text can change.
+Each error that Kizuna throws has an exported class, with one exception: an
+argument of the wrong type, such as a `signal` that is no `AbortSignal`, can give
+a plain `TypeError`. Each class has a literal `code` and the fields that a caller
+needs. Check `instanceof` or `code`. Do not parse the message, because the message
+text can change.
 
 ## Error classes
 

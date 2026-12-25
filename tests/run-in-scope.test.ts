@@ -178,4 +178,23 @@ describe("runInScope", () => {
 		expect(outer.get("connection").open).toBe(true);
 		expect(fromSingleton.open).toBe(false);
 	});
+
+	it("keeps the error of the work when the disposal fails without a DisposalError", async () => {
+		const events: DiagnosticEvent[] = [];
+		const container = new ContainerBuilder()
+			.registerScopedFactory("db", () => ({ dispose() {} }))
+			.build({ diagnostics: { listener: (event) => events.push(event) } });
+		const failure = new Error("work failed");
+		// This signal has no removeEventListener, so the disposal throws a TypeError.
+		const signal = { aborted: false, addEventListener() {} } as never;
+
+		await expect(
+			container.runInScope((scope) => {
+				scope.get("db");
+				scope.disposeAsync({ signal }).catch(() => {});
+				throw failure;
+			}),
+		).rejects.toBe(failure);
+		expect(events).toEqual([]);
+	});
 });

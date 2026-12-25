@@ -24,6 +24,7 @@ base.registerScopedFactory("d", () => 1, "database", "/*D*/");
 base.registerSingleton("e", Repository, ["/*E*/"]);
 base.addTransientFactory("f", ["/*F*/"], () => 1);
 base.registerTransientFactory("g", ["/*G*/"]);
+new ContainerBuilder().borrowSingletonFrom(base.build(), "/*H*/");
 `;
 
 /** The completions at each marker, as sorted names. */
@@ -102,6 +103,8 @@ describe("completions for dependency keys", () => {
 			E: ["database"],
 			F: offering(both),
 			G: offering(both),
+			// TypeScript 5.2 offers nothing for this call.
+			H: compiler === "typescript-5.2" ? [] : offering(both),
 		});
 	});
 });

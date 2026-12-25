@@ -14,78 +14,6 @@
 			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
 		},
 		{
-			"mutator": "StringLiteral",
-			"original": "`Build option 'validation' must be ${alternatives(validationModes)}.`",
-			"replacement": "``",
-			"context": [
-				"received.validation,",
-				"`Build option 'validation' must be ${alternatives(validationModes)}.`,",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\"Build option 'maxAsyncDisposalConcurrency' must be a positive integer.\"",
-			"replacement": "\"\"",
-			"context": [
-				"limit,",
-				"\"Build option 'maxAsyncDisposalConcurrency' must be a positive integer.\",",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\"Build option 'diagnostics' must be a plain object with a listener.\"",
-			"replacement": "\"\"",
-			"context": [
-				"options,",
-				"\"Build option 'diagnostics' must be a plain object with a listener.\",",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\"Build option 'diagnostics.listener' must be a function.\"",
-			"replacement": "\"\"",
-			"context": [
-				"listener,",
-				"\"Build option 'diagnostics.listener' must be a function.\",",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "`Build option 'diagnostics.level' must be ${alternatives(diagnosticLevels)}.`",
-			"replacement": "``",
-			"context": [
-				"options.level,",
-				"`Build option 'diagnostics.level' must be ${alternatives(diagnosticLevels)}.`,",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\"Build option 'diagnostics.onListenerError' must be a function.\"",
-			"replacement": "\"\"",
-			"context": [
-				"onListenerError,",
-				"\"Build option 'diagnostics.onListenerError' must be a function.\",",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
 			"mutator": "ArrowFunction",
 			"original": "(value) => `'${value}'`",
 			"replacement": "() => undefined",
@@ -135,15 +63,51 @@
 		},
 		{
 			"mutator": "StringLiteral",
-			"original": "`Build option 'rootScopedServices' must be ${alternatives(rootScopedModes)}.`",
+			"original": "`Build option '${option}' must be ${rule}.`",
 			"replacement": "``",
 			"context": [
-				"received.rootScopedServices,",
-				"`Build option 'rootScopedServices' must be ${alternatives(rootScopedModes)}.`,",
+				"value,",
+				"`Build option '${option}' must be ${rule}.`,",
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of InvalidBuildOptionsError changes; the class, its code and its option stay the same."
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"a positive integer\"",
+			"replacement": "\"\"",
+			"context": ["limit,", "\"a positive integer\",", ");"],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"a plain object with a listener\"",
+			"replacement": "\"\"",
+			"context": ["options,", "\"a plain object with a listener\",", ");"],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"a function\"",
+			"replacement": "\"\"",
+			"context": [
+				"if (!isListener(listener)) {",
+				"throw invalidOption(\"diagnostics.listener\", listener, \"a function\");",
+				"}"
+			],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
+		},
+		{
+			"mutator": "StringLiteral",
+			"original": "\"a function\"",
+			"replacement": "\"\"",
+			"context": ["onListenerError,", "\"a function\",", ");"],
+			"kind": "message",
+			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
 		}
 	]
 }

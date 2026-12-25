@@ -32,13 +32,13 @@ export type RootScopedServices = (typeof rootScopedModes)[number];
  * A creation can check its result against the dependencies it resolved, each
  * with the held values of the container that resolved it, even
  * during shutdown, and against the values that its container holds. It reports
- * the key that holds its value with `aliasOf`, also after the creation: the
- * consumers of the alias use the value, so they are cleaned before that key.
+ * the registration that holds its value with `aliasOf`, also after the creation:
+ * the consumers of the alias use the value, so they are cleaned before it.
  */
 export type CreateInstance = (
 	resolved: ReadonlyMap<unknown, HeldValues>,
 	held: HeldValues,
-	aliasOf: (key: string) => void,
+	aliasOf: (registration: object) => void,
 ) => void;
 
 /**
@@ -49,8 +49,8 @@ export type CreateInstance = (
  * no request object.
  */
 export interface InstanceSource<TResolver> {
-	/** The key of the registration. */
-	getName(): string;
+	/** Identifies the registration, also across the scopes of a root. */
+	readonly observed: object;
 	/**
 	 * Runs the creation of a cached value. The resolver records each key that
 	 * `create` resolves as a dependency of this source (ADR-011).
@@ -65,7 +65,7 @@ export interface InstanceSource<TResolver> {
 	creatingTransient(resolver: TResolver, create: () => void): void;
 	factoryArguments(resolver: TResolver): readonly unknown[];
 	valueCreated(resolver: TResolver, value: unknown): void;
-	/** Marks a value that the resolving container holds but does not own. */
+	/** Marks a value that the resolving container borrows. */
 	hold(resolver: TResolver, value: unknown): void;
 }
 

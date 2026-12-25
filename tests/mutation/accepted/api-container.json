@@ -100,30 +100,6 @@
 			],
 			"kind": "performance",
 			"reason": "The loop fills every index in order, so the returned array is the same dense array; a failure throws before the caller can read it. Only the preallocation is lost."
-		},
-		{
-			"mutator": "ConditionalExpression",
-			"original": "this.creating.length > 0",
-			"replacement": "true",
-			"context": [
-				": this.trackGroup(typeName, resolvers);",
-				"if (this.creating.length > 0) {",
-				"for (let index = 0; index < resolvers.length; index++) {"
-			],
-			"kind": "performance",
-			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm getAll()."
-		},
-		{
-			"mutator": "EqualityOperator",
-			"original": "this.creating.length > 0",
-			"replacement": "this.creating.length >= 0",
-			"context": [
-				": this.trackGroup(typeName, resolvers);",
-				"if (this.creating.length > 0) {",
-				"for (let index = 0; index < resolvers.length; index++) {"
-			],
-			"kind": "performance",
-			"reason": "catalog.resolvedValue() adds to the innermost level of the resolved-value stack, which is pushed and popped together with `creating`, so outside a creation it finds no level and does nothing. The length check only saves that call on a warm getAll()."
 		}
 	]
 }

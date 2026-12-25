@@ -41,7 +41,7 @@
 	],
 	"scripts": {
 		"benchmark": "vitest bench --run --no-file-parallelism",
-		"build": "tsup && tsc -p tsconfig.json --emitDeclarationOnly && node scripts/write-commonjs-types.mjs",
+		"build": "tsup && tsc -p tsconfig.json --emitDeclarationOnly && node scripts/prune-declarations.mjs && node scripts/write-commonjs-types.mjs",
 		"changeset": "changeset",
 		"check": "biome ci",
 		"check:fix": "biome check --write",

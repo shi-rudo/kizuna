@@ -310,15 +310,15 @@ export class Container<TRegistry extends ServiceRegistry>
 	[trackCreation](service: ServiceWrapper, create: CreateInstance): void {
 		const held = this.ownership.held;
 		this.catalog.track(service, ({ keys, values }) =>
-			create(values, held, (key) =>
-				this.catalog.addAliasOwner(service, keys, key),
+			create(values, held, (registration) =>
+				this.catalog.addAliasOwner(service, keys, registration),
 			),
 		);
 	}
 
 	/** @internal */
-	[holdValue](value: unknown, key: string): void {
-		this.ownership.held.hold(value, key);
+	[holdValue](value: unknown, registration: object): void {
+		this.ownership.held.hold(value, registration);
 	}
 
 	/** @internal */
@@ -507,13 +507,13 @@ export class Container<TRegistry extends ServiceRegistry>
 		} catch (error) {
 			// The caller gets the error of the work, so only the listener can
 			// report a cleanup that fails too.
-			await scope.disposeAsync().catch(({ failures }: DisposalError) => {
-				for (const failure of failures) {
+			await scope.disposeAsync().catch((reason: unknown) => {
+				for (const failure of reason instanceof DisposalError
+					? reason.failures
+					: []) {
 					this.diagnostics.unawaitedFailureSink(
-						{
-							getName: () => failure.serviceKey,
-							getLifetime: () => failure.lifetime,
-						},
+						failure.serviceKey,
+						failure.lifetime,
 						failure.operation,
 					)(failure.error);
 				}
@@ -674,7 +674,8 @@ export class Container<TRegistry extends ServiceRegistry>
 					signal,
 					(service, error) =>
 						this.diagnostics.unawaitedFailureSink(
-							service,
+							service.getName(),
+							service.getLifetime(),
 							"disposeAsync",
 						)(error),
 				),

@@ -3,13 +3,19 @@ import { appendTo } from "./append-to.js";
 import { createAsyncTaskRunner } from "./async-task-runner.js";
 import { findStronglyConnectedComponents } from "./strongly-connected-components.js";
 
+/**
+ * A dependency in the disposal graph: a key, which stands for each registration
+ * of that key, or the index of one registration.
+ */
+export type DependencyRef = string | number;
+
 /** The facts of one registration that decide its place in the disposal order. */
 export interface DisposalNode {
 	getName(): string;
 	/** The declared dependency keys. */
 	getDependencies(): readonly string[];
-	/** The keys that the creation of a value resolved. */
-	readonly observed: Iterable<string>;
+	/** The keys that the creation resolved, and the owner of an aliased value. */
+	readonly observed: Iterable<DependencyRef>;
 	getLifetime(): string;
 }
 
@@ -28,9 +34,13 @@ export interface DisposalPlan {
 	readonly rootGroups: readonly number[];
 	/**
 	 * The observed edges that the plan dropped because they closed a cycle, as
-	 * `consumerIndex>dependencyKey`; none when it dropped none.
+	 * `consumerIndex>dependency`; none when it dropped none.
 	 */
 	readonly dropped?: ReadonlySet<string>;
+	/** The result of `createDisposalLayers()`, computed once. */
+	layers?: readonly number[];
+	/** The result of `createGroupIndex()`, computed once. */
+	groupOf?: readonly number[];
 }
 
 /** A cleanup that threw or rejected, with the registration index of its service. */
@@ -66,10 +76,14 @@ export interface DisposalOwner<TService> {
  * layer of a consumer. All services of a circular group share one layer.
  */
 export function createDisposalLayers(plan: DisposalPlan): readonly number[] {
+	if (plan.layers) {
+		return plan.layers;
+	}
 	const remainingConsumerGroups = plan.groups.map(
 		(group) => group.consumerGroupCount,
 	);
 	const layers: number[] = [];
+	plan.layers = layers;
 	let ready = plan.rootGroups;
 
 	for (let layer = 0; ready.length > 0; layer++) {
@@ -110,12 +124,12 @@ export function createDisposalSequence(
 
 /**
  * Creates the disposal graph over registration indices. `preferred` lookups,
- * as registration index and key, come before all other observed edges, so a
+ * as registration index and dependency, come before all other observed edges, so a
  * scope can keep the order of its own lookups.
  */
 export function createDisposalPlan(
 	registrationOrder: readonly DisposalNode[],
-	preferred: readonly (readonly [number, string])[] = [],
+	preferred: readonly (readonly [number, DependencyRef])[] = [],
 ): DisposalPlan {
 	const indicesByKey = new Map<string, number[]>();
 	registrationOrder.forEach((node, index) => {
@@ -167,23 +181,25 @@ export function createDisposalPlan(
 			}
 		}
 	});
-	const observedEdges: number[][] = [];
-	const observe = (consumerIndex: number, dependencyKey: string): void => {
-		for (const dependencyIndex of indicesByKey.get(dependencyKey) ?? []) {
+	const observedEdges: [number, number, DependencyRef][] = [];
+	const observe = (consumerIndex: number, dependency: DependencyRef): void => {
+		for (const dependencyIndex of typeof dependency === "number"
+			? [dependency]
+			: (indicesByKey.get(dependency) ?? [])) {
 			// A declared key is already an edge; only a new edge can close a cycle.
 			if (!edges[consumerIndex].includes(dependencyIndex)) {
-				observedEdges.push([consumerIndex, dependencyIndex]);
+				observedEdges.push([consumerIndex, dependencyIndex, dependency]);
 			}
 		}
 	};
-	for (const [consumerIndex, dependencyKey] of preferred) {
-		observe(consumerIndex, dependencyKey);
+	for (const [consumerIndex, dependency] of preferred) {
+		observe(consumerIndex, dependency);
 	}
 	for (const transient of [false, true]) {
 		registrationOrder.forEach((node, consumerIndex) => {
 			if ((node.getLifetime() === "transient") === transient) {
-				for (const dependencyKey of node.observed) {
-					observe(consumerIndex, dependencyKey);
+				for (const dependency of node.observed) {
+					observe(consumerIndex, dependency);
 				}
 			}
 		});
@@ -206,7 +222,7 @@ export function createDisposalPlan(
 		},
 	);
 	let dropped: Set<string> | undefined;
-	for (const [consumerIndex, dependencyIndex] of observedEdges) {
+	for (const [consumerIndex, dependencyIndex, dependency] of observedEdges) {
 		if (
 			componentWithAll[consumerIndex] !== componentWithAll[dependencyIndex] ||
 			!reaches(dependencyIndex, consumerIndex)
@@ -214,9 +230,7 @@ export function createDisposalPlan(
 			addEdge(consumerIndex, dependencyIndex);
 		} else {
 			dropped ??= new Set();
-			dropped.add(
-				`${consumerIndex}>${registrationOrder[dependencyIndex].getName()}`,
-			);
+			dropped.add(`${consumerIndex}>${dependency}`);
 		}
 	}
 
@@ -265,7 +279,11 @@ export function createDisposalPlan(
 
 /** Maps each registration index to the index of its group in the plan. */
 export function createGroupIndex(plan: DisposalPlan): readonly number[] {
+	if (plan.groupOf) {
+		return plan.groupOf;
+	}
 	const groupOf: number[] = [];
+	plan.groupOf = groupOf;
 	plan.groups.forEach((group, groupIndex) => {
 		for (const index of group.members) {
 			groupOf[index] = groupIndex;
@@ -375,6 +393,9 @@ export function disposeInSequence<TService extends { dispose(): void }>(
  */
 const ownersStartingCleanup: unknown[] = [];
 
+/** Stands for an owner whose cleanup hooks may no longer start. */
+const withoutHooks = {};
+
 /**
  * Returns true while a cleanup hook of `owner` runs the synchronous part of
  * its start. A `disposeAsync()` call from there must not wait for the running
@@ -416,7 +437,9 @@ function startCleanupOf<T>(owner: unknown, start: () => T): T {
  */
 export function captureCleanupStart(): CleanupStart {
 	const owner = ownersStartingCleanup[ownersStartingCleanup.length - 1];
-	return (start) => startCleanupOf(owner, start);
+	return owner === withoutHooks
+		? <T>() => undefined as T
+		: (start) => startCleanupOf(owner, start);
 }
 
 /**
@@ -502,9 +525,12 @@ export async function disposeByPlan<
 					// cleanup only closes the lifecycle and settles at once.
 					let isLate = waits !== undefined;
 					const start = async (): Promise<void> => {
-						if (!isLate || owner.allowsLateCleanup?.() !== false) {
-							await startCleanupOf(owner, () => service.disposeAsync());
-						}
+						// Without its hooks, a service still waits for its Promise and
+						// reports a rejection.
+						const allowed = !isLate || owner.allowsLateCleanup?.() !== false;
+						await startCleanupOf(allowed ? owner : withoutHooks, () =>
+							service.disposeAsync(),
+						);
 					};
 					const run = (): Promise<void> =>
 						service.needsCleanup() ? runCleanup(start) : start();
