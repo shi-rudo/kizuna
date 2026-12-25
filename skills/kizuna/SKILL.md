@@ -17,7 +17,7 @@ description: >
   frameworks.
 type: core
 library: kizuna
-library_version: "1.0.0-rc.19"
+library_version: "1.0.0-rc.20"
 sources:
   - "shi-rudo/kizuna:src/api/container-builder.ts"
   - "shi-rudo/kizuna:src/api/base-container-builder.ts"
