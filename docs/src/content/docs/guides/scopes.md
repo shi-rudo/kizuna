@@ -286,7 +286,11 @@ process.once('SIGTERM', async () => {
   const timer = setTimeout(() => controller.abort(new Error('shutdown timeout')), 5000);
   let exitCode = 0;
   try {
-    server.close();                 // 1. Stop accepting new connections.
+    // 1. Accept no new connections, and end the reuse of the open ones.
+    server.prependListener('request', (_req, res) => {
+      res.setHeader('Connection', 'close');
+    });
+    server.close();
     await drain(controller.signal); // 2. Wait for the running requests.
     await container.disposeAsync({ signal: controller.signal }); // 3. Dispose the root.
   } catch (error) {
@@ -298,6 +302,12 @@ process.once('SIGTERM', async () => {
   process.exit(exitCode);
 });
 ```
+
+`server.close()` stops new connections, but clients can still send requests on
+connections that are already open. Under constant load, `drain()` would then
+wait until the deadline. The header `Connection: close` tells the client not to
+use the connection again. Each open connection therefore sends one more request
+at most.
 
 ### Limits of the shutdown
 

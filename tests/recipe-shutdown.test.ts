@@ -27,6 +27,26 @@ describe("the shutdown recipes", () => {
 		}
 	});
 
+	// Otherwise clients that reuse their connections keep the drain waiting until
+	// the deadline. tests/integration/graceful-shutdown.test.ts shows the effect.
+	it("ends the reuse of open connections before it closes the Express server", () => {
+		const files = [
+			"README.md",
+			"docs/src/content/docs/guides/scopes.md",
+			"skills/kizuna/references/scoping-and-middleware.md",
+		];
+		for (const file of files) {
+			const text = readFileSync(join(repositoryRoot, file), "utf8");
+			const recipe = [...text.matchAll(/```typescript\s*\n([\s\S]*?)```/g)]
+				.map((match) => match[1] ?? "")
+				.find((block) => block.includes("server.close();"));
+
+			expect(recipe, file).toMatch(
+				/server\.prependListener\('request'[\s\S]*'Connection', 'close'[\s\S]*server\.close\(\);/,
+			);
+		}
+	});
+
 	it("starts the NestJS deadline at the signal", () => {
 		const bootstrap = [...skill.matchAll(/```typescript\s*\n([\s\S]*?)```/g)]
 			.map((match) => match[1] ?? "")
