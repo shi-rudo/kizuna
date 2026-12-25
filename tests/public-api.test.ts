@@ -16,6 +16,7 @@ describe("public package API", () => {
 			"InvalidBuildOptionsError",
 			"InvalidModuleError",
 			"InvalidRegistrationError",
+			"InvalidScopeValuesError",
 			"InvalidServiceKeyError",
 			"RegistrationConflictError",
 			"RegistrationKindError",

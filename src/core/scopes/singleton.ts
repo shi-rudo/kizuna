@@ -26,25 +26,6 @@ import type { ValueFactory } from "./lifecycle-factory.js";
  * - Shared state management (caches, registries)
  * - Application-wide services (logging, monitoring)
  * - Services that coordinate across the entire application
- *
- * @example
- * ```typescript
- * // Register a singleton service
- * builder.registerSingleton('DatabaseService', DatabaseService);
- *
- * // All requests return the same instance
- * const db1 = container.get('DatabaseService');
- * const db2 = container.get('DatabaseService');
- * console.log(db1 === db2); // true
- *
- * // Same instance across different scopes
- * const scope1 = container.startScope();
- * const scope2 = container.startScope();
- * const db3 = scope1.get('DatabaseService');
- * const db4 = scope2.get('DatabaseService');
- * console.log(db1 === db3 && db3 === db4); // true
- * ```
- *
  * @implements {ServiceLifecycle}
  */
 export class SingletonLifecycle implements ConfigurableServiceLifecycle {
@@ -69,12 +50,6 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
 	 * @throws {Error} If the factory is not a function
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new SingletonLifecycle();
-	 * lifecycle.setFactory(() => new DatabaseService('connection-string'));
-	 * ```
 	 */
 	public setFactory(factory: ValueFactory): void {
 		this._cache.setFactory(factory);
@@ -110,23 +85,6 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 * singleton instance is shared across all scopes in the application.
 	 *
 	 * @returns {SingletonLifecycle} The same SingletonLifecycle instance (this)
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new SingletonLifecycle();
-	 * const scope1 = lifecycle.createScope();
-	 * const scope2 = lifecycle.createScope();
-	 *
-	 * console.log(lifecycle === scope1); // true
-	 * console.log(scope1 === scope2); // true
-	 *
-	 * // All scopes return the same singleton instance
-	 * lifecycle.setFactory(() => new ConfigService());
-	 * const config1 = lifecycle.getInstance(request);
-	 * const config2 = scope1.getInstance(request);
-	 * const config3 = scope2.getInstance(request);
-	 * console.log(config1 === config2 && config2 === config3); // true
-	 * ```
 	 */
 	public createScope(): SingletonLifecycle {
 		// Singletons share the same instance across all scopes

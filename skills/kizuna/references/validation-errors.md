@@ -191,6 +191,7 @@ Each error that the public API can throw has an exported class with a literal
 | `InvalidServiceKeyError` (extends `TypeError`) | `INVALID_SERVICE_KEY` | `key` |
 | `InvalidBuildOptionsError` (extends `TypeError`) | `INVALID_BUILD_OPTIONS` | `option`, `value` |
 | `InvalidRegistrationError` (extends `TypeError`) | `INVALID_REGISTRATION` | `serviceKey` |
+| `InvalidScopeValuesError` (extends `TypeError`) | `INVALID_SCOPE_VALUES` | `missing`, `unknown` |
 | `InvalidModuleError` (extends `TypeError`) | `INVALID_MODULE` | — |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `serviceKey`, `reason` |
 

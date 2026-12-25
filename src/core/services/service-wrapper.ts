@@ -174,15 +174,16 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 * all scopes share, a singleton or a borrowed singleton, keeps this wrapper:
 	 * the root owns it. Every other lifecycle gets a new wrapper that the scope
 	 * owns.
+	 * @param value - The value that the scope received for the key, if any
 	 * @returns This wrapper, or a new ServiceWrapper instance for the scope
 	 * @throws {ContainerDisposedError} If the container of this wrapper is disposed
 	 */
-	createScope(): ServiceWrapper {
+	createScope(value?: unknown): ServiceWrapper {
 		if (!this._lifecycle) {
 			throw new ContainerDisposedError();
 		}
 
-		const lifecycle = this._lifecycle.createScope();
+		const lifecycle = this._lifecycle.createScope(value);
 		return lifecycle === this._lifecycle
 			? this
 			: new ServiceWrapper(
@@ -250,6 +251,11 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 	 */
 	getLifetime(): ServiceLifetime {
 		return this._lifetime;
+	}
+
+	/** True for a declared scope value, which each scope receives from its caller. */
+	isScopeValue(): boolean {
+		return this._lifetime === "scoped" && this._valueOwnership === "borrowed";
 	}
 
 	/** Returns true only when this wrapper owns one local singleton value. */

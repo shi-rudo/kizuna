@@ -15,6 +15,7 @@ import {
 	type DisposalFailure,
 	DisposalInProgressError,
 	type DisposalOperation,
+	InvalidScopeValuesError,
 	InvalidServiceKeyError,
 	type RegistrationKind,
 	RegistrationKindError,
@@ -31,7 +32,10 @@ import {
 	isStartingCleanup,
 	watchAbort,
 } from "../core/services/disposal-order.js";
-import { observeDiscardedPromise } from "../core/services/promise-value.js";
+import {
+	isLazyThenable,
+	observeDiscardedPromise,
+} from "../core/services/promise-value.js";
 import {
 	beginResolution,
 	endResolution,
@@ -40,6 +44,7 @@ import {
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
 	RootOwnership,
+	type ScopeValues,
 	type ServiceOwnership,
 } from "../core/services/service-ownership.js";
 import {
@@ -55,8 +60,10 @@ import {
 	type BorrowedSingletonReference,
 	borrowableSourceCapability,
 } from "./borrowed-singleton-capability.js";
+import { isPlainObject } from "./build-options.js";
 import type {
 	DisposeAsyncOptions,
+	ScopeArguments,
 	ServiceContainer,
 } from "./contracts/interfaces.js";
 import type {
@@ -341,7 +348,12 @@ export class Container<TRegistry extends ServiceRegistry>
 					? this.catalog.observe(key, () => this.track(key, service))
 					: this.track(key, service);
 			if (this.creating.length > 0) {
-				if (service.getLifetime() !== "transient") {
+				// A creation awaits the thenables that it resolved. A scope value can
+				// be a query, which would start then.
+				if (
+					service.getLifetime() !== "transient" &&
+					!(service.isScopeValue() && isLazyThenable(value))
+				) {
 					this.catalog.resolvedValue(value, this.ownership.held);
 				}
 			} else if (this.catalog.transientObserved) {
@@ -362,8 +374,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	private track(key: string, service: ServiceWrapper): unknown {
 		if (
-			(this.owner || this.scopeRequired) &&
-			service.getLifetime() === "scoped"
+			service.getLifetime() === "scoped" &&
+			(this.owner ||
+				this.scopeRequired ||
+				(this.kind === "root" && service.isScopeValue()))
 		) {
 			throw this.scopedRejection([...this._resolution.path, key]);
 		}
@@ -480,13 +494,16 @@ export class Container<TRegistry extends ServiceRegistry>
 		return group;
 	}
 
-	startScope(): ServiceContainer<TRegistry> {
+	startScope(
+		...[options]: ScopeArguments<TRegistry>
+	): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
 		this.ensureRootOpen();
+		const values = this.scopeValuesFrom(options?.values);
 
 		const scope = new Container<TRegistry>(
 			this.catalog,
-			this.ownership.forNewScope(),
+			this.ownership.forNewScope(values),
 			{
 				kind: "scope",
 				diagnostics: this.diagnostics,
@@ -498,10 +515,32 @@ export class Container<TRegistry extends ServiceRegistry>
 		return scope;
 	}
 
+	/**
+	 * Copies the values of a new scope, so a later change does not reach it.
+	 * @throws {InvalidScopeValuesError} If a key is missing or not declared
+	 */
+	private scopeValuesFrom(values: unknown): ScopeValues | undefined {
+		if (values === undefined && this.catalog.scopeValues.length === 0) {
+			return undefined;
+		}
+		const valid = values === undefined || isPlainObject(values);
+		const given = new Map(valid ? Object.entries(values ?? {}) : []);
+		const declared = this.catalog.scopeValues.map((service) =>
+			service.getName(),
+		);
+		const missing = declared.filter((key) => !given.has(key));
+		const unknown = [...given.keys()].filter((key) => !declared.includes(key));
+		if (!valid || missing.length > 0 || unknown.length > 0) {
+			throw new InvalidScopeValuesError(missing, unknown);
+		}
+		return given;
+	}
+
 	async runInScope<T>(
 		work: (scope: ServiceContainer<TRegistry>) => T,
+		...options: ScopeArguments<TRegistry>
 	): Promise<Awaited<T>> {
-		const scope = this.startScope();
+		const scope = this.startScope(...options);
 		let result: Awaited<T>;
 		try {
 			result = await work(scope);

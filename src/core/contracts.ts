@@ -84,7 +84,8 @@ export interface ServiceLifecycle {
 		source: InstanceSource<TResolver>,
 		resolver: TResolver,
 	): T;
-	createScope(): ServiceLifecycle;
+	/** `value` is what the scope received for the key, for a declared scope value. */
+	createScope(value?: unknown): ServiceLifecycle;
 	/**
 	 * Stops new resolutions before the owning container starts its cleanup.
 	 * The mode tells a lifecycle how to clean up a value that a running factory

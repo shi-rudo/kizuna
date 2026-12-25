@@ -29,28 +29,6 @@ import type { ValueFactory } from "./lifecycle-factory.js";
  * - User context services
  * - Request-specific configuration
  * - Services that maintain state during a workflow
- *
- * @example
- * ```typescript
- * // Register a scoped service
- * builder.registerScoped('UserContext', UserContext);
- *
- * // Within the same scope - same instance
- * const scope1 = container.startScope();
- * const ctx1a = scope1.get('UserContext');
- * const ctx1b = scope1.get('UserContext');
- * console.log(ctx1a === ctx1b); // true
- *
- * // Different scope - different instance
- * const scope2 = container.startScope();
- * const ctx2 = scope2.get('UserContext');
- * console.log(ctx1a === ctx2); // false
- *
- * // Clean up when done
- * scope1.dispose(); // ctx1a/ctx1b are disposed
- * scope2.dispose(); // ctx2 is disposed
- * ```
- *
  * @implements {ServiceLifecycle}
  */
 export class ScopedLifecycle implements ConfigurableServiceLifecycle {
@@ -75,12 +53,6 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
 	 * @throws {Error} If the factory is not a function
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new ScopedLifecycle();
-	 * lifecycle.setFactory((userId) => new UserContext(userId));
-	 * ```
 	 */
 	public setFactory(factory: ValueFactory): void {
 		this._cache.setFactory(factory);
@@ -122,25 +94,6 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 * @returns {ScopedLifecycle} A new ScopedLifecycle instance for the new scope
 	 * @throws {Error} If this scope has been disposed
 	 * @throws {Error} If no factory is available to copy to the new scope
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new ScopedLifecycle();
-	 * lifecycle.setFactory(() => new RequestContext());
-	 *
-	 * // Create the first instance in the original scope
-	 * const ctx1 = lifecycle.getInstance(request);
-	 *
-	 * // Create a new scope - independent of the original
-	 * const newScope = lifecycle.createScope();
-	 * const ctx2 = newScope.getInstance(request);
-	 *
-	 * console.log(ctx1 === ctx2); // false - different instances
-	 *
-	 * // But within the same scope, instances are reused
-	 * const ctx3 = newScope.getInstance(request);
-	 * console.log(ctx2 === ctx3); // true - same scope, same instance
-	 * ```
 	 */
 	public createScope(): ScopedLifecycle {
 		const factory = this._cache.factoryForNewScope();
@@ -169,23 +122,6 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * After disposal, this scope cannot be used to create new instances or
 	 * create new scopes.
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new ScopedLifecycle();
-	 * lifecycle.setFactory(() => new DatabaseTransaction());
-	 *
-	 * const transaction = lifecycle.getInstance(request);
-	 *
-	 * // Clean up when the scope is done
-	 * lifecycle.dispose();
-	 *
-	 * // The scope is now disposed and cannot be used
-	 * console.log(lifecycle.isDisposed); // true
-	 *
-	 * // This would throw an error
-	 * // lifecycle.getInstance(request); // Error: Cannot resolve from a disposed scoped lifecycle
-	 * ```
 	 */
 	public dispose(): void {
 		this._cache.dispose();
@@ -207,22 +143,6 @@ export class ScopedLifecycle implements ConfigurableServiceLifecycle {
 	 * prevent their accidental reuse.
 	 *
 	 * @returns {boolean} True if the scope has been disposed, false otherwise
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new ScopedLifecycle();
-	 * console.log(lifecycle.isDisposed); // false
-	 *
-	 * lifecycle.dispose();
-	 * console.log(lifecycle.isDisposed); // true
-	 *
-	 * // Trying to use disposed scope throws error
-	 * try {
-	 *   lifecycle.getInstance(request);
-	 * } catch (error) {
-	 *   console.log(error.message); // "Cannot resolve from a disposed scoped lifecycle"
-	 * }
-	 * ```
 	 */
 	public get isDisposed(): boolean {
 		return this._cache.isDisposed;

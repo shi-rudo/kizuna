@@ -72,6 +72,32 @@ export interface MultiRegistration<T> {
 	readonly [multiRegistrationBrand]: T;
 }
 
+declare const scopeValuesBrand: unique symbol;
+
+/**
+ * Adds a declared scope value to a registry: the service under its key, and
+ * its type for the `values` option of `startScope()`. A registry with several
+ * scope values is the intersection of these types.
+ * @internal
+ */
+export type DeclaredScopeValue<K extends string, T> = Record<K, T> & {
+	readonly [scopeValuesBrand]: Record<K, T>;
+};
+
+/** The values that a scope of a registry needs. @internal */
+export type ScopeValuesOf<TRegistry> = TRegistry extends {
+	readonly [scopeValuesBrand]: infer TValues;
+}
+	? { readonly [K in keyof TValues]: TValues[K] }
+	: {};
+
+/** The scope values of a registry, to add them to another one. @internal */
+export type ScopeValuesEntry<TRegistry> = TRegistry extends {
+	readonly [scopeValuesBrand]: infer TValues;
+}
+	? { readonly [scopeValuesBrand]: TValues }
+	: unknown;
+
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
 /**

@@ -377,7 +377,8 @@ new ContainerBuilder()
   .registerSingletonInterface(Database, PostgresDatabase, ['logger'])
   .registerSingletonFactory('config', () => ({ port: 3000 }))
 
-// Scopes are read-only — use scoped factories for per-request values
+// Scopes are read-only: use a scoped factory for a value that the scope creates,
+// and declareScopeValue() for a value that the caller passes to startScope()
 new ContainerBuilder()
   .registerScopedFactory('requestId', () => crypto.randomUUID())
 ```

@@ -1,0 +1,137 @@
+import { expectTypeOf, test } from "vitest";
+import {
+	ContainerBuilder,
+	type InterfaceToken,
+	interfaceToken,
+	type RootServiceContainer,
+	type ScopeOptions,
+	type ServiceContainer,
+} from "../src/api/index.js";
+
+interface Request {
+	readonly url: string;
+}
+interface Logger {
+	log(message: string): void;
+}
+declare const currentRequest: Request;
+declare const sharedLogger: Logger;
+
+const CurrentRequest = interfaceToken<Request>()("request");
+const Tenant = interfaceToken<string>()("tenant");
+
+class Handler {
+	constructor(
+		readonly request: Request,
+		readonly logger: Logger,
+	) {}
+}
+
+const builder = () =>
+	new ContainerBuilder()
+		.registerSingletonFactory("logger", () => sharedLogger)
+		.declareScopeValue(CurrentRequest)
+		.registerScoped("handler", Handler, ["request", "logger"])
+		.registerScopedFactory("url", ["request"], (current) => current.url)
+		.addSingletonFactory("plugins", () => sharedLogger)
+		.addSingletonFactory("plugins", () => 1);
+
+test("a declared scope value is a typed service", () => {
+	const scope = builder()
+		.build()
+		.startScope({ values: { request: currentRequest } });
+
+	expectTypeOf(scope.get("request")).toEqualTypeOf<Request>();
+	expectTypeOf(scope.get(CurrentRequest)).toEqualTypeOf<Request>();
+	expectTypeOf(scope.get("url")).toEqualTypeOf<string>();
+	expectTypeOf(scope.get("handler")).toEqualTypeOf<Handler>();
+});
+
+test("startScope() and runInScope() need each declared value", () => {
+	const root = builder().build();
+
+	expectTypeOf(
+		root.runInScope(async (scope) => scope.get("url"), {
+			values: { request: currentRequest },
+		}),
+	).toEqualTypeOf<Promise<string>>();
+	// @ts-expect-error The scope needs a value for "request".
+	root.startScope();
+	// @ts-expect-error The scope needs a value for "request".
+	root.startScope({ values: {} });
+	// @ts-expect-error The value has another type.
+	root.startScope({ values: { request: 1 } });
+	root.startScope({
+		// @ts-expect-error No scope value has the key "reqest".
+		values: { request: currentRequest, reqest: currentRequest },
+	});
+	// @ts-expect-error The scope needs a value for "request".
+	root.runInScope((scope) => scope.get("url"));
+	// @ts-expect-error A nested scope needs its own values.
+	root.startScope({ values: { request: currentRequest } }).startScope();
+});
+
+test("a container without declared values starts a scope as before", () => {
+	const root = new ContainerBuilder()
+		.registerScopedFactory("id", () => 1)
+		.build();
+
+	expectTypeOf(root.startScope().get("id")).toEqualTypeOf<number>();
+	expectTypeOf(root.runInScope((scope) => scope.get("id"))).toEqualTypeOf<
+		Promise<number>
+	>();
+});
+
+test("code that needs only a part of the registry still accepts it", () => {
+	const readsLogger = (container: ServiceContainer<{ logger: Logger }>) =>
+		container.get("logger");
+	const module = (above: ContainerBuilder<{ logger: Logger }>) =>
+		above.registerSingletonFactory("clock", () => 1);
+	const root = builder().include(module).build();
+
+	readsLogger(root);
+	readsLogger(root.startScope({ values: { request: currentRequest } }));
+	builder().registerScopedFactory("viaHelper", readsLogger);
+	const lent: RootServiceContainer<{ logger: Logger }> = root;
+	new ContainerBuilder().borrowSingletonFrom(lent, "logger");
+	const needsMore = (container: ServiceContainer<{ clock: number }>) =>
+		container;
+	// @ts-expect-error The container has no "clock".
+	needsMore(builder().build());
+	// @ts-expect-error The module keeps the values that the builder declared.
+	root.startScope();
+});
+
+test("a module can declare a scope value of its own", () => {
+	const tenants = (above: ContainerBuilder<{ logger: Logger }>) =>
+		above
+			.declareScopeValue(Tenant)
+			.registerScopedFactory("tenantUrl", ["tenant"], (tenant) => tenant);
+	const root = builder().include(tenants).build();
+
+	expectTypeOf(
+		root
+			.startScope({ values: { request: currentRequest, tenant: "a" } })
+			.get("tenantUrl"),
+	).toEqualTypeOf<string>();
+	// @ts-expect-error The scope needs the value of the module too.
+	root.startScope({ values: { request: currentRequest } });
+});
+
+test("a middleware can name the options of a container", () => {
+	const root = builder().build();
+	type Registry =
+		typeof root extends ServiceContainer<infer TRegistry> ? TRegistry : never;
+
+	expectTypeOf<ScopeOptions<Registry>["values"]>().toEqualTypeOf<{
+		readonly request: Request;
+	}>();
+});
+
+test("a declared key needs a token with one fixed key", () => {
+	const wide = "a" as InterfaceToken<Request, "a" | "b">;
+	// @ts-expect-error The call declares one key.
+	new ContainerBuilder().declareScopeValue(wide);
+	// @ts-expect-error A plain key has no type for the value.
+	new ContainerBuilder().declareScopeValue("request");
+});

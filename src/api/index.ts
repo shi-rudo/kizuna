@@ -68,6 +68,7 @@ export {
 	InvalidBuildOptionsError,
 	InvalidModuleError,
 	InvalidRegistrationError,
+	InvalidScopeValuesError,
 	InvalidServiceKeyError,
 	RegistrationConflictError,
 	RegistrationKindError,
@@ -90,6 +91,7 @@ export { ContainerBuilder } from "./container-builder.js";
 export type {
 	DisposeAsyncOptions,
 	RootServiceContainer,
+	ScopeOptions,
 	ServiceContainer,
 } from "./contracts/interfaces.js";
 export type { MultiRegistration } from "./contracts/types.js";

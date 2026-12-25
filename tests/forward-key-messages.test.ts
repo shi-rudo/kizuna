@@ -68,6 +68,15 @@ function expectations(): { texts: Map<number, string>; owner: number[] } {
 	return { texts, owner };
 }
 
+/**
+ * TypeScript 5.2 stops at the two registries when a module does not fit and
+ * does not name the property that is missing. Later versions name it.
+ */
+const inOldest = (text: string): string =>
+	/^Property '(database|query)' is missing$/.test(text)
+		? "is not assignable to type '{ logger: Logger; database: Database; }'"
+		: text;
+
 describe("the type error for a key that is not registered above its consumer", () => {
 	// TypeScript 7 checks the source. TypeScript 5.2, the oldest version that
 	// the package supports, and the pinned 5.9 and 6.0 releases check the built
@@ -93,7 +102,10 @@ describe("the type error for a key that is not registered above its consumer", (
 		}
 		const report = [...texts].map(([line, text]) => [
 			line,
-			found.get(line)?.includes(text) ?? false,
+			found
+				.get(line)
+				?.includes(compiler === "typescript-5.2" ? inOldest(text) : text) ??
+				false,
 		]);
 
 		expect({ report, unexpected, elsewhere }).toEqual({

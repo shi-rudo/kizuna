@@ -757,7 +757,26 @@ After `container.dispose()`, all calls to `get()`, `getAll()`, and `startScope()
 
 Do NOT try to add registrations to a scope. Scopes returned by `startScope()` are read-only containers. Methods like `registerInstance()` and `reset()` do not exist.
 
-For per-request values, use scoped factories:
+For data that the caller has, such as the request or the user, declare a scope
+value and pass it when the scope starts:
+
+```typescript
+const CurrentUser = interfaceToken<User>()('currentUser');
+
+const container = new ContainerBuilder()
+  .declareScopeValue(CurrentUser)
+  .registerScoped('orders', OrderService, ['currentUser'])
+  .build();
+
+const scope = container.startScope({ values: { currentUser: user } });
+await container.runInScope(work, { values: { currentUser: user } });
+```
+
+Each scope needs every declared value, also a nested scope. A missing or an
+undeclared key throws `InvalidScopeValuesError`. The caller owns the value:
+Kizuna never disposes it. A singleton cannot depend on it.
+
+For a value that the scope can create itself, use a scoped factory:
 
 ```typescript
 .registerScopedFactory('requestId', () => crypto.randomUUID())

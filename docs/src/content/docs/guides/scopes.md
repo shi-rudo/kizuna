@@ -59,6 +59,56 @@ stop running work: it closes the services that the work uses.
 [When to dispose](/kizuna/guides/disposal/#when-to-dispose) compares all ways to end a
 scope or a container.
 
+## Pass values to a scope
+
+A scope often needs data that exists only when the work starts, such as the current
+request, the signed-in user, or a tenant. Declare a key for it on the builder, and
+pass the value when you start the scope:
+
+```typescript
+interface User {
+  id: string;
+}
+
+class OrderService {
+  constructor(private readonly user: User) {}
+
+  owner() {
+    return this.user.id;
+  }
+}
+
+const CurrentUser = interfaceToken<User>()('currentUser');
+
+const container = new ContainerBuilder()
+  .declareScopeValue(CurrentUser)
+  .registerScoped('orders', OrderService, ['currentUser'])
+  .build();
+
+const scope = container.startScope({ values: { currentUser: { id: 'u1' } } });
+scope.get('orders').owner(); // 'u1'
+
+await container.runInScope((scope) => scope.get('orders').owner(), {
+  values: { currentUser: { id: 'u2' } },
+});
+```
+
+- **TypeScript checks the values.** A call without a declared value, or with a value of
+  another type, does not compile. At runtime, a missing key or a key that is not
+  declared throws an `InvalidScopeValuesError`, which lists all of them.
+- **The key is scoped.** Scoped and transient services can depend on it. `build()`
+  rejects a singleton that depends on it. The root container has no value, so it throws
+  a `ScopeRequiredError`, also with `rootScopedServices: 'allow'`.
+- **You own the value.** Kizuna never calls its `dispose()`, also when a scoped factory
+  returns the same object.
+- **Each scope needs its own values.** A scope that another scope starts does not
+  inherit them.
+
+A function that names only a part of the registry, for example
+`ServiceContainer<{ logger: Logger }>`, does not know the declared values. TypeScript
+then cannot report a missing value inside the function. The call throws the error at
+runtime.
+
 ## When to dispose a scope
 
 Dispose a scope only when nothing can still use its services. Never dispose a

@@ -709,6 +709,58 @@ stream stops when the client leaves. In Node.js, `.pipe(res)` does not do this. 
 Or read all data before the handler returns. The request wrappers below cover only
 handlers that finish their work before they return.
 
+#### Pass values to a scope
+
+A scope often needs data that exists only when the work starts, such as the current
+request, the signed-in user, or a tenant. Declare a key for it on the builder, and
+pass the value when you start the scope:
+
+```typescript
+interface User {
+  id: string;
+}
+
+class OrderService {
+  constructor(private readonly user: User) {}
+
+  owner() {
+    return this.user.id;
+  }
+}
+
+const CurrentUser = interfaceToken<User>()('currentUser');
+
+const container = new ContainerBuilder()
+  .declareScopeValue(CurrentUser)
+  .registerScoped('orders', OrderService, ['currentUser'])
+  .build();
+
+const scope = container.startScope({ values: { currentUser: { id: 'u1' } } });
+scope.get('orders').owner(); // 'u1'
+
+await container.runInScope((scope) => scope.get('orders').owner(), {
+  values: { currentUser: { id: 'u2' } },
+});
+```
+
+- **TypeScript checks the values.** A call without a declared value, or with a value of
+  another type, does not compile. At runtime, a missing key or a key that is not
+  declared throws an `InvalidScopeValuesError`, which lists all of them.
+- **The key is scoped.** Scoped and transient services can depend on it. `build()`
+  rejects a singleton that depends on it. The root container has no value, so it throws
+  a `ScopeRequiredError`, also with `rootScopedServices: 'allow'`.
+- **You own the value.** Kizuna never calls its `dispose()`, also when a scoped factory
+  returns the same object.
+- **Each scope needs its own values.** A scope that another scope starts does not
+  inherit them.
+
+A function that names only a part of the registry, for example
+`ServiceContainer<{ logger: Logger }>`, does not know the declared values. TypeScript
+then cannot report a missing value inside the function. The call throws the error at
+runtime.
+
+#### Scoped services and the root container
+
 By default, the root container rejects a scoped service. These calls on the
 root throw a `ScopeRequiredError`:
 
@@ -1592,6 +1644,7 @@ The package root exports these runtime values:
 - `InvalidServiceKeyError`
 - `InvalidBuildOptionsError`
 - `InvalidRegistrationError`
+- `InvalidScopeValuesError`
 - `InvalidModuleError`
 - `SingletonBorrowError`
 
@@ -1599,6 +1652,7 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
+- `ScopeOptions`
 - `MultiRegistration`
 - `RegistrationKind`
 - `SingletonBorrowFailureReason`
@@ -1746,6 +1800,14 @@ Scopes and borrowers cannot lend a registration.
 The returned builder has the registry above and the new keys of the module.
 Read [Builder Modules](#-builder-modules).
 
+#### Scope Values
+
+```typescript
+.declareScopeValue<TToken>(token: TToken) // Each scope receives the value in startScope({ values })
+```
+
+Read [Pass values to a scope](#pass-values-to-a-scope).
+
 #### Container Management
 
 ```typescript
@@ -1772,8 +1834,9 @@ interface ServiceContainer<TRegistry> {
   get(token: typeof ServiceContainerToken): ServiceContainer<TRegistry>; // Get the current container
   // K: a key from add*(); TRegistry[K] is MultiRegistration<T>
   getAll<K extends keyof TRegistry>(key: K): T[];                        // Resolve all services of the key
-  startScope(): ServiceContainer<TRegistry>;                  // Create new scope
-  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
+  // options: required when the builder declared scope values
+  startScope(options?: ScopeOptions<TRegistry>): ServiceContainer<TRegistry>; // Create new scope
+  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T, options?: ScopeOptions<TRegistry>): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
   dispose(): void;                                            // Synchronous cleanup
   disposeAsync(options?: DisposeAsyncOptions): Promise<void>; // Await async cleanup; options.signal stops the wait
   [Symbol.dispose](): void;                                   // TC39 `using` syntax
@@ -1839,6 +1902,7 @@ text can change.
 | `InvalidServiceKeyError` | `INVALID_SERVICE_KEY` | `key` | a registration, dependency, or resolution key is not a valid string. Extends `TypeError` |
 | `InvalidBuildOptionsError` | `INVALID_BUILD_OPTIONS` | `option`, `value` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `maxAsyncDisposalConcurrency` that is not a positive integer<br>- a `diagnostics.listener` or `diagnostics.onListenerError` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` |
 | `InvalidRegistrationError` | `INVALID_REGISTRATION` | `serviceKey` | a factory registration has no factory function, or a constructor registration has no class. Or the dependency keys of a class are not in one array, or a call has more arguments after its key array than the factory. Extends `TypeError` |
+| `InvalidScopeValuesError` | `INVALID_SCOPE_VALUES` | `missing`, `unknown` | `startScope()` or `runInScope()` receives no value for a declared key, a key that is not declared, or `values` that are not an object. Extends `TypeError` |
 | `InvalidModuleError` | `INVALID_MODULE` | — | `include()` receives a module that is not a function, or a module that does not return the builder that it received. Extends `TypeError` |
 | `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `serviceKey`, `reason` | `borrowSingletonFrom()` cannot borrow the singleton |
 

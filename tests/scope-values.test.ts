@@ -1,0 +1,388 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	CaptiveDependencyError,
+	ContainerBuilder,
+	ContainerDisposedError,
+	ContainerValidationError,
+	InvalidScopeValuesError,
+	interfaceToken,
+	RegistrationConflictError,
+	ScopeRequiredError,
+} from "../src/api/index.js";
+import { unhandledRejectionsOf } from "./support/unhandled-rejections";
+
+interface Request {
+	readonly url: string;
+}
+
+const CurrentRequest = interfaceToken<Request>()("request");
+const Tenant = interfaceToken<string | undefined>()("tenant");
+
+class Handler {
+	constructor(readonly request: Request) {}
+}
+
+const build = () =>
+	new ContainerBuilder()
+		.declareScopeValue(CurrentRequest)
+		.registerScoped("handler", Handler, ["request"])
+		.registerTransientFactory("url", (scope) => scope.get("request").url)
+		.build();
+
+const captureError = (action: () => unknown): unknown => {
+	try {
+		action();
+	} catch (error) {
+		return error;
+	}
+	throw new Error("The action did not throw");
+};
+
+/** A caller without types, for the checks at runtime. */
+interface Untyped {
+	startScope(options?: unknown): { get(key: string): unknown };
+	runInScope(...args: unknown[]): Promise<unknown>;
+}
+const untyped = (container: unknown) => container as Untyped;
+
+describe("values that a scope receives", () => {
+	it("resolves to the value of the scope, directly and as a dependency", () => {
+		const request = { url: "/a" };
+		const scope = build().startScope({ values: { request } });
+
+		expect(scope.get("request")).toBe(request);
+		expect(scope.get(CurrentRequest)).toBe(request);
+		expect(scope.get("handler").request).toBe(request);
+		expect(scope.get("url")).toBe("/a");
+	});
+
+	it("keeps the values of concurrent scopes apart", () => {
+		const container = build();
+		const first = container.startScope({ values: { request: { url: "/1" } } });
+		const second = container.startScope({ values: { request: { url: "/2" } } });
+
+		expect(second.get("url")).toBe("/2");
+		expect(first.get("url")).toBe("/1");
+	});
+
+	it("reads the values when the scope starts", () => {
+		const values = { request: { url: "/before" } };
+		const scope = build().startScope({ values });
+		values.request = { url: "/after" };
+
+		expect(scope.get("url")).toBe("/before");
+	});
+
+	it("gives runInScope() the values before the work", async () => {
+		const url = await build().runInScope(
+			async (scope) => scope.get("handler").request.url,
+			{ values: { request: { url: "/run" } } },
+		);
+
+		expect(url).toBe("/run");
+	});
+
+	it("accepts undefined and null as given values", () => {
+		const container = new ContainerBuilder().declareScopeValue(Tenant).build();
+
+		expect(
+			container.startScope({ values: { tenant: undefined } }).get("tenant"),
+		).toBeUndefined();
+		expect(
+			untyped(container)
+				.startScope({ values: { tenant: null } })
+				.get("tenant"),
+		).toBeNull();
+	});
+
+	it("needs its own values in a nested scope", () => {
+		const scope = build().startScope({ values: { request: { url: "/a" } } });
+
+		expect(() => untyped(scope).startScope()).toThrow(InvalidScopeValuesError);
+		expect(
+			scope.startScope({ values: { request: { url: "/b" } } }).get("url"),
+		).toBe("/b");
+	});
+
+	it("reaches a scope that a singleton starts through its resolver", () => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(CurrentRequest)
+			.registerSingletonFactory(
+				"jobs",
+				(root) => (url: string) =>
+					root.startScope({ values: { request: { url } } }).get("request").url,
+			)
+			.build();
+
+		expect(container.get("jobs")("/job")).toBe("/job");
+	});
+});
+
+describe("invalid scope values", () => {
+	const twoValues = () =>
+		untyped(
+			new ContainerBuilder()
+				.declareScopeValue(CurrentRequest)
+				.declareScopeValue(Tenant)
+				.build(),
+		);
+
+	it("reports every missing value and every unknown key at once", () => {
+		const error = captureError(() =>
+			twoValues().startScope({ values: { reqest: {}, tenant: "a" } }),
+		);
+
+		expect(error).toBeInstanceOf(InvalidScopeValuesError);
+		expect(error).toBeInstanceOf(TypeError);
+		expect(error).toMatchObject({
+			name: "InvalidScopeValuesError",
+			code: "INVALID_SCOPE_VALUES",
+			missing: ["request"],
+			unknown: ["reqest"],
+		});
+	});
+
+	it.each([
+		undefined,
+		{},
+		{ values: undefined },
+	])("reports the missing values of %j", (options) => {
+		expect(captureError(() => twoValues().startScope(options))).toMatchObject({
+			missing: ["request", "tenant"],
+			unknown: [],
+		});
+	});
+
+	it.each([
+		null,
+		"request",
+		42,
+		["request"],
+	])("rejects %j as the values", (values) => {
+		const container = untyped(new ContainerBuilder().build());
+
+		expect(() => container.startScope({ values })).toThrow(
+			InvalidScopeValuesError,
+		);
+	});
+
+	it("does not take a value from the prototype", () => {
+		const container = untyped(build());
+
+		expect(
+			captureError(() =>
+				container.startScope({ values: Object.create({ request: {} }) }),
+			),
+		).toMatchObject({ missing: ["request"] });
+	});
+
+	it("rejects the key of a registration as unknown", () => {
+		expect(
+			captureError(() =>
+				untyped(build()).startScope({
+					values: { request: { url: "/" }, handler: {} },
+				}),
+			),
+		).toMatchObject({ missing: [], unknown: ["handler"] });
+	});
+
+	it("rejects the Promise of runInScope() without running the work", async () => {
+		const work = vi.fn();
+
+		await expect(untyped(build()).runInScope(work)).rejects.toThrow(
+			InvalidScopeValuesError,
+		);
+		expect(work).not.toHaveBeenCalled();
+	});
+
+	it("starts a scope without options when nothing is declared", async () => {
+		const container = new ContainerBuilder().build();
+
+		expect(() => container.startScope()).not.toThrow();
+		expect(() => container.startScope({ values: {} })).not.toThrow();
+		await expect(container.runInScope(() => 1, {})).resolves.toBe(1);
+	});
+});
+
+describe("a declared scope value outside a scope", () => {
+	it.each([
+		"reject",
+		"allow",
+	] as const)("is not available on the root with rootScopedServices '%s'", (rootScopedServices) => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(CurrentRequest)
+			.registerTransientFactory("url", (scope) => scope.get("request").url)
+			.build({ rootScopedServices });
+
+		const error = captureError(() => container.get("url"));
+
+		expect(error).toBeInstanceOf(ScopeRequiredError);
+		expect(error).toMatchObject({ path: ["url", "request"] });
+	});
+
+	it("is a captive dependency of a singleton", () => {
+		const builder = () =>
+			new ContainerBuilder()
+				.declareScopeValue(CurrentRequest)
+				.registerSingleton("handler", Handler, ["request"]);
+
+		expect(captureError(() => builder().build())).toMatchObject({
+			constructor: ContainerValidationError,
+			issues: [{ code: "CAPTIVE_DEPENDENCY", dependencyKey: "request" }],
+		});
+		const scope = builder()
+			.build({ validation: "deferred" })
+			.startScope({ values: { request: { url: "/" } } });
+		expect(() => scope.get("handler")).toThrow(CaptiveDependencyError);
+	});
+
+	it("shares the key space of the registrations", () => {
+		expect(() =>
+			new ContainerBuilder()
+				.registerSingletonFactory("request", () => 1)
+				.declareScopeValue(CurrentRequest as never),
+		).toThrow(RegistrationConflictError);
+		expect(() =>
+			new ContainerBuilder()
+				.declareScopeValue(CurrentRequest)
+				.addSingletonFactory("request" as never, () => 1),
+		).toThrow(RegistrationConflictError);
+	});
+});
+
+describe("the owner of a scope value", () => {
+	const resource = () => ({ dispose: vi.fn(), [Symbol.asyncDispose]: vi.fn() });
+	type Resource = ReturnType<typeof resource>;
+	const Connection = interfaceToken<Resource>()("connection");
+	const Context = interfaceToken<{ connection: Resource }>()("context");
+	const Pending = interfaceToken<Promise<Resource>>()("pending");
+
+	const expectNoCleanup = (value: Resource) => {
+		expect(value.dispose).not.toHaveBeenCalled();
+		expect(value[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	};
+
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("stays the caller with %s()", async (method) => {
+		const connection = resource();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("alias", ["connection"], (value) => value)
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		expect(scope.get("alias")).toBe(connection);
+
+		await scope[method]();
+		await container[method]();
+
+		expectNoCleanup(connection);
+	});
+
+	it("stays the caller when a factory reaches the value another way", async () => {
+		const connection = resource();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.declareScopeValue(Context)
+			.registerScopedFactory("db", ["context"], (context) => context.connection)
+			.build();
+		const scope = container.startScope({
+			values: { connection, context: { connection } },
+		});
+		expect(scope.get("db")).toBe(connection);
+
+		await scope.disposeAsync();
+
+		expectNoCleanup(connection);
+	});
+
+	it("stays the caller for what a Promise value settles to", async () => {
+		const connection = resource();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Pending)
+			.registerScopedFactory("db", ["pending"], async (value) => await value)
+			.build();
+		const scope = container.startScope({
+			values: { pending: Promise.resolve(connection) },
+		});
+		expect(await scope.get("db")).toBe(connection);
+
+		await scope.disposeAsync();
+
+		expectNoCleanup(connection);
+	});
+
+	it("does not start a lazy thenable, such as a query", async () => {
+		const start = vi.fn();
+		// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+		const query = { then: start };
+		const scope = untyped(
+			new ContainerBuilder().declareScopeValue(Pending).build(),
+		).startScope({ values: { pending: query } });
+		expect(scope.get("pending")).toBe(query);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it("does not start a lazy thenable for an async factory that depends on it", async () => {
+		const start = vi.fn();
+		// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+		const pending = { then: start } as unknown as Promise<Resource>;
+		const scope = new ContainerBuilder()
+			.declareScopeValue(Pending)
+			.registerScopedFactory("report", ["pending"], async () => "ready")
+			.build()
+			.startScope({ values: { pending } });
+
+		await expect(scope.get("report")).resolves.toBe("ready");
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["nothing reads", () => {}],
+		[
+			"only a lookup reads",
+			(scope: { get(key: "pending"): unknown }) => {
+				scope.get("pending");
+			},
+		],
+	])("leaves the rejection of a Promise that %s visible to the runtime", async (_name, use) => {
+		const failure = new Error("unavailable");
+		const container = new ContainerBuilder().declareScopeValue(Pending).build();
+
+		const unhandled = await unhandledRejectionsOf(() => {
+			use(
+				container.startScope({ values: { pending: Promise.reject(failure) } }),
+			);
+		});
+
+		expect(unhandled).toEqual([failure]);
+	});
+
+	it("cannot resolve the value after the disposal of the scope", () => {
+		const scope = build().startScope({ values: { request: { url: "/" } } });
+		scope.dispose();
+
+		expect(() => scope.get("request")).toThrow(ContainerDisposedError);
+	});
+
+	it("can use the value while its scope is cleaned up", async () => {
+		const seen: string[] = [];
+		const container = new ContainerBuilder()
+			.declareScopeValue(CurrentRequest)
+			.registerScopedFactory("audit", ["request"], (request) => ({
+				dispose: () => {
+					seen.push(request.url);
+				},
+			}))
+			.build();
+
+		await container.runInScope((scope) => void scope.get("audit"), {
+			values: { request: { url: "/end" } },
+		});
+
+		expect(seen).toEqual(["/end"]);
+	});
+});

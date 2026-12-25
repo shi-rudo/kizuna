@@ -1,0 +1,64 @@
+# ADR-019: Declared Scope Values
+
+## Status
+
+Accepted. Extends the scopes of ADR-006 and `runInScope()` of ADR-018.
+
+## Context
+
+A scope often stands for one request. Its services need the request, the user, or the
+tenant. Before this decision, a scope could not receive a value. Applications used a
+mutable scoped holder and filled it after `startScope()`, or async context storage. The
+compiler and `build()` could not tell whether the value was there.
+
+## Decision
+
+The builder declares the key and its type. The scope receives the value when it starts:
+
+```typescript
+const CurrentUser = interfaceToken<User>()('currentUser');
+
+const container = new ContainerBuilder().declareScopeValue(CurrentUser).build();
+
+container.startScope({ values: { currentUser: user } });
+container.runInScope(work, { values: { currentUser: user } });
+```
+
+- The key is a registration with the lifetime `scoped`. Validation, captive dependency
+  checks, and key conflicts work as for each other key.
+- A scope must receive exactly the declared keys. A missing or an unknown key throws an
+  `InvalidScopeValuesError` when the scope starts, not at the first lookup.
+- The scope copies the values when it starts.
+- The caller owns the values. The container holds them like a borrowed singleton and
+  never cleans them up.
+- A nested scope does not inherit values, because scopes are independent (ADR-006).
+- The root has no value. It throws a `ScopeRequiredError`, also when
+  `rootScopedServices` is `allow`.
+
+`startScope()` and `runInScope()` take an options object, as `build()` and
+`disposeAsync()` do. More options can follow without a breaking change.
+
+## Alternatives
+
+- **A second type parameter for the values:** each function or module that names only a
+  part of the registry would stop to compile with a container that declares a value,
+  also when it never starts a scope.
+- **An optional argument in the types:** a forgotten value would then show only at
+  runtime.
+- **A method such as `scope.set(key, value)`:** a service could resolve the key before
+  the call, and the value could change while services hold the old one.
+- **Inherited values in nested scopes:** a nested scope could then read data that its
+  code does not name. Inheritance can follow later without a breaking change.
+
+## Consequences
+
+- The registry type carries the declared values. A function that names only a part of the
+  registry does not see them, so a missing value inside it is a runtime error.
+- `ServiceContainer` and `ContainerBuilder` have a type-only property `~registry`.
+  TypeScript compares registries through it. It keeps the error for a missing key exact.
+- The scope never awaits a value: that would hide a rejection, or start a lazy query. One
+  case remains. If an `async` scoped factory resolves a Promise value, the scope observes
+  that Promise to find out who owns the result. A rejection that the factory ignores then
+  stays silent.
+- TypeScript 5.2 names both registries in the error for a module that does not fit, but
+  not the missing key. Later versions name the key.

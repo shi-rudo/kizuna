@@ -51,6 +51,8 @@ export class ServiceCatalog {
 	readonly order: readonly ServiceWrapper[];
 	/** The keys with multiple registrations whose services are all singletons. */
 	readonly singletonKeys: ReadonlySet<string>;
+	/** The registrations of the declared scope values. */
+	readonly scopeValues: readonly ServiceWrapper[];
 	private indices: ReadonlyMap<object, number> | undefined;
 	private plan: DisposalPlan | undefined;
 	/** The plans of scopes whose own lookups the shared plan dropped, by those lookups. */
@@ -118,6 +120,9 @@ export class ServiceCatalog {
 		this.singles = this.singleMap;
 		this.groups = this.groupMap;
 		this.order = this.registrations;
+		this.scopeValues = registrationOrder.filter((service) =>
+			service.isScopeValue(),
+		);
 		this.singletonKeys = new Set(
 			[...this.groupMap]
 				.filter(([, services]) =>

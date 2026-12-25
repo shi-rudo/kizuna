@@ -285,6 +285,27 @@ export class InvalidRegistrationError extends TypeError {
 	}
 }
 
+/**
+ * `startScope()` or `runInScope()` received values that do not fit the
+ * declared scope values. It names every key that does not fit.
+ */
+export class InvalidScopeValuesError extends TypeError {
+	public readonly code = "INVALID_SCOPE_VALUES" as const;
+	/** The declared keys without a value. */
+	public readonly missing: readonly string[];
+	/** The given keys that `declareScopeValue()` did not declare. */
+	public readonly unknown: readonly string[];
+
+	constructor(missing: readonly string[], unknown: readonly string[]) {
+		super(
+			`The scope values must be an object with exactly the declared keys. Missing: [${missing}]. Not declared: [${unknown}].`,
+		);
+		this.name = "InvalidScopeValuesError";
+		this.missing = missing;
+		this.unknown = unknown;
+	}
+}
+
 /** `include()` received a module that is not a function or did not return its builder. */
 export class InvalidModuleError extends TypeError {
 	public readonly code = "INVALID_MODULE" as const;

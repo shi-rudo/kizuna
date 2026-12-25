@@ -3,6 +3,7 @@ import {
 	ignoreUnawaitedFailure,
 	isConstructed,
 	isObjectLike,
+	isPromiseLike,
 	sharedByCopies,
 } from "./async-dispose.js";
 import { received } from "./resolution-log.js";
@@ -22,6 +23,11 @@ export function receivedTransient(value: unknown): void {
 		return;
 	}
 	received(() => observeDiscardedPromise(value));
+}
+
+/** True for a thenable that is no Promise: its `then` can start work. @internal */
+export function isLazyThenable(value: unknown): boolean {
+	return isPromiseLike(value) && !looksLikePromise(value);
 }
 
 /** A value that resists the inspection counts as no Promise. */
