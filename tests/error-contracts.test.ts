@@ -45,7 +45,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "SERVICE_NOT_REGISTERED",
 			name: "ServiceNotRegisteredError",
-			key: "missing",
+			serviceKey: "missing",
 		});
 	});
 
@@ -57,7 +57,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(ServiceNotRegisteredError);
 		expect(error).toMatchObject({
 			code: "SERVICE_NOT_REGISTERED",
-			key: "missing",
+			serviceKey: "missing",
 		});
 	});
 
@@ -72,7 +72,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "REGISTRATION_KIND_MISMATCH",
 			name: "RegistrationKindError",
-			key: "plugins",
+			serviceKey: "plugins",
 			registrationKind: "multi",
 		});
 	});
@@ -87,7 +87,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(RegistrationKindError);
 		expect(error).toMatchObject({
 			code: "REGISTRATION_KIND_MISMATCH",
-			key: "logger",
+			serviceKey: "logger",
 			registrationKind: "single",
 		});
 	});
@@ -106,7 +106,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "SERVICE_RESOLUTION_FAILED",
 			name: "ServiceResolutionError",
-			key: "broken",
+			serviceKey: "broken",
 		});
 		expect((error as ServiceResolutionError).cause).toBe(failure);
 	});
@@ -124,7 +124,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(ServiceResolutionError);
 		expect(error).toMatchObject({
 			code: "SERVICE_RESOLUTION_FAILED",
-			key: "plugins",
+			serviceKey: "plugins",
 		});
 		expect((error as ServiceResolutionError).cause).toBe(failure);
 	});
@@ -140,12 +140,12 @@ describe("resolution error contracts", () => {
 		const error = captureError(() => container.get("consumer"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "consumer" });
+		expect(error).toMatchObject({ serviceKey: "consumer" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ServiceNotRegisteredError,
 		);
 		expect((error as ServiceResolutionError).cause).toMatchObject({
-			key: "logger",
+			serviceKey: "logger",
 		});
 	});
 
@@ -174,7 +174,7 @@ describe("resolution error contracts", () => {
 		const error = captureError(() => scope.get("logger"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "logger" });
+		expect(error).toMatchObject({ serviceKey: "logger" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ContainerDisposedError,
 		);
@@ -195,7 +195,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "CIRCULAR_DEPENDENCY",
 			name: "CircularDependencyError",
-			chain: ["a", "a"],
+			path: ["a", "a"],
 		});
 	});
 
@@ -211,7 +211,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "CAPTIVE_DEPENDENCY",
 			name: "CaptiveDependencyError",
-			chain: ["consumer", "context"],
+			path: ["consumer", "context"],
 		});
 	});
 
@@ -257,7 +257,7 @@ describe("registration error contracts", () => {
 		expect(error).toMatchObject({
 			code: "REGISTRATION_CONFLICT",
 			name: "RegistrationConflictError",
-			key: "logger",
+			serviceKey: "logger",
 			existingKind: "single",
 			requestedKind: "single",
 		});
@@ -272,7 +272,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(RegistrationConflictError);
 		expect(error).toMatchObject({
-			key: "logger",
+			serviceKey: "logger",
 			existingKind: "single",
 			requestedKind: "multi",
 		});
@@ -287,7 +287,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(RegistrationConflictError);
 		expect(error).toMatchObject({
-			key: "plugins",
+			serviceKey: "plugins",
 			existingKind: "multi",
 			requestedKind: "single",
 		});
@@ -355,7 +355,7 @@ describe("registration error contracts", () => {
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
 			name: "InvalidRegistrationError",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -366,7 +366,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -377,7 +377,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -388,7 +388,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -399,7 +399,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -410,7 +410,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -593,7 +593,7 @@ describe("singleton borrowing error contracts", () => {
 		expect(error).toMatchObject({
 			code: "SINGLETON_BORROW_FAILED",
 			name: "SingletonBorrowError",
-			key,
+			serviceKey: key,
 			reason,
 		});
 	};

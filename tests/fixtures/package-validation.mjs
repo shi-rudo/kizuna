@@ -70,7 +70,7 @@ try {
 	if (!(error instanceof CircularDependencyError)) {
 		throw error;
 	}
-	if (error.chain.join(" -> ") !== "left -> right -> left") {
-		throw new Error(`The packed cycle error has the chain ${error.chain}`);
+	if (error.path.join(" -> ") !== "left -> right -> left") {
+		throw new Error(`The packed cycle error has the path ${error.path}`);
 	}
 }

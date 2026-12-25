@@ -137,7 +137,7 @@ describe("Circular dependency detection in deep resolution chains", () => {
 			}
 		})();
 
-		expect((error as CircularDependencyError).chain).toEqual([
+		expect((error as CircularDependencyError).path).toEqual([
 			...Array.from({ length: depth }, (_, index) => `node-${index}`),
 			target,
 		]);
@@ -155,7 +155,7 @@ describe("Circular dependency detection in deep resolution chains", () => {
 		})();
 
 		expect(error).toBeInstanceOf(CircularDependencyError);
-		expect((error as CircularDependencyError).chain).toEqual([
+		expect((error as CircularDependencyError).path).toEqual([
 			...Array.from({ length: 20 }, (_, index) => `node-${index}`),
 			"node-0",
 		]);

@@ -180,7 +180,7 @@ if (error instanceof Error && error.message.startsWith('No service registered'))
 
 // After
 if (error instanceof ServiceNotRegisteredError) {
-  console.error(error.key);
+  console.error(error.serviceKey);
 }
 ```
 
