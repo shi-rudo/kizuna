@@ -24,7 +24,7 @@ describe("structured container validation", () => {
 				dependencyKey: "missing",
 				message: "Service 'consumer' depends on unregistered service 'missing'",
 				path: ["consumer", "missing"],
-				pathSegments: [{ key: "consumer" }, { key: "missing" }],
+				pathSegments: [{ serviceKey: "consumer" }, { serviceKey: "missing" }],
 				serviceKey: "consumer",
 			},
 		]);
@@ -40,7 +40,7 @@ describe("structured container validation", () => {
 			code: "MISSING_DEPENDENCY",
 			dependencyKey: "missing",
 			message: "Missing dependency",
-			pathSegments: [{ key: "consumer" }, { key: "missing" }],
+			pathSegments: [{ serviceKey: "consumer" }, { serviceKey: "missing" }],
 			serviceKey: "consumer",
 		});
 
@@ -98,7 +98,7 @@ describe("structured container validation", () => {
 				dependencyKey: "scoped",
 				message: expect.any(String),
 				path: ["captor", "scoped"],
-				pathSegments: [{ key: "captor" }, { key: "scoped" }],
+				pathSegments: [{ serviceKey: "captor" }, { serviceKey: "scoped" }],
 				serviceKey: "captor",
 			},
 			{
@@ -106,7 +106,11 @@ describe("structured container validation", () => {
 				dependencyKey: "first",
 				message: expect.any(String),
 				path: ["first", "second", "first"],
-				pathSegments: [{ key: "first" }, { key: "second" }, { key: "first" }],
+				pathSegments: [
+					{ serviceKey: "first" },
+					{ serviceKey: "second" },
+					{ serviceKey: "first" },
+				],
 				serviceKey: "first",
 			},
 		]);
@@ -123,14 +127,14 @@ describe("structured container validation", () => {
 				code: "DISPOSED_REGISTRATION",
 				message: expect.any(String),
 				path: ["leaf"],
-				pathSegments: [{ key: "leaf" }],
+				pathSegments: [{ serviceKey: "leaf" }],
 				serviceKey: "leaf",
 			},
 			{
 				code: "DISPOSED_REGISTRATION",
 				message: expect.any(String),
 				path: ["plugins"],
-				pathSegments: [{ key: "plugins", registrationIndex: 0 }],
+				pathSegments: [{ serviceKey: "plugins", registrationIndex: 0 }],
 				registrationIndex: 0,
 				serviceKey: "plugins",
 			},

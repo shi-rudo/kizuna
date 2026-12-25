@@ -119,7 +119,7 @@
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its path stay the same."
 		},
 		{
 			"mutator": "ArithmeticOperator",
@@ -131,7 +131,7 @@
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its path stay the same."
 		},
 		{
 			"mutator": "StringLiteral",
@@ -143,7 +143,7 @@
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its path stay the same."
 		}
 	]
 }

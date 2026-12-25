@@ -6,7 +6,7 @@ description: What stays stable between versions, and which changes a minor versi
 Kizuna follows [Semantic Versioning](https://semver.org). From version 1.0.0,
 a release that breaks one of these parts gets a new major version:
 
-- the values and types that the package root exports
+- the values and types that the package root exports, except as listed below
 - the documented behavior of the container and the builder
 - the `code` and the fields of each error, validation issue, and diagnostic event
 
@@ -18,7 +18,14 @@ These changes can come in a minor version. Prepare your code for them:
   of your own that implements the whole interface then does not compile until
   you add them. In tests, build a real container with replaced registrations
   instead.
-- **New fields.** An error, an issue, or an event can get more fields.
+- **New fields and values.** An error, an issue, or an event can get more fields, and
+  a field with fixed values, such as `reason`, can get a new value. If you use
+  `switch` on such a field, add a `default` branch.
+- **End of support for a Node.js version.** A minor version can drop a Node.js release
+  line that the Node.js project no longer maintains.
+
+A higher minimum version of TypeScript comes only with a new major version. So does the
+removal of an API: a minor version can mark it as deprecated first.
 
 These parts have no guarantee, and any version can change them:
 

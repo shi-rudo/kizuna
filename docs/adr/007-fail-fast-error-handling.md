@@ -36,7 +36,7 @@ if (issue.code === 'MISSING_DEPENDENCY') {
 }
 
 interface ValidationPathSegment {
-  readonly key: string;
+  readonly serviceKey: string;
   readonly registrationIndex?: number;
 }
 ```
