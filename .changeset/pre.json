@@ -42,6 +42,7 @@
     "docs-recipes",
     "docs-site",
     "export-service-lifetime",
+    "express-shutdown-load",
     "factory-key-array-tokens",
     "failed-resolution-transients",
     "forward-key-messages",
