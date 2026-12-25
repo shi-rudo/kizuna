@@ -30,16 +30,17 @@ export type RootScopedServices = (typeof rootScopedModes)[number];
 
 /**
  * A creation can check its result against the dependencies it resolved, each
- * with the held values of the container that resolved it (null for a value that
- * the creation itself lent to a scope), even
+ * with the held values of the container that resolved it, even
  * during shutdown, and against the values that its container holds. It reports
  * the registration that holds its value with `aliasOf`, also after the creation:
  * the consumers of the alias use the value, so they are cleaned before it.
+ * `creation` identifies the creation, to tell the values that it lent to a scope.
  */
 export type CreateInstance = (
-	resolved: ReadonlyMap<unknown, HeldValues | null>,
+	resolved: ReadonlyMap<unknown, HeldValues>,
 	held: HeldValues,
 	aliasOf: (registration: object) => void,
+	creation: object,
 ) => void;
 
 /**

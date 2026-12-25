@@ -73,6 +73,7 @@ export interface MultiRegistration<T> {
 }
 
 declare const scopeValuesBrand: unique symbol;
+declare const untypedBrand: unique symbol;
 
 /**
  * The part of a registry that holds the types of the declared scope values.
@@ -94,9 +95,14 @@ export interface ScopeValueDeclaration<TValues> {
 export type DeclaredScopeValue<K extends string, T> = Record<K, T> &
 	ScopeValueDeclaration<Readonly<Record<K, Exclude<T, PromiseLike<unknown>>>>>;
 
-/** The scope options without a declared value: `values` can only be empty. */
-interface EmptyScopeOptions {
-	readonly values?: { readonly [scopeValuesBrand]?: never };
+/** The `values` of a container without declared scope values: an empty object. */
+export interface NoDeclaredScopeValues {
+	readonly [scopeValuesBrand]?: never;
+}
+
+/** The scope options of a container without declared scope values. */
+export interface EmptyScopeOptions {
+	readonly values?: NoDeclaredScopeValues;
 }
 
 /**
@@ -111,6 +117,15 @@ interface EmptyScopeOptions {
 export type ScopeOptionsOf<TRegistry> = (TRegistry & {
 	readonly [scopeValuesBrand]: EmptyScopeOptions | void;
 })[typeof scopeValuesBrand];
+
+/**
+ * The options as a rest parameter. The second part is `never`, but `any` for the
+ * registry `any`. The parameter is then `any` too, and a call can leave it out.
+ * @internal
+ */
+export type ScopeArgumentsOf<TRegistry> =
+	| [options: ScopeOptionsOf<TRegistry>]
+	| (TRegistry & { readonly [untypedBrand]: never })[typeof untypedBrand];
 
 /** The scope values of a registry, to add them to another one. @internal */
 export type ScopeValuesEntry<TRegistry> =

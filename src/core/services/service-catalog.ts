@@ -17,26 +17,12 @@ type CollectStep = (level: Level) => void;
 interface Level {
 	/** The resolved keys, and the owner of an aliased value. */
 	readonly keys: Set<DependencyRef>;
-	/**
-	 * Each value with the held values of the container that resolved it, or null
-	 * for a value that the creation itself lent to a scope.
-	 */
-	readonly values: Map<unknown, HeldValues | null>;
+	/** Each value with the held values of the container that resolved it. */
+	readonly values: Map<unknown, HeldValues>;
 	/** The service that is created; none for a step. */
 	readonly owner?: ServiceWrapper;
 	/** True for a transient creation, which passes its keys on. */
 	readonly carries?: boolean;
-}
-
-/** The first record of a value counts when one of the two is a loan. */
-function addValue(
-	{ values }: Level,
-	value: unknown,
-	held: HeldValues | null,
-): void {
-	if (!values.has(value) || (held && values.get(value))) {
-		values.set(value, held);
-	}
 }
 
 /**
@@ -414,7 +400,7 @@ export class ServiceCatalog {
 			outer.keys.add(key);
 		}
 		for (const [value, held] of level.values) {
-			addValue(outer, value, held);
+			outer.values.set(value, held);
 		}
 		return outer;
 	}
@@ -424,19 +410,23 @@ export class ServiceCatalog {
 	 * running creation resolved. A creation that returns it is an alias.
 	 */
 	resolvedValue(value: unknown, held: HeldValues): void {
-		addValue(this.creating.at(-1) as Level, value, held);
+		if (!held.isLoanOf(this.runningCreation(), value)) {
+			(this.creating.at(-1) as Level).values.set(value, held);
+		}
 	}
 
 	/**
-	 * Records a value that the running creation gives to a new scope. The
-	 * creation keeps the value, also when it reads it back from that scope,
-	 * unless it resolved the value before.
+	 * Identifies the innermost creation of a cached value, by its lookups. A
+	 * transient belongs to the creation around it.
 	 */
-	lentValue(value: unknown): void {
-		const level = this.creating.at(-1);
-		if (level) {
-			addValue(level, value, null);
+	runningCreation(): object | undefined {
+		for (let level = this.creating.length - 1; level >= 0; level--) {
+			const { owner, carries, keys } = this.creating[level];
+			if (owner && !carries) {
+				return keys;
+			}
 		}
+		return undefined;
 	}
 
 	/**

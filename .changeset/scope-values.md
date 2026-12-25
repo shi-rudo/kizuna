@@ -14,8 +14,8 @@ A generic function that starts a scope needs a change, because its registry can 
 ```typescript
 function start<TRegistry extends Record<string, any>>(
   container: ServiceContainer<TRegistry>,
-  options: ScopeOptions<TRegistry>,
+  ...options: ScopeArguments<TRegistry>
 ) {
-  return container.startScope(options);
+  return container.startScope(...options);
 }
 ```

@@ -12,7 +12,30 @@ export class HeldValues {
 	/** The registration of the owner, or null after the release. */
 	private readonly owners = new WeakMap<object, object | null | undefined>();
 
+	/** The creation that started this scope, and the values that it gave. */
+	private loans: { lender: object; values: WeakSet<object> } | undefined;
+
 	constructor(private readonly parent?: HeldValues) {}
+
+	/** Records the values that the creation `lender` gave to this new scope. */
+	lend(values: Iterable<unknown>, lender: object): void {
+		this.loans = {
+			lender,
+			values: new WeakSet([...values].filter(isObjectLike)),
+		};
+	}
+
+	/**
+	 * True when the creation `lender` gave `value` to this scope. The value then
+	 * stays its own, also when it reads the value back.
+	 */
+	isLoanOf(lender: object | undefined, value: unknown): boolean {
+		return (
+			this.loans !== undefined &&
+			this.loans.lender === lender &&
+			this.loans.values.has(value as object)
+		);
+	}
 
 	/** Without a registration, the value belongs to another container. */
 	hold(value: unknown, registration: object | null | undefined): void {

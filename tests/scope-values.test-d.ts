@@ -4,6 +4,7 @@ import {
 	type InterfaceToken,
 	interfaceToken,
 	type RootServiceContainer,
+	type ScopeArguments,
 	type ScopeOptions,
 	type ServiceContainer,
 } from "../src/api/index.js";
@@ -71,6 +72,112 @@ test("startScope() and runInScope() need each declared value", () => {
 	root.startScope({});
 	// @ts-expect-error A nested scope needs its own values.
 	root.startScope({ values: { request: currentRequest } }).startScope();
+});
+
+test("a container without declared values starts a scope as before", () => {
+	const root = new ContainerBuilder()
+		.registerScopedFactory("id", () => 1)
+		.build();
+
+	expectTypeOf(root.startScope().get("id")).toEqualTypeOf<number>();
+	expectTypeOf(root.startScope({}).get("id")).toEqualTypeOf<number>();
+	expectTypeOf(root.runInScope((scope) => scope.get("id"))).toEqualTypeOf<
+		Promise<number>
+	>();
+});
+
+test("code that needs only a part of the registry still accepts it", () => {
+	const readsLogger = (container: ServiceContainer<{ logger: Logger }>) =>
+		container.get("logger");
+	const module = (above: ContainerBuilder<{ logger: Logger }>) =>
+		above.registerSingletonFactory("clock", () => 1);
+	const root = builder().include(module).build();
+
+	readsLogger(root);
+	readsLogger(root.startScope({ values: { request: currentRequest } }));
+	builder().registerScopedFactory("viaHelper", readsLogger);
+	const lent: RootServiceContainer<{ logger: Logger }> = root;
+	new ContainerBuilder().borrowSingletonFrom(lent, "logger");
+	const needsMore = (container: ServiceContainer<{ clock: number }>) =>
+		container;
+	// @ts-expect-error The container has no "clock".
+	needsMore(builder().build());
+	// @ts-expect-error The module keeps the values that the builder declared.
+	root.startScope();
+});
+
+test("a module can declare a scope value of its own", () => {
+	const tenants = (above: ContainerBuilder<{ logger: Logger }>) =>
+		above
+			.declareScopeValue(Tenant)
+			.registerScopedFactory("tenantUrl", ["tenant"], (tenant) => tenant);
+	const root = builder().include(tenants).build();
+
+	expectTypeOf(
+		root
+			.startScope({ values: { request: currentRequest, tenant: "a" } })
+			.get("tenantUrl"),
+	).toEqualTypeOf<string>();
+	// @ts-expect-error The scope needs the value of the module too.
+	root.startScope({ values: { request: currentRequest } });
+});
+
+test("a middleware can name the options of a container", () => {
+	const root = builder().build();
+	type Registry =
+		typeof root extends ServiceContainer<infer TRegistry> ? TRegistry : never;
+
+	const options: ScopeOptions<Registry> = {
+		values: { request: currentRequest },
+	};
+	root.startScope(options);
+	expectTypeOf(options.values.request).toEqualTypeOf<Request>();
+	// @ts-expect-error The options need the values.
+	const empty: ScopeOptions<Registry> = {};
+	void empty;
+});
+
+test("a declared key needs a token with one fixed key", () => {
+	const wide = "a" as InterfaceToken<Request, "a" | "b">;
+	// @ts-expect-error The call declares one key.
+	new ContainerBuilder().declareScopeValue(wide);
+	// @ts-expect-error A plain key has no type for the value.
+	new ContainerBuilder().declareScopeValue("request");
+});
+
+test("a scope value is no Promise", () => {
+	const Pending = interfaceToken<Promise<Request>>()("pending");
+	const root = new ContainerBuilder().declareScopeValue(Pending).build();
+
+	// @ts-expect-error The scope cannot tell who owns what a Promise gives.
+	root.startScope({ values: { pending: Promise.resolve(currentRequest) } });
+});
+
+test("a generic helper passes the options of its caller on", () => {
+	const start = <TRegistry extends Record<string, any>>(
+		container: ServiceContainer<TRegistry>,
+		...options: ScopeArguments<TRegistry>
+	) => container.startScope(...options);
+
+	start(builder().build(), { values: { request: currentRequest } });
+	start(new ContainerBuilder().build());
+	// @ts-expect-error The scope needs a value for "request".
+	start(builder().build(), {});
+	// @ts-expect-error The scope needs its options.
+	start(builder().build());
+});
+
+test("a container without a known registry starts a scope without options", () => {
+	const scopes = (
+		container: ServiceContainer<any>,
+		root: RootServiceContainer<any>,
+	) => [
+		container.startScope(),
+		root.startScope(),
+		container.runInScope(() => 1),
+		container.startScope({ values: { request: currentRequest } }),
+	];
+	void scopes;
 });
 
 test("a container without declared values starts a scope as before", () => {

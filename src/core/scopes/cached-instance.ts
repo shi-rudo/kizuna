@@ -190,7 +190,7 @@ export class CachedInstance {
 		const start = beginResolution();
 		let failed = true;
 		try {
-			source.creating(resolver, (resolved, held, aliasOf) => {
+			source.creating(resolver, (resolved, held, aliasOf, creation) => {
 				const args = source.factoryArguments(resolver);
 				// Resolving the arguments can close this lifecycle.
 				const factory = this._factory.require();
@@ -202,6 +202,7 @@ export class CachedInstance {
 						held,
 						source.observed,
 						aliasOf,
+						creation,
 					);
 				} finally {
 					this._creating = false;
@@ -225,10 +226,11 @@ export class CachedInstance {
 
 	private create(
 		factoryValue: unknown,
-		resolved: ReadonlyMap<unknown, HeldValues | null>,
+		resolved: ReadonlyMap<unknown, HeldValues>,
 		held: HeldValues,
 		registration: object,
 		aliasOf: (registration: object) => void,
+		creation: object,
 	): void {
 		this._held = held;
 		// Notes who owns a value that the factory returned or its Promise gave.
@@ -237,7 +239,7 @@ export class CachedInstance {
 		// than none. `source` holds the values of the container that resolved the
 		// value. If another scope released it since then, this creation received
 		// the object again and owns it.
-		const isAlias = (value: unknown, source?: HeldValues | null): boolean => {
+		const isAlias = (value: unknown, source?: HeldValues): boolean => {
 			const owner = held.ownerOf(value);
 			if (owner && owner !== registration) {
 				aliasOf(owner);
@@ -258,10 +260,10 @@ export class CachedInstance {
 		if (!alias && isPromiseLike(instance)) {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
-			const dependencies: [WeakSet<object>, HeldValues | null][] = [];
+			const dependencies: [WeakSet<object>, HeldValues][] = [];
 			// The callback lives as long as the Promise stays pending, so it must
 			// not keep the resolved values in memory.
-			const sources = new WeakMap<object, HeldValues | null>();
+			const sources = new WeakMap<object, HeldValues>();
 			for (const [dependency, source] of resolved) {
 				if (isObjectLike(dependency)) {
 					sources.set(dependency, source);
@@ -275,11 +277,12 @@ export class CachedInstance {
 			void whenDeliveredFulfilled(instance, (settled) => {
 				this._alias = isAlias(
 					settled,
-					sources.has(settled as object)
-						? sources.get(settled as object)
-						: dependencies.find(([values]) =>
-								values.has(settled as object),
-							)?.[1],
+					sources.get(settled as object) ??
+						dependencies.find(
+							([values, source]) =>
+								values.has(settled as object) &&
+								!source.isLoanOf(creation, settled),
+						)?.[1],
 				);
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.

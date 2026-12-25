@@ -430,6 +430,93 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["sync", false],
+		["async", true],
+	])("cleans a value up once when a %s factory lends it and then reads it from its owner", async (_name, isAsync) => {
+		const shared = resource();
+		let open: { get(key: "own"): unknown } | undefined;
+		const lend = (root: { startScope(options: never): unknown }) => {
+			root.startScope({ values: { connection: shared } } as never);
+			return (open as { get(key: "own"): unknown }).get("own");
+		};
+		const container = withAliases()
+			.registerScopedFactory("own", () =>
+				isAsync ? Promise.resolve(shared) : shared,
+			)
+			.registerSingletonFactory("db", (root) =>
+				isAsync ? (async () => lend(root))() : lend(root),
+			)
+			.build();
+		const scope = container.startScope({ values: { connection: resource() } });
+		open = scope;
+		await container.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(shared[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves a value to its caller when a factory lends it first and then reads it", async () => {
+		const connection = resource();
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerSingletonFactory("db", (root) => {
+				root.startScope({ values: { connection } });
+				return (open as Lookup).get("connection");
+			})
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		open = scope;
+		container.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it("cleans up a pooled object that a factory received again and then lent", async () => {
+		const connection = resource();
+		const container = withAliases()
+			.registerScopedFactory("pooled", () => connection)
+			.registerSingletonFactory("db", (root) => {
+				const first = root.startScope({ values: { connection: resource() } });
+				first.get("pooled");
+				void first.disposeAsync();
+				return root.startScope({ values: { connection } }).get("connection");
+			})
+			.build();
+		container.get("db");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		connection[Symbol.asyncDispose].mockClear();
+
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the owner when a transient lends its value and then fails", async () => {
+		const connection = resource();
+		let leaked: Lookup | undefined;
+		const container = withAliases()
+			.registerTransientFactory("broken", (root) => {
+				leaked = root.startScope({ values: { connection } });
+				throw new Error("failed after the loan");
+			})
+			.registerSingletonFactory("db", (root) => {
+				expect(() => root.get("broken")).toThrow();
+				return (leaked as Lookup).get("connection");
+			})
+			.build();
+		container.get("db");
+
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
 	it("rejects a thenable that a registered class created", () => {
 		class Query {
 			// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then

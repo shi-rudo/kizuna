@@ -24,3 +24,9 @@ export interface AppContainer extends ReturnType<typeof build> {}
 export const build = () =>
 	new ContainerBuilder().declareScopeValue(CurrentUser).build();
 combined.startScope({ values: { currentUser: { id: "u1" }, tenant: "t" } });
+
+const plain = new ContainerBuilder().build();
+export const plainStart = plain.startScope.bind(plain);
+export const plainApi = { runInScope: plain.runInScope };
+export const start = container.startScope.bind(container);
+export const api = { runInScope: container.runInScope };

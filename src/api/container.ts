@@ -61,7 +61,7 @@ import {
 import { isPlainObject } from "./build-options.js";
 import type {
 	DisposeAsyncOptions,
-	ScopeOptions,
+	ScopeArguments,
 	ServiceContainer,
 } from "./contracts/interfaces.js";
 import type {
@@ -318,7 +318,12 @@ export class Container<TRegistry extends ServiceRegistry>
 		// bind() and not a closure: a pending Promise can keep this function, and
 		// a closure would keep `create` and this container in memory with it.
 		catalog.track(service, ({ keys, values }) =>
-			create(values, held, catalog.addAliasOwner.bind(catalog, service, keys)),
+			create(
+				values,
+				held,
+				catalog.addAliasOwner.bind(catalog, service, keys),
+				keys,
+			),
 		);
 	}
 
@@ -487,26 +492,26 @@ export class Container<TRegistry extends ServiceRegistry>
 		return group;
 	}
 
-	startScope(options: ScopeOptions<TRegistry>): ServiceContainer<TRegistry> {
+	startScope(
+		...options: ScopeArguments<TRegistry>
+	): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
 		this.ensureRootOpen();
 		const values = this.scopeValuesFrom(
-			(options as { values?: unknown } | undefined)?.values,
+			(options[0] as { values?: unknown } | undefined)?.values,
 		);
-		for (const value of values?.values() ?? []) {
-			this.catalog.lentValue(value);
+		const ownership = this.ownership.forNewScope(values);
+		const lender = this.catalog.runningCreation();
+		if (values && lender) {
+			ownership.held.lend(values.values(), lender);
 		}
 
-		const scope = new Container<TRegistry>(
-			this.catalog,
-			this.ownership.forNewScope(values),
-			{
-				kind: "scope",
-				diagnostics: this.diagnostics,
-				maxAsyncDisposalConcurrency: this.maxAsyncDisposalConcurrency,
-				singletons: this.singletons,
-			},
-		);
+		const scope = new Container<TRegistry>(this.catalog, ownership, {
+			kind: "scope",
+			diagnostics: this.diagnostics,
+			maxAsyncDisposalConcurrency: this.maxAsyncDisposalConcurrency,
+			singletons: this.singletons,
+		});
 		this.diagnostics.scopeStarted();
 		return scope;
 	}
@@ -538,9 +543,9 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	async runInScope<T>(
 		work: (scope: ServiceContainer<TRegistry>) => T,
-		options: ScopeOptions<TRegistry>,
+		...options: ScopeArguments<TRegistry>
 	): Promise<Awaited<T>> {
-		const scope = this.startScope(options);
+		const scope = this.startScope(...options);
 		let result: Awaited<T>;
 		try {
 			result = await work(scope);

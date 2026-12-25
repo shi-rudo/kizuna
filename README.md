@@ -310,7 +310,8 @@ with the values that its root holds. For an `async` factory, the returned
 Promise and its settled value count. A transient value has no other owner, so
 the registration that returns it cleans it up. A singleton or scoped value that
 the creation resolved through any container of the same root, also through
-another scope, is an alias too. Any other value belongs to the registration that
+another scope, is an alias too, except an object that the creation itself passed to
+that scope. Any other value belongs to the registration that
 returns it. Examples are a module-level object, an element of another value, and
 a value from another root. The same applies to a value of another scope that the
 factory got after an `await`. Within one container, the first registration that
@@ -753,7 +754,8 @@ await container.runInScope((scope) => scope.get('orders').owner(), {
   rejects a singleton that depends on it. The root container has no value, so it throws
   a `ScopeRequiredError`, also with `rootScopedServices: 'allow'`.
 - **You own the value.** Kizuna never calls its `dispose()`, also when a scoped factory
-  returns the same object.
+  returns the same object. A factory that creates an object, passes it to a scope, and
+  returns it still owns it, and Kizuna cleans it up with that service.
 - **Each scope needs its own values.** A scope that another scope starts does not
   inherit them.
 
@@ -762,20 +764,18 @@ A function that names only a part of the registry, for example
 then cannot report a missing value inside the function. The call throws the error at
 runtime.
 
-A generic function that starts a scope takes the options as a parameter. TypeScript
+A generic function that starts a scope takes the options as a rest parameter. TypeScript
 then checks the values where the function is called:
 
 ```typescript
 function startLogged<TRegistry extends Record<string, any>>(
   container: ServiceContainer<TRegistry>,
-  options: ScopeOptions<TRegistry>,
+  ...options: ScopeArguments<TRegistry>
 ) {
   console.log('scope started');
-  return container.startScope(options);
+  return container.startScope(...options);
 }
 ```
-
-For a container without declared values, call it with `{}`.
 
 #### Scoped services and the root container
 
@@ -1670,8 +1670,11 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
+- `ScopeArguments`
 - `ScopeOptions`
 - `ScopeValueDeclaration`
+- `EmptyScopeOptions`
+- `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`
 - `SingletonBorrowFailureReason`

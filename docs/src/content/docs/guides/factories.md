@@ -126,8 +126,8 @@ returned Promise and its settled value count.
 
 A transient value has no other owner, so the registration that returns it cleans
 it up. A singleton or scoped value that the creation resolved through any
-container of the same root, also through another scope, is an alias too. Any
-other value belongs to the registration that returns it. Examples are a
+container of the same root, also through another scope, is an alias too, except
+an object that the creation itself passed to that scope. Any other value belongs to the registration that returns it. Examples are a
 module-level object, an element of another value, and a value from another root.
 The same applies to a value of another scope that the factory got after an
 `await`. Within one container, the first registration that returns such a value

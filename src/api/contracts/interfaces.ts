@@ -8,6 +8,7 @@ import type {
 import type {
 	MultiRegistrationKey,
 	MultiRegistrationService,
+	ScopeArgumentsOf,
 	ScopeOptionsOf,
 	SingleRegistrationKey,
 } from "./types.js";
@@ -33,12 +34,18 @@ export interface DisposeAsyncOptions {
  * such a key. The scope reads the values once, when it starts. It never cleans
  * them up: they belong to you.
  *
- * A generic function that starts a scope takes them as a parameter:
- * `(container: ServiceContainer<TRegistry>, options: ScopeOptions<TRegistry>)`.
- *
  * @template TRegistry - The registry of the container that starts the scope
  */
 export type ScopeOptions<TRegistry> = ScopeOptionsOf<TRegistry>;
+
+/**
+ * The options argument of `startScope()` and `runInScope()`. It is required when
+ * the registry has declared scope values. Use it in a generic function that
+ * starts a scope: `(container, ...options: ScopeArguments<TRegistry>)`.
+ *
+ * @template TRegistry - The registry of the container that starts the scope
+ */
+export type ScopeArguments<TRegistry> = ScopeArgumentsOf<TRegistry>;
 
 /**
  * Resolves registered services. The root container and every scope implement
@@ -100,7 +107,9 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 * @returns A new scope with the same registry
 	 * @throws {InvalidScopeValuesError} If a value is missing or not declared
 	 */
-	startScope(options: ScopeOptions<TRegistry>): ServiceContainer<TRegistry>;
+	startScope(
+		...options: ScopeArguments<TRegistry>
+	): ServiceContainer<TRegistry>;
 
 	/**
 	 * Runs `work` in a new scope and disposes the scope when the work is
@@ -119,7 +128,7 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 */
 	runInScope<T>(
 		work: (scope: ServiceContainer<TRegistry>) => T,
-		options: ScopeOptions<TRegistry>,
+		...options: ScopeArguments<TRegistry>
 	): Promise<Awaited<T>>;
 
 	/**

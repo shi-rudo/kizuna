@@ -37,7 +37,8 @@ container.runInScope(work, { values: { currentUser: user } });
   never cleans them up.
 - A factory that creates a value, lends it to a scope, and returns it stays the owner of
   that value. A factory that reads the value from a scope that somebody else started
-  returns an alias, which the container does not clean up.
+  returns an alias, which the container does not clean up. The limits of aliases apply: a
+  read after an `await`, or from another root, is not tracked.
 - A nested scope does not inherit values, because scopes are independent (ADR-006).
 - The root has no value. It throws a `ScopeRequiredError`, also when
   `rootScopedServices` is `allow`.
@@ -63,10 +64,10 @@ container.runInScope(work, { values: { currentUser: user } });
   registry does not see them, so a missing value inside it is a runtime error.
 - `ServiceContainer` and `ContainerBuilder` have a type-only property `~registry`.
   TypeScript compares registries through it. It keeps the error for a missing key exact.
-- A generic function that starts a scope must take `options: ScopeOptions<TRegistry>`,
+- A generic function that starts a scope must take `...options: ScopeArguments<TRegistry>`,
   because its registry can declare values.
-- `ScopeValueDeclaration` is exported, so that TypeScript can name it in the declaration
-  file of an exported container.
+- `ScopeValueDeclaration`, `EmptyScopeOptions`, and `NoDeclaredScopeValues` are exported,
+  so that TypeScript can name them in the declaration file of an exported container.
 - The options of `startScope()` are a property lookup in the registry and not a conditional
   type. A conditional type made TypeScript compare each member of a container again for
   each included module.
