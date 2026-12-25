@@ -7,12 +7,14 @@
 // requests use async factories, async and sync cleanup hooks, groups,
 // transients, factories that fail and that the caller retries, nested scopes,
 // sync dispose(), cleanup hooks that throw, and abort signals that fire while
-// a slow cleanup runs. A diagnostics listener receives every event and
+// a slow cleanup runs. Each scope receives a request object as a scope value,
+// which the caller cleans up. A diagnostics listener receives every event and
 // sometimes throws.
 //
 // At the end the run fails when:
 // - a resource is cleaned up twice, or after a dependency of the same
 //   container;
+// - a scope returns the request of another scope, or cleans up its request;
 // - an owned resource is never cleaned up, other than a service that an abort
 //   left open;
 // - an unexpected error or an unhandled rejection occurs;
@@ -23,7 +25,7 @@
 // KIZUNA_SOAK_SECONDS sets the duration (default 60), and
 // KIZUNA_SOAK_SAMPLE_SECONDS the interval between heap samples (default 10).
 
-import { ContainerBuilder } from "../../dist/index.mjs";
+import { ContainerBuilder, interfaceToken } from "../../dist/index.mjs";
 
 function positiveNumber(name, fallback) {
 	const raw = process.env[name];
@@ -51,6 +53,8 @@ const stats = {
 	retriedFailures: 0,
 	syncDisposals: 0,
 	nestedScopes: 0,
+	workScopes: 0,
+	mixedValues: 0,
 	stragglers: 0,
 	abortedDisposals: 0,
 	abortFailures: 0,
@@ -204,6 +208,9 @@ function buildRoot() {
 	stats.roots++;
 	return (
 		new ContainerBuilder()
+			.declareScopeValue(interfaceToken()("request"))
+			// The same object under another key still belongs to the caller.
+			.registerScopedFactory("session", ["request"], (request) => request)
 			.registerSingletonFactory(
 				"config",
 				() => new SyncResource("config", "root"),
@@ -249,8 +256,8 @@ function buildRoot() {
 			.registerTransientFactory("id", ["clock"], (k) => new Transient(k))
 			.registerScopedFactory(
 				"context",
-				["clock", "id"],
-				(k, i) => new SyncResource("context", "scope", [k, i]),
+				["clock", "id", "request"],
+				(k, i, r) => new SyncResource("context", "scope", [k, i, r]),
 			)
 			.registerScopedFactory(
 				"audit",
@@ -324,6 +331,16 @@ function recordDisposalError(error) {
 	}
 }
 
+/** A resource of the caller that a scope receives as its request. */
+const newRequest = () => new SyncResource("request", "caller");
+
+/** Each scope must return its own request, also while others run. */
+function checkRequest(scope, request) {
+	if (scope.get("request") !== request || scope.get("session") !== request) {
+		stats.mixedValues++;
+	}
+}
+
 async function useFlaky(scope) {
 	try {
 		await scope.get("flaky");
@@ -337,18 +354,22 @@ async function useFlaky(scope) {
 }
 
 /** A request with async values that closes with disposeAsync(). */
-async function serveFull(scope) {
+async function serveFull(scope, request) {
 	const handler = scope.get("handler");
 	await Promise.all(handler.pending);
 	await useFlaky(scope);
+	checkRequest(scope, request);
 	scope.get("id");
 	scope.get("audit");
 	if (stats.requests % 7 === 0) {
-		const child = scope.startScope();
+		const childRequest = newRequest();
+		const child = scope.startScope({ values: { request: childRequest } });
 		child.get("context");
 		child.getAll("middleware");
+		checkRequest(child, childRequest);
 		stats.nestedScopes++;
 		await child.disposeAsync().catch(recordDisposalError);
+		childRequest.release();
 	}
 }
 
@@ -384,20 +405,33 @@ async function serveAborted(scope) {
 }
 
 async function serve(root) {
-	const scope = root.startScope();
+	const request = newRequest();
+	const options = { values: { request } };
 	const kind = stats.requests % 25;
 	stats.requests++;
+	if (kind === 3) {
+		stats.workScopes++;
+		await root
+			.runInScope((scope) => serveFull(scope, request), options)
+			.catch(recordDisposalError);
+		request.release();
+		return;
+	}
+	const scope = root.startScope(options);
+	checkRequest(scope, request);
 	if (kind === 0) {
 		await serveAborted(scope);
 	} else if (kind % 10 === 5) {
 		serveLight(scope);
 	} else {
 		try {
-			await serveFull(scope);
+			await serveFull(scope, request);
 		} finally {
 			await scope.disposeAsync().catch(recordDisposalError);
 		}
 	}
+	// A second cleanup here means that the scope cleaned the request up.
+	request.release();
 }
 
 async function serveMany(root) {
@@ -421,13 +455,15 @@ async function runShortLivedRoot() {
 	await serveMany(root);
 	const stragglers = [];
 	for (let index = 0; index < stragglersPerRoot; index++) {
-		const scope = root.startScope();
+		const request = newRequest();
+		const scope = root.startScope({ values: { request } });
 		await Promise.all(scope.get("handler").pending);
-		stragglers.push(scope);
+		stragglers.push({ scope, request });
 	}
 	await root.disposeAsync().catch(recordDisposalError);
-	for (const scope of stragglers) {
+	for (const { scope, request } of stragglers) {
 		await scope.disposeAsync().catch(recordDisposalError);
+		request.release();
 		stats.stragglers++;
 	}
 }
@@ -477,6 +513,9 @@ if (stats.doubleCleanups > 0) {
 if (stats.orderViolations > 0) {
 	failures.push(`${stats.orderViolations} cleanups after a dependency`);
 }
+if (stats.mixedValues > 0) {
+	failures.push(`${stats.mixedValues} scopes returned another request`);
+}
 if (leaked !== 0) {
 	failures.push(`${leaked} resources were never cleaned up`);
 }
@@ -504,6 +543,7 @@ for (const path of [
 	"retriedFailures",
 	"syncDisposals",
 	"nestedScopes",
+	"workScopes",
 	"stragglers",
 	"abortFailures",
 	"hookFailuresThrown",
