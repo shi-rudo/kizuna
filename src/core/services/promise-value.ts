@@ -121,23 +121,28 @@ export function whenDependencyFulfilled(
 	}
 }
 
-const settledValues = new WeakMap<object, Set<unknown>>();
+const settledValues = new WeakMap<object, WeakSet<object>>();
 
 /**
- * The values that a dependency Promise settled to, empty while it is pending.
+ * The objects that a dependency Promise settled to, none while it is pending.
  * All creations share one observer: a Promise that stays pending must not keep
- * the values of each scope that resolved it.
+ * the values of each scope that resolved it. The set does not keep them either:
+ * a creation can wait for another Promise that stays pending.
  * @internal
  */
 export function settledValuesOf(
 	dependency: PromiseLike<unknown>,
-): ReadonlySet<unknown> {
+): WeakSet<object> {
 	let values = settledValues.get(dependency);
 	if (!values) {
-		const settled = new Set<unknown>();
+		const settled = new WeakSet<object>();
 		values = settled;
 		settledValues.set(dependency, settled);
-		whenDependencyFulfilled(dependency, (value) => settled.add(value));
+		whenDependencyFulfilled(dependency, (value) => {
+			if (isObjectLike(value)) {
+				settled.add(value);
+			}
+		});
 	}
 	return values;
 }

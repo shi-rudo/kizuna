@@ -266,7 +266,7 @@ export class ServiceCatalog {
 			if (transparent) {
 				this.passOn(level);
 			}
-			if (service.getLifetime() === "scoped") {
+			if (service.getLifetime() !== "transient") {
 				service.lookups = level.keys;
 			}
 		} finally {

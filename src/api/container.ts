@@ -308,11 +308,12 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * @internal
 	 */
 	[trackCreation](service: ServiceWrapper, create: CreateInstance): void {
-		const held = this.ownership.held;
-		this.catalog.track(service, ({ keys, values }) =>
-			create(values, held, (registration) =>
-				this.catalog.addAliasOwner(service, keys, registration),
-			),
+		const { catalog } = this;
+		const { held } = this.ownership;
+		// bind() and not a closure: a pending Promise can keep this function, and
+		// a closure would keep `create` and this container in memory with it.
+		catalog.track(service, ({ keys, values }) =>
+			create(values, held, catalog.addAliasOwner.bind(catalog, service, keys)),
 		);
 	}
 

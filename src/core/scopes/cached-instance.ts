@@ -254,7 +254,7 @@ export class CachedInstance {
 		if (!alias && isPromiseLike(instance)) {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
-			const dependencies: [ReadonlySet<unknown>, HeldValues][] = [];
+			const dependencies: [WeakSet<object>, HeldValues][] = [];
 			// The callback lives as long as the Promise stays pending, so it must
 			// not keep the resolved values in memory.
 			const sources = new WeakMap<object, HeldValues>();
@@ -272,7 +272,7 @@ export class CachedInstance {
 				this._alias = isAlias(
 					settled,
 					sources.get(settled as object) ??
-						dependencies.find(([values]) => values.has(settled))?.[1],
+						dependencies.find(([values]) => values.has(settled as object))?.[1],
 				);
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.
