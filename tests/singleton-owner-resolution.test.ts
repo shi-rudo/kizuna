@@ -47,7 +47,7 @@ describe("a singleton that resolves a scoped service", () => {
 		expect(error).toBeInstanceOf(CaptiveDependencyError);
 		expect(error).toMatchObject({
 			code: "CAPTIVE_DEPENDENCY",
-			chain: ["orderService", "requestContext"],
+			path: ["orderService", "requestContext"],
 		});
 	});
 
@@ -77,7 +77,7 @@ describe("a singleton that resolves a scoped service", () => {
 		const error = captureError(() => bus.currentContext());
 
 		expect(error).toBeInstanceOf(CaptiveDependencyError);
-		expect(error).toMatchObject({ chain: ["requestContext"] });
+		expect(error).toMatchObject({ path: ["requestContext"] });
 	});
 
 	it("is rejected through the resolver that ServiceContainerToken returns", () => {
@@ -110,7 +110,7 @@ describe("a singleton that resolves a scoped service", () => {
 
 		expect(error).toBeInstanceOf(CaptiveDependencyError);
 		expect(error).toMatchObject({
-			chain: ["orderService", "unitOfWork", "requestContext"],
+			path: ["orderService", "unitOfWork", "requestContext"],
 		});
 	});
 
@@ -153,7 +153,7 @@ describe("a singleton that resolves a scoped service", () => {
 		const error = captureError(() => scope.getAll("handlers"));
 
 		expect(error).toBeInstanceOf(CaptiveDependencyError);
-		expect(error).toMatchObject({ chain: ["handlers", "requestContext"] });
+		expect(error).toMatchObject({ path: ["handlers", "requestContext"] });
 	});
 
 	it("is rejected for a singleton of a multi-registration key that also holds a transient service", () => {
@@ -169,7 +169,7 @@ describe("a singleton that resolves a scoped service", () => {
 		const error = captureError(() => scope.getAll("handlers"));
 
 		expect(error).toBeInstanceOf(CaptiveDependencyError);
-		expect(error).toMatchObject({ chain: ["handlers", "requestContext"] });
+		expect(error).toMatchObject({ path: ["handlers", "requestContext"] });
 	});
 
 	it("is rejected for a multi-registration key that holds a scoped service", () => {
@@ -185,7 +185,7 @@ describe("a singleton that resolves a scoped service", () => {
 		const error = captureError(() => scope.get("dispatcher"));
 
 		expect(error).toBeInstanceOf(CaptiveDependencyError);
-		expect(error).toMatchObject({ chain: ["dispatcher", "handlers"] });
+		expect(error).toMatchObject({ path: ["dispatcher", "handlers"] });
 	});
 });
 
@@ -306,7 +306,7 @@ describe("a singleton factory that resolves its own singleton again", () => {
 		const error = captureError(() => scope.get("service"));
 
 		expect(error).toBeInstanceOf(CircularDependencyError);
-		expect(error).toMatchObject({ chain: ["service", "service"] });
+		expect(error).toMatchObject({ path: ["service", "service"] });
 		expect(factoryCalls).toBe(1);
 	});
 });

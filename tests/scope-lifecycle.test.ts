@@ -54,7 +54,7 @@ describe("Scope independence", () => {
 		const error = captureError(() => scope.get("request"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "request" });
+		expect(error).toMatchObject({ serviceKey: "request" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ContainerDisposedError,
 		);
@@ -88,7 +88,7 @@ describe("Scope independence", () => {
 		const error = captureError(() => scope.get("request"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "request" });
+		expect(error).toMatchObject({ serviceKey: "request" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ContainerDisposedError,
 		);
