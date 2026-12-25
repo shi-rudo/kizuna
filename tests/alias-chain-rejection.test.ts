@@ -66,8 +66,99 @@ describe("a rejection behind a chain of aliases", () => {
 			// The container owns the whole chain, so its disposal reports it.
 			expect(reported).toContain(failure);
 			expect(unhandled).toEqual([]);
-		} else {
+		} else if (form === "async") {
+			// Each async factory returns a Promise of its own, with a report of
+			// its own.
 			expect([...reported, ...unhandled]).toContain(failure);
+		} else if (lifetimes[0] === own) {
+			// The disposal of the owner reports it, also for the open scope.
+			expect(reported).toEqual([failure]);
+			expect(unhandled).toEqual([]);
+		} else {
+			expect(reported).toEqual([]);
+			expect(unhandled).toEqual([failure]);
 		}
+	});
+
+	it.each([
+		["together", true],
+		["one after the other", false],
+	] as const)("reaches only the disposal of the root when the scope and the root close %s", async (_, together) => {
+		const failure = new Error("connect failed");
+		const source = Promise.withResolvers<never>();
+		const root = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => source.promise)
+			.registerScopedFactory("db", ["pool"], (pool) => pool)
+			.build();
+		const scope = root.startScope();
+		void scope.get("db");
+
+		let reported: readonly unknown[] = [];
+		const unhandled = await unhandledRejectionsOf(async () => {
+			const scopeDisposal = scope.disposeAsync();
+			if (!together) {
+				await scopeDisposal;
+			}
+			const rootDisposal = root.disposeAsync().catch((error: unknown) => {
+				reported = (error as DisposalError).errors;
+			});
+			source.reject(failure);
+			await Promise.all([scopeDisposal, rootDisposal]);
+		});
+
+		expect(reported).toEqual([failure]);
+		expect(unhandled).toEqual([]);
+	});
+
+	it("reaches only the disposal of the source when a borrower passes it on", async () => {
+		const failure = new Error("connect failed");
+		const pending = Promise.withResolvers<never>();
+		const source = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => pending.promise)
+			.build();
+		const borrower = new ContainerBuilder()
+			.borrowSingletonFrom(source, "pool")
+			.registerSingletonFactory("db", ["pool"], (pool) => pool)
+			.build();
+		void borrower.get("db");
+
+		let reported: readonly unknown[] = [];
+		const unhandled = await unhandledRejectionsOf(async () => {
+			await borrower.disposeAsync();
+			const disposal = source.disposeAsync().catch((error: unknown) => {
+				reported = (error as DisposalError).errors;
+			});
+			pending.reject(failure);
+			await disposal;
+		});
+
+		expect(reported).toEqual([failure]);
+		expect(unhandled).toEqual([]);
+	});
+
+	it.each([
+		0, 1, 2, 3, 4, 5, 6, 7, 8,
+	])("reaches one channel when the disposal starts %i microtasks after it", async (turns) => {
+		const failure = new Error("connect failed");
+		const source = Promise.withResolvers<never>();
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("pool", () => source.promise)
+			.registerSingletonFactory("db", ["pool"], (pool) => pool)
+			.build();
+		void container.get("db");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		let reported: readonly unknown[] = [];
+		const unhandled = await unhandledRejectionsOf(async () => {
+			source.reject(failure);
+			for (let turn = 0; turn < turns; turn++) {
+				await null;
+			}
+			await container.disposeAsync().catch((error: unknown) => {
+				reported = (error as DisposalError).errors;
+			});
+		});
+
+		expect([...reported, ...unhandled]).toEqual([failure]);
 	});
 });

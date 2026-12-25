@@ -31,6 +31,9 @@ import {
 } from "../services/resolution-log.js";
 import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
 
+/** The Promises whose rejection a running `disposeAsync()` reports. */
+const reported = new WeakSet<object>();
+
 /** Lifetimes that keep one service value per lifecycle instance. */
 export type CachingLifetime = "singleton" | "scoped";
 
@@ -99,12 +102,6 @@ export class CachedInstance {
 	): void {
 		if (this._factory.close(mode)) {
 			this._reportUnawaitedFailure = reportUnawaitedFailure;
-			// This disposal reports a rejection, also one that arrives while the
-			// cleanup still waits for a consumer or a slot. A Promise of another
-			// container keeps its ignored rejection visible.
-			if (mode === "async" && this._takeBack && this._owner) {
-				observeDiscardedPromise(this._instance);
-			}
 		}
 	}
 
@@ -247,7 +244,7 @@ export class CachedInstance {
 		// cleanup of a late value reads it.
 		this._alias = alias;
 		this._owner = alias ? held.localOwnerOf(factoryValue) : registration;
-		const instance = this.observe(factoryValue);
+		const instance = this.observe(factoryValue, alias);
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
 		const closedBeforeInspection = this._factory.closedBy !== null;
@@ -306,8 +303,10 @@ export class CachedInstance {
 	 * Makes a rejection of a Promise clear the cache. A method of its own, so
 	 * that the callback does not keep the resolved values of `create()`.
 	 */
-	private observe(value: unknown): unknown {
-		const instance = observePromiseRejection(value, () => this.evict(instance));
+	private observe(value: unknown, alias: boolean): unknown {
+		const instance = observePromiseRejection(value, () =>
+			this.rejected(instance, alias, value),
+		);
 		return instance;
 	}
 
@@ -320,12 +319,20 @@ export class CachedInstance {
 	}
 
 	/**
-	 * Until its container closes the lifecycle, a rejected value leaves the
-	 * cache. After that the disposal owns it, also while its cleanup waits for
-	 * a slot, and reports the rejection.
+	 * Runs before `instance` rejects. Until its container closes the lifecycle,
+	 * a rejected value leaves the cache. After `disposeAsync()` started, that
+	 * disposal reports the rejection, also while the cleanup waits for a slot.
+	 * The runtime then must not report it again, neither for this Promise nor
+	 * for an alias of it, in whichever container. `source` is the Promise that
+	 * an alias passes on. It rejects first.
 	 */
-	private evict(instance: unknown): void {
-		if (!this._factory.closedBy && this._instance === instance) {
+	private rejected(instance: unknown, alias: boolean, source: unknown): void {
+		const { closedBy } = this._factory;
+		if (alias ? reported.has(source as object) : closedBy === "async") {
+			reported.add(instance as object);
+			observeDiscardedPromise(instance);
+		}
+		if (!closedBy && this._instance === instance) {
 			this._instance = undefined;
 			this._initialized = false;
 		}
@@ -343,7 +350,11 @@ export class CachedInstance {
 
 	/** A new Promise, so that an ignored rejection is visible again. */
 	private renew(): void {
-		const instance = deliverAgain(this._instance, () => this.evict(instance));
+		const source = this._instance;
+		const alias = this._alias;
+		const instance = deliverAgain(source, () =>
+			this.rejected(instance, alias, source),
+		);
 		this.keep(instance, true);
 		this._held.hold(instance, this._owner);
 	}
