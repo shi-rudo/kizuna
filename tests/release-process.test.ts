@@ -84,10 +84,9 @@ describe("Release process", () => {
 		const prerelease = JSON.parse(readFileSync(prereleaseUrl, "utf8"));
 		const initialVersion = prerelease.initialVersions[pkg.name];
 
-		expect(prerelease).toMatchObject({
-			mode: "pre",
-			tag: "rc",
-		});
+		// "exit" stands until the next version step, which removes the file.
+		expect(["pre", "exit"]).toContain(prerelease.mode);
+		expect(prerelease.tag).toBe("rc");
 		expect(initialVersion).toMatch(semVerPattern);
 		expect(pkg.version).toMatch(/-rc\.(0|[1-9]\d*)$/);
 	});
