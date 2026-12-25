@@ -7,7 +7,7 @@ import {
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
-import type { HeldValues } from "./held-values.js";
+import type { HeldValues, Loans } from "./held-values.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
 
 /** Runs one level of a creation with the values that it resolves. */
@@ -23,6 +23,8 @@ interface Level {
 	readonly owner?: ServiceWrapper;
 	/** True for a transient creation, which passes its keys on. */
 	readonly carries?: boolean;
+	/** The values that the creation gave to scopes. */
+	loans?: Loans;
 }
 
 /**
@@ -410,23 +412,17 @@ export class ServiceCatalog {
 	 * running creation resolved. A creation that returns it is an alias.
 	 */
 	resolvedValue(value: unknown, held: HeldValues): void {
-		if (!held.isLoanOf(this.runningCreation(), value)) {
+		if (!held.isLoan(value, this.runningCreation()?.loans)) {
 			(this.creating.at(-1) as Level).values.set(value, held);
 		}
 	}
 
 	/**
-	 * Identifies the innermost creation of a cached value, by its lookups. A
-	 * transient belongs to the creation around it.
+	 * The innermost creation of a cached value. A transient belongs to the
+	 * creation around it.
 	 */
-	runningCreation(): object | undefined {
-		for (let level = this.creating.length - 1; level >= 0; level--) {
-			const { owner, carries, keys } = this.creating[level];
-			if (owner && !carries) {
-				return keys;
-			}
-		}
-		return undefined;
+	runningCreation(): Level | undefined {
+		return this.creating.findLast(({ owner, carries }) => owner && !carries);
 	}
 
 	/**

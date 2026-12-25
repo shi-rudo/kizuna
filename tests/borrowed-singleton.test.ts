@@ -60,7 +60,7 @@ describe("borrowSingletonFrom()", () => {
 		expect(() =>
 			new ContainerBuilder().borrowSingletonFrom(source, "RequestContext"),
 		).toThrow(
-			"Cannot borrow service 'RequestContext'. The source registration is scoped. Only singleton registrations can be borrowed.",
+			"Cannot borrow service 'RequestContext'. The source registration is scoped, not singleton.",
 		);
 	});
 
@@ -74,7 +74,7 @@ describe("borrowSingletonFrom()", () => {
 		expect(() =>
 			new ContainerBuilder().borrowSingletonFrom(source, "RequestId"),
 		).toThrow(
-			"Cannot borrow service 'RequestId'. The source registration is transient. Only singleton registrations can be borrowed.",
+			"Cannot borrow service 'RequestId'. The source registration is transient, not singleton.",
 		);
 	});
 
@@ -213,7 +213,7 @@ describe("borrowSingletonFrom()", () => {
 				"Logger" as never,
 			),
 		).toThrow(
-			"Cannot borrow service 'Logger'. The source is a scope. Use the root container that owns the singleton.",
+			"Cannot borrow service 'Logger'. The source is a scope. Use its root container.",
 		);
 	});
 

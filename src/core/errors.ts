@@ -305,7 +305,7 @@ export class InvalidScopeValuesError extends TypeError {
 		thenable: readonly string[],
 	) {
 		super(
-			`The scope values must be an object with exactly the declared keys. Missing: [${missing}]. Not declared: [${unknown}]. Await first: [${thenable}].`,
+			`Scope values need exactly the declared keys. Missing: [${missing}]. Not declared: [${unknown}]. Await first: [${thenable}].`,
 		);
 		this.name = "InvalidScopeValuesError";
 		this.missing = missing;

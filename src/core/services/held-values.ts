@@ -1,7 +1,7 @@
 import { isObjectLike } from "./async-dispose.js";
 
-/** The values that each running creation gave to a scope, by the creation. */
-const loans = new WeakMap<object, WeakSet<object>>();
+/** The values that one running creation gave to scopes. @internal */
+export type Loans = WeakSet<object>;
 
 /**
  * The object values that the singleton and scoped services of a container
@@ -15,31 +15,29 @@ export class HeldValues {
 	/** The registration of the owner, or null after the release. */
 	private readonly owners = new WeakMap<object, object | null | undefined>();
 
-	/** The creation that started this scope and gave it its values. */
-	private lender: object | undefined;
+	/** The loans of the creation that started this scope. */
+	private loans: Loans | undefined;
 
 	constructor(private readonly parent?: HeldValues) {}
 
-	/** Records the values that the creation `lender` gives to this new scope. */
-	lend(values: Iterable<unknown>, lender: object): void {
-		this.lender = lender;
-		const lent = loans.get(lender) ?? new WeakSet();
-		loans.set(lender, lent);
+	/** Adds the values of this new scope to the loans of its creation. */
+	lend(values: Iterable<unknown>, loans: Loans): void {
+		this.loans = loans;
 		for (const value of values) {
 			if (isObjectLike(value)) {
-				lent.add(value);
+				loans.add(value);
 			}
 		}
 	}
 
 	/**
-	 * True when the creation `lender` gave `value` to a scope and gets it back
-	 * from here, without another owner. The value then stays its own.
+	 * True when a creation with these `loans` gets `value` back from here,
+	 * without another owner. The value then stays its own.
 	 */
-	isLoanOf(lender: object | undefined, value: unknown): boolean {
+	isLoan(value: unknown, loans?: Loans): boolean {
 		return (
-			loans.get(lender as object)?.has(value as object) === true &&
-			(this.lender === lender || this.ownerOf(value) === undefined)
+			!!loans?.has(value as object) &&
+			(this.loans === loans || this.ownerOf(value) === undefined)
 		);
 	}
 

@@ -317,12 +317,11 @@ export class Container<TRegistry extends ServiceRegistry>
 		const { held } = this.ownership;
 		// bind() and not a closure: a pending Promise can keep this function, and
 		// a closure would keep `create` and this container in memory with it.
-		catalog.track(service, ({ keys, values }) =>
+		catalog.track(service, (level) =>
 			create(
-				values,
+				level,
 				held,
-				catalog.addAliasOwner.bind(catalog, service, keys),
-				keys,
+				catalog.addAliasOwner.bind(catalog, service, level.keys),
 			),
 		);
 	}
@@ -501,9 +500,10 @@ export class Container<TRegistry extends ServiceRegistry>
 			(options[0] as { values?: unknown } | undefined)?.values,
 		);
 		const ownership = this.ownership.forNewScope(values);
-		const lender = this.catalog.runningCreation();
-		if (values && lender) {
-			ownership.held.lend(values.values(), lender);
+		const creation = this.catalog.runningCreation();
+		if (values && creation) {
+			creation.loans ??= new WeakSet();
+			ownership.held.lend(values.values(), creation.loans);
 		}
 
 		const scope = new Container<TRegistry>(this.catalog, ownership, {
@@ -535,7 +535,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		// The scope cannot tell who owns what a thenable gives, and awaiting it
 		// could start a query.
 		const thenable = declared.filter((key) => isThenable(given.get(key)));
-		if (!valid || missing.length + unknown.length + thenable.length > 0) {
+		if (!valid || [...missing, ...unknown, ...thenable].length > 0) {
 			throw new InvalidScopeValuesError(missing, unknown, thenable);
 		}
 		return given;
@@ -585,7 +585,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (this.kind !== "root") {
 			throw refusal(
 				"SOURCE_IS_SCOPE",
-				`The source is a scope. Use the root container that owns the singleton.`,
+				`The source is a scope. Use its root container.`,
 			);
 		}
 
@@ -605,7 +605,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (lifetime !== "singleton") {
 			throw refusal(
 				"NOT_SINGLETON",
-				`The source registration is ${lifetime}. Only singleton registrations can be borrowed.`,
+				`The source registration is ${lifetime}, not singleton.`,
 			);
 		}
 

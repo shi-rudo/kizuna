@@ -141,7 +141,7 @@ describe("invalid scope values", () => {
 			unknown: ["reqest"],
 			thenable: [],
 			message:
-				"The scope values must be an object with exactly the declared keys. Missing: [request]. Not declared: [reqest]. Await first: [].",
+				"Scope values need exactly the declared keys. Missing: [request]. Not declared: [reqest]. Await first: [].",
 		});
 	});
 
@@ -548,6 +548,17 @@ describe("the owner of a scope value", () => {
 		expect(
 			values.map((value) => value[Symbol.asyncDispose].mock.calls.length),
 		).toEqual([1, 1]);
+	});
+
+	it("accepts a primitive that a factory gives to a scope", () => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(Tenant)
+			.registerSingletonFactory("name", (root) =>
+				root.startScope({ values: { tenant: "a" } }).get("tenant"),
+			)
+			.build();
+
+		expect(container.get("name")).toBe("a");
 	});
 
 	it("rejects a thenable that a registered class created", () => {

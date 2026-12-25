@@ -1,5 +1,5 @@
 import type { UnawaitedFailureSink } from "./services/async-dispose.js";
-import type { HeldValues } from "./services/held-values.js";
+import type { HeldValues, Loans } from "./services/held-values.js";
 import type { ServiceWrapper } from "./services/service-wrapper.js";
 
 /** Lifetime classification of a service lifecycle. */
@@ -28,19 +28,24 @@ export const rootScopedModes = ["reject", "allow"] as const;
 /** What the root container does when it resolves a scoped service. */
 export type RootScopedServices = (typeof rootScopedModes)[number];
 
+/** What a creation resolved and lent so far. */
+export interface Creation {
+	/** Each value with the held values of the container that resolved it. */
+	readonly values: ReadonlyMap<unknown, HeldValues>;
+	/** The values that it gave to scopes. */
+	readonly loans?: Loans;
+}
+
 /**
- * A creation can check its result against the dependencies it resolved, each
- * with the held values of the container that resolved it, even
+ * A creation can check its result against the values that it resolved, even
  * during shutdown, and against the values that its container holds. It reports
  * the registration that holds its value with `aliasOf`, also after the creation:
  * the consumers of the alias use the value, so they are cleaned before it.
- * `creation` identifies the creation, to tell the values that it lent to a scope.
  */
 export type CreateInstance = (
-	resolved: ReadonlyMap<unknown, HeldValues>,
+	creation: Creation,
 	held: HeldValues,
 	aliasOf: (registration: object) => void,
-	creation: object,
 ) => void;
 
 /**

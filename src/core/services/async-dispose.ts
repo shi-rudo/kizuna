@@ -67,7 +67,7 @@ export function requireSynchronousDispose(
 ): void {
 	if (continueWithoutWaiting(result, onRejected)) {
 		throw new TypeError(
-			"dispose() started asynchronous cleanup but cannot wait for it. Use disposeAsync() instead of dispose() for containers with asynchronous cleanup.",
+			"dispose() started asynchronous cleanup but cannot wait for it. Use disposeAsync() instead.",
 		);
 	}
 }
