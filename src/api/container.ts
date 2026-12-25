@@ -25,6 +25,7 @@ import {
 	SingletonBorrowError,
 	type SingletonBorrowFailureReason,
 } from "../core/errors.js";
+import { isPromiseLike } from "../core/services/async-dispose.js";
 import {
 	type DisposalAttempt,
 	disposeByPlan,
@@ -32,10 +33,7 @@ import {
 	isStartingCleanup,
 	watchAbort,
 } from "../core/services/disposal-order.js";
-import {
-	isLazyThenable,
-	observeDiscardedPromise,
-} from "../core/services/promise-value.js";
+import { observeDiscardedPromise } from "../core/services/promise-value.js";
 import {
 	beginResolution,
 	endResolution,
@@ -348,12 +346,9 @@ export class Container<TRegistry extends ServiceRegistry>
 					? this.catalog.observe(key, () => this.track(key, service))
 					: this.track(key, service);
 			if (this.creating.length > 0) {
-				// A creation awaits the thenables that it resolved. A scope value can
-				// be a query, which would start then.
-				if (
-					service.getLifetime() !== "transient" &&
-					!(service.isScopeValue() && isLazyThenable(value))
-				) {
+				// The scope holds its values from the start. For any other owner a
+				// value is no alias: nobody else would clean it up.
+				if (service.getLifetime() !== "transient" && !service.isScopeValue()) {
 					this.catalog.resolvedValue(value, this.ownership.held);
 				}
 			} else if (this.catalog.transientObserved) {
@@ -517,7 +512,8 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	/**
 	 * Copies the values of a new scope, so a later change does not reach it.
-	 * @throws {InvalidScopeValuesError} If a key is missing or not declared
+	 * @throws {InvalidScopeValuesError} If a key is missing or not declared, or
+	 * if a value is a thenable
 	 */
 	private scopeValuesFrom(values: unknown): ScopeValues | undefined {
 		if (values === undefined && this.catalog.scopeValues.length === 0) {
@@ -530,8 +526,11 @@ export class Container<TRegistry extends ServiceRegistry>
 		);
 		const missing = declared.filter((key) => !given.has(key));
 		const unknown = [...given.keys()].filter((key) => !declared.includes(key));
-		if (!valid || missing.length > 0 || unknown.length > 0) {
-			throw new InvalidScopeValuesError(missing, unknown);
+		// The scope cannot tell who owns what a thenable gives, and awaiting it
+		// could start a query.
+		const thenable = declared.filter((key) => isPromiseLike(given.get(key)));
+		if (!valid || missing.length + unknown.length + thenable.length > 0) {
+			throw new InvalidScopeValuesError(missing, unknown, thenable);
 		}
 		return given;
 	}

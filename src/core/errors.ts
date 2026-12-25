@@ -296,13 +296,21 @@ export class InvalidScopeValuesError extends TypeError {
 	/** The given keys that `declareScopeValue()` did not declare. */
 	public readonly unknown: readonly string[];
 
-	constructor(missing: readonly string[], unknown: readonly string[]) {
+	/** The keys with a Promise or another thenable. Await it first. */
+	public readonly thenable: readonly string[];
+
+	constructor(
+		missing: readonly string[],
+		unknown: readonly string[],
+		thenable: readonly string[],
+	) {
 		super(
-			`The scope values must be an object with exactly the declared keys. Missing: [${missing}]. Not declared: [${unknown}].`,
+			`The scope values must be an object with exactly the declared keys. Missing: [${missing}]. Not declared: [${unknown}]. Await first: [${thenable}].`,
 		);
 		this.name = "InvalidScopeValuesError";
 		this.missing = missing;
 		this.unknown = unknown;
+		this.thenable = thenable;
 	}
 }
 

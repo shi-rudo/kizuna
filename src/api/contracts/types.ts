@@ -75,28 +75,43 @@ export interface MultiRegistration<T> {
 declare const scopeValuesBrand: unique symbol;
 
 /**
+ * The part of a registry that holds the types of the declared scope values.
+ * `declareScopeValue()` adds it.
+ *
+ * @template TValues - The type of each value by its key
+ */
+export interface ScopeValueDeclaration<TValues> {
+	readonly [scopeValuesBrand]: TValues;
+}
+
+/**
  * Adds a declared scope value to a registry: the service under its key, and
  * its type for the `values` option of `startScope()`. A registry with several
  * scope values is the intersection of these types.
  * @internal
  */
-export type DeclaredScopeValue<K extends string, T> = Record<K, T> & {
-	readonly [scopeValuesBrand]: Record<K, T>;
-};
+export type DeclaredScopeValue<K extends string, T> = Record<K, T> &
+	ScopeValueDeclaration<Record<K, T>>;
 
-/** The values that a scope of a registry needs. @internal */
-export type ScopeValuesOf<TRegistry> = TRegistry extends {
-	readonly [scopeValuesBrand]: infer TValues;
-}
-	? { readonly [K in keyof TValues]: TValues[K] }
-	: {};
+/**
+ * The values that a scope of a registry needs. No value fits a key with a
+ * Promise type: a scope rejects each thenable.
+ * @internal
+ */
+export type ScopeValuesOf<TRegistry> =
+	TRegistry extends ScopeValueDeclaration<infer TValues>
+		? {
+				readonly [K in keyof TValues]: TValues[K] extends PromiseLike<unknown>
+					? never
+					: TValues[K];
+			}
+		: {};
 
 /** The scope values of a registry, to add them to another one. @internal */
-export type ScopeValuesEntry<TRegistry> = TRegistry extends {
-	readonly [scopeValuesBrand]: infer TValues;
-}
-	? { readonly [scopeValuesBrand]: TValues }
-	: unknown;
+export type ScopeValuesEntry<TRegistry> =
+	TRegistry extends ScopeValueDeclaration<infer TValues>
+		? ScopeValueDeclaration<TValues>
+		: unknown;
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
 

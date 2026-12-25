@@ -9,7 +9,6 @@ import {
 	RegistrationConflictError,
 	ScopeRequiredError,
 } from "../src/api/index.js";
-import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 
 interface Request {
 	readonly url: string;
@@ -139,7 +138,30 @@ describe("invalid scope values", () => {
 			code: "INVALID_SCOPE_VALUES",
 			missing: ["request"],
 			unknown: ["reqest"],
+			thenable: [],
 		});
+	});
+
+	it("rejects a Promise and another thenable without starting it", () => {
+		const start = vi.fn();
+		class Query extends Promise<void> {
+			// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+			then = start as never;
+		}
+		const request = new Query(() => {});
+		// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+		const tenant = { then: start };
+
+		expect(
+			captureError(() =>
+				twoValues().startScope({ values: { request, tenant } }),
+			),
+		).toMatchObject({
+			missing: [],
+			unknown: [],
+			thenable: ["request", "tenant"],
+		});
+		expect(start).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -253,9 +275,9 @@ describe("a declared scope value outside a scope", () => {
 describe("the owner of a scope value", () => {
 	const resource = () => ({ dispose: vi.fn(), [Symbol.asyncDispose]: vi.fn() });
 	type Resource = ReturnType<typeof resource>;
+	type Lookup = { get(key: "connection" | "migrator"): unknown };
 	const Connection = interfaceToken<Resource>()("connection");
 	const Context = interfaceToken<{ connection: Resource }>()("context");
-	const Pending = interfaceToken<Promise<Resource>>()("pending");
 
 	const expectNoCleanup = (value: Resource) => {
 		expect(value.dispose).not.toHaveBeenCalled();
@@ -297,68 +319,31 @@ describe("the owner of a scope value", () => {
 		expectNoCleanup(connection);
 	});
 
-	it("stays the caller for what a Promise value settles to", async () => {
+	it.each([
+		["get()", (scope: Lookup) => void scope.get("connection")],
+		["a transient", (scope: Lookup) => void scope.get("migrator")],
+	])("leaves a singleton that lends its value to a scope through %s with its owner", async (_name, use) => {
 		const connection = resource();
 		const container = new ContainerBuilder()
-			.declareScopeValue(Pending)
-			.registerScopedFactory("db", ["pending"], async (value) => await value)
+			.declareScopeValue(Connection)
+			.registerTransientFactory("migrator", ["connection"], () => ({}))
+			.registerSingletonFactory("db", async (root) => {
+				await root.runInScope(use, { values: { connection } });
+				return connection;
+			})
+			.registerSingletonFactory("syncDb", (root) => {
+				const own = resource();
+				use(root.startScope({ values: { connection: own } }));
+				return own;
+			})
 			.build();
-		const scope = container.startScope({
-			values: { pending: Promise.resolve(connection) },
-		});
-		expect(await scope.get("db")).toBe(connection);
+		const syncConnection = container.get("syncDb");
+		await container.get("db");
 
-		await scope.disposeAsync();
+		await container.disposeAsync();
 
-		expectNoCleanup(connection);
-	});
-
-	it("does not start a lazy thenable, such as a query", async () => {
-		const start = vi.fn();
-		// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
-		const query = { then: start };
-		const scope = untyped(
-			new ContainerBuilder().declareScopeValue(Pending).build(),
-		).startScope({ values: { pending: query } });
-		expect(scope.get("pending")).toBe(query);
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		expect(start).not.toHaveBeenCalled();
-	});
-
-	it("does not start a lazy thenable for an async factory that depends on it", async () => {
-		const start = vi.fn();
-		// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
-		const pending = { then: start } as unknown as Promise<Resource>;
-		const scope = new ContainerBuilder()
-			.declareScopeValue(Pending)
-			.registerScopedFactory("report", ["pending"], async () => "ready")
-			.build()
-			.startScope({ values: { pending } });
-
-		await expect(scope.get("report")).resolves.toBe("ready");
-		expect(start).not.toHaveBeenCalled();
-	});
-
-	it.each([
-		["nothing reads", () => {}],
-		[
-			"only a lookup reads",
-			(scope: { get(key: "pending"): unknown }) => {
-				scope.get("pending");
-			},
-		],
-	])("leaves the rejection of a Promise that %s visible to the runtime", async (_name, use) => {
-		const failure = new Error("unavailable");
-		const container = new ContainerBuilder().declareScopeValue(Pending).build();
-
-		const unhandled = await unhandledRejectionsOf(() => {
-			use(
-				container.startScope({ values: { pending: Promise.reject(failure) } }),
-			);
-		});
-
-		expect(unhandled).toEqual([failure]);
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+		expect(syncConnection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
 	it("cannot resolve the value after the disposal of the scope", () => {

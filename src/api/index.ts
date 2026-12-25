@@ -91,10 +91,14 @@ export { ContainerBuilder } from "./container-builder.js";
 export type {
 	DisposeAsyncOptions,
 	RootServiceContainer,
+	ScopeArguments,
 	ScopeOptions,
 	ServiceContainer,
 } from "./contracts/interfaces.js";
-export type { MultiRegistration } from "./contracts/types.js";
+export type {
+	MultiRegistration,
+	ScopeValueDeclaration,
+} from "./contracts/types.js";
 export type { InterfaceToken } from "./interface-token.js";
 export { interfaceToken } from "./interface-token.js";
 export type {

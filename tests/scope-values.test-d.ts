@@ -4,6 +4,7 @@ import {
 	type InterfaceToken,
 	interfaceToken,
 	type RootServiceContainer,
+	type ScopeArguments,
 	type ScopeOptions,
 	type ServiceContainer,
 } from "../src/api/index.js";
@@ -67,6 +68,8 @@ test("startScope() and runInScope() need each declared value", () => {
 	});
 	// @ts-expect-error The scope needs a value for "request".
 	root.runInScope((scope) => scope.get("url"));
+	// @ts-expect-error The options need the values.
+	root.startScope({});
 	// @ts-expect-error A nested scope needs its own values.
 	root.startScope({ values: { request: currentRequest } }).startScope();
 });
@@ -77,6 +80,7 @@ test("a container without declared values starts a scope as before", () => {
 		.build();
 
 	expectTypeOf(root.startScope().get("id")).toEqualTypeOf<number>();
+	expectTypeOf(root.startScope({}).get("id")).toEqualTypeOf<number>();
 	expectTypeOf(root.runInScope((scope) => scope.get("id"))).toEqualTypeOf<
 		Promise<number>
 	>();
@@ -134,4 +138,24 @@ test("a declared key needs a token with one fixed key", () => {
 	new ContainerBuilder().declareScopeValue(wide);
 	// @ts-expect-error A plain key has no type for the value.
 	new ContainerBuilder().declareScopeValue("request");
+});
+
+test("a scope value is no Promise", () => {
+	const Pending = interfaceToken<Promise<Request>>()("pending");
+	const root = new ContainerBuilder().declareScopeValue(Pending).build();
+
+	// @ts-expect-error The scope cannot tell who owns what a Promise gives.
+	root.startScope({ values: { pending: Promise.resolve(currentRequest) } });
+});
+
+test("a generic helper passes the options of its caller on", () => {
+	const start = <TRegistry extends Record<string, any>>(
+		container: ServiceContainer<TRegistry>,
+		...options: ScopeArguments<TRegistry>
+	) => container.startScope(...options);
+
+	start(builder().build(), { values: { request: currentRequest } });
+	start(new ContainerBuilder().build());
+	// @ts-expect-error The scope needs a value for "request".
+	start(builder().build());
 });

@@ -29,6 +29,10 @@ container.runInScope(work, { values: { currentUser: user } });
 - A scope must receive exactly the declared keys. A missing or an unknown key throws an
   `InvalidScopeValuesError` when the scope starts, not at the first lookup.
 - The scope copies the values when it starts.
+- A scope rejects a Promise and each other thenable. It could not tell who owns the
+  result: a factory that awaits the value and returns the result would hand the resource of
+  the caller to the scope. Observing the Promise to find out would hide its rejection, or
+  start a lazy query. A later version can accept thenables without a breaking change.
 - The caller owns the values. The container holds them like a borrowed singleton and
   never cleans them up.
 - A nested scope does not inherit values, because scopes are independent (ADR-006).
@@ -56,9 +60,9 @@ container.runInScope(work, { values: { currentUser: user } });
   registry does not see them, so a missing value inside it is a runtime error.
 - `ServiceContainer` and `ContainerBuilder` have a type-only property `~registry`.
   TypeScript compares registries through it. It keeps the error for a missing key exact.
-- The scope never awaits a value: that would hide a rejection, or start a lazy query. One
-  case remains. If an `async` scoped factory resolves a Promise value, the scope observes
-  that Promise to find out who owns the result. A rejection that the factory ignores then
-  stays silent.
+- A generic function that starts a scope must take `...options: ScopeArguments<TRegistry>`,
+  because its registry can declare values.
+- `ScopeValueDeclaration` is exported, so that TypeScript can name it in the declaration
+  file of an exported container.
 - TypeScript 5.2 names both registries in the error for a module that does not fit, but
   not the missing key. Later versions name the key.

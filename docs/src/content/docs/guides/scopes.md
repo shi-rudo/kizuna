@@ -96,6 +96,9 @@ await container.runInScope((scope) => scope.get('orders').owner(), {
 - **TypeScript checks the values.** A call without a declared value, or with a value of
   another type, does not compile. At runtime, a missing key or a key that is not
   declared throws an `InvalidScopeValuesError`, which lists all of them.
+- **Await a Promise first.** `startScope()` rejects a Promise and each other object with a
+  `then()` method, such as a lazy database query. Kizuna could not tell who owns the
+  result, and awaiting a query would start it.
 - **The key is scoped.** Scoped and transient services can depend on it. `build()`
   rejects a singleton that depends on it. The root container has no value, so it throws
   a `ScopeRequiredError`, also with `rootScopedServices: 'allow'`.
@@ -108,6 +111,19 @@ A function that names only a part of the registry, for example
 `ServiceContainer<{ logger: Logger }>`, does not know the declared values. TypeScript
 then cannot report a missing value inside the function. The call throws the error at
 runtime.
+
+A generic function that starts a scope takes the options as a rest parameter. TypeScript
+then checks the values where the function is called:
+
+```typescript
+function startLogged<TRegistry extends Record<string, any>>(
+  container: ServiceContainer<TRegistry>,
+  ...options: ScopeArguments<TRegistry>
+) {
+  console.log('scope started');
+  return container.startScope(...options);
+}
+```
 
 ## When to dispose a scope
 

@@ -28,22 +28,24 @@ export interface DisposeAsyncOptions {
 }
 
 /**
- * Options for `startScope()` and `runInScope()`.
+ * Options for `startScope()` and `runInScope()`. `values` holds one value for
+ * each key that `declareScopeValue()` declared, and it is required when there is
+ * such a key. The scope reads the values once, when it starts. It never cleans
+ * them up: they belong to you.
  *
  * @template TRegistry - The registry of the container that starts the scope
  */
-export interface ScopeOptions<TRegistry> {
-	/**
-	 * One value for each key that `declareScopeValue()` declared. The scope reads
-	 * them once, when it starts. It never cleans them up: they belong to you.
-	 */
-	readonly values: ScopeValuesOf<TRegistry>;
-}
+export type ScopeOptions<TRegistry> =
+	{} extends ScopeValuesOf<TRegistry>
+		? { readonly values?: ScopeValuesOf<TRegistry> }
+		: { readonly values: ScopeValuesOf<TRegistry> };
 
 /**
- * The options argument of a call that starts a scope. It is required when the
- * registry has declared scope values.
- * @internal
+ * The options argument of `startScope()` and `runInScope()`. It is required
+ * when the registry has declared scope values. Use it in a generic function
+ * that starts a scope: `(container, ...options: ScopeArguments<TRegistry>)`.
+ *
+ * @template TRegistry - The registry of the container that starts the scope
  */
 export type ScopeArguments<TRegistry> =
 	{} extends ScopeValuesOf<TRegistry>

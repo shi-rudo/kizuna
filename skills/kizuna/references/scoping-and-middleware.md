@@ -773,7 +773,8 @@ await container.runInScope(work, { values: { currentUser: user } });
 ```
 
 Each scope needs every declared value, also a nested scope. A missing or an
-undeclared key throws `InvalidScopeValuesError`. The caller owns the value:
+undeclared key throws `InvalidScopeValuesError`, and so does a Promise or another
+thenable: await it first. The caller owns the value:
 Kizuna never disposes it. A singleton cannot depend on it.
 
 For a value that the scope can create itself, use a scoped factory:
