@@ -225,7 +225,7 @@ export class CachedInstance {
 
 	private create(
 		factoryValue: unknown,
-		resolved: ReadonlyMap<unknown, HeldValues>,
+		resolved: ReadonlyMap<unknown, HeldValues | null>,
 		held: HeldValues,
 		registration: object,
 		aliasOf: (registration: object) => void,
@@ -237,7 +237,7 @@ export class CachedInstance {
 		// than none. `source` holds the values of the container that resolved the
 		// value. If another scope released it since then, this creation received
 		// the object again and owns it.
-		const isAlias = (value: unknown, source?: HeldValues): boolean => {
+		const isAlias = (value: unknown, source?: HeldValues | null): boolean => {
 			const owner = held.ownerOf(value);
 			if (owner && owner !== registration) {
 				aliasOf(owner);
@@ -258,10 +258,10 @@ export class CachedInstance {
 		if (!alias && isPromiseLike(instance)) {
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
-			const dependencies: [WeakSet<object>, HeldValues][] = [];
+			const dependencies: [WeakSet<object>, HeldValues | null][] = [];
 			// The callback lives as long as the Promise stays pending, so it must
 			// not keep the resolved values in memory.
-			const sources = new WeakMap<object, HeldValues>();
+			const sources = new WeakMap<object, HeldValues | null>();
 			for (const [dependency, source] of resolved) {
 				if (isObjectLike(dependency)) {
 					sources.set(dependency, source);
@@ -275,8 +275,11 @@ export class CachedInstance {
 			void whenDeliveredFulfilled(instance, (settled) => {
 				this._alias = isAlias(
 					settled,
-					sources.get(settled as object) ??
-						dependencies.find(([values]) => values.has(settled as object))?.[1],
+					sources.has(settled as object)
+						? sources.get(settled as object)
+						: dependencies.find(([values]) =>
+								values.has(settled as object),
+							)?.[1],
 				);
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.

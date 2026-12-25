@@ -81,31 +81,36 @@ declare const scopeValuesBrand: unique symbol;
  * @template TValues - The type of each value by its key
  */
 export interface ScopeValueDeclaration<TValues> {
-	readonly [scopeValuesBrand]: TValues;
+	readonly [scopeValuesBrand]: { readonly values: TValues };
 }
 
 /**
  * Adds a declared scope value to a registry: the service under its key, and
  * its type for the `values` option of `startScope()`. A registry with several
- * scope values is the intersection of these types.
+ * scope values is the intersection of these types. A scope rejects each
+ * thenable, so no value of a Promise type fits.
  * @internal
  */
 export type DeclaredScopeValue<K extends string, T> = Record<K, T> &
-	ScopeValueDeclaration<Record<K, T>>;
+	ScopeValueDeclaration<Readonly<Record<K, Exclude<T, PromiseLike<unknown>>>>>;
+
+/** The scope options without a declared value: `values` can only be empty. */
+interface EmptyScopeOptions {
+	readonly values?: { readonly [scopeValuesBrand]?: never };
+}
 
 /**
- * The values that a scope of a registry needs. No value fits a key with a
- * Promise type: a scope rejects each thenable.
+ * The options of a scope. `void` lets a call leave them out. A declared value
+ * removes `void` from the intersection and makes `values` required.
+ *
+ * This is a property lookup and not a conditional type: TypeScript then compares
+ * two containers by their registries alone. With a conditional type it compares
+ * each member again, which made `include()` many times slower.
  * @internal
  */
-export type ScopeValuesOf<TRegistry> =
-	TRegistry extends ScopeValueDeclaration<infer TValues>
-		? {
-				readonly [K in keyof TValues]: TValues[K] extends PromiseLike<unknown>
-					? never
-					: TValues[K];
-			}
-		: {};
+export type ScopeOptionsOf<TRegistry> = (TRegistry & {
+	readonly [scopeValuesBrand]: EmptyScopeOptions | void;
+})[typeof scopeValuesBrand];
 
 /** The scope values of a registry, to add them to another one. @internal */
 export type ScopeValuesEntry<TRegistry> =

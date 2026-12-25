@@ -16,6 +16,14 @@ const fixtures = join(repositoryRoot, "tests", "fixtures");
  */
 const instantiationBudget = 117_000;
 
+/**
+ * The same for a registry that includes 28 modules, measured on 2026-12-26:
+ * 92,995. A member of `ServiceContainer` or `ContainerBuilder` with a conditional
+ * type of the registry makes TypeScript compare each member again for every
+ * module. That raised the count to 12 million.
+ */
+const moduleBudget = 110_000;
+
 function instantiations(project: string): number {
 	const result = spawnSync(
 		process.execPath,
@@ -45,5 +53,13 @@ describe("the type cost of a large declared graph", () => {
 		const graph = instantiations("tsconfig.large-graph.json");
 
 		expect(graph - library).toBeLessThanOrEqual(instantiationBudget);
+	});
+
+	it("stays within its instantiation budget with many modules", () => {
+		const library = instantiations("tsconfig.library.json");
+
+		const modules = instantiations("tsconfig.large-modules.json");
+
+		expect(modules - library).toBeLessThanOrEqual(moduleBudget);
 	});
 });

@@ -4,7 +4,6 @@ import {
 	type InterfaceToken,
 	interfaceToken,
 	type RootServiceContainer,
-	type ScopeArguments,
 	type ScopeOptions,
 	type ServiceContainer,
 } from "../src/api/index.js";
@@ -127,9 +126,14 @@ test("a middleware can name the options of a container", () => {
 	type Registry =
 		typeof root extends ServiceContainer<infer TRegistry> ? TRegistry : never;
 
-	expectTypeOf<ScopeOptions<Registry>["values"]>().toEqualTypeOf<{
-		readonly request: Request;
-	}>();
+	const options: ScopeOptions<Registry> = {
+		values: { request: currentRequest },
+	};
+	root.startScope(options);
+	expectTypeOf(options.values.request).toEqualTypeOf<Request>();
+	// @ts-expect-error The options need the values.
+	const empty: ScopeOptions<Registry> = {};
+	void empty;
 });
 
 test("a declared key needs a token with one fixed key", () => {
@@ -148,14 +152,53 @@ test("a scope value is no Promise", () => {
 	root.startScope({ values: { pending: Promise.resolve(currentRequest) } });
 });
 
-test("a generic helper passes the options of its caller on", () => {
+test("a generic helper takes the options of its caller", () => {
 	const start = <TRegistry extends Record<string, any>>(
 		container: ServiceContainer<TRegistry>,
-		...options: ScopeArguments<TRegistry>
-	) => container.startScope(...options);
+		options: ScopeOptions<TRegistry>,
+	) => container.startScope(options);
 
 	start(builder().build(), { values: { request: currentRequest } });
-	start(new ContainerBuilder().build());
+	start(new ContainerBuilder().build(), {});
 	// @ts-expect-error The scope needs a value for "request".
-	start(builder().build());
+	start(builder().build(), {});
+	// @ts-expect-error The scope needs its options.
+	start(builder().build(), undefined);
+});
+
+test("a container without declared values accepts none", () => {
+	const root = new ContainerBuilder()
+		.registerSingletonFactory("id", () => 1)
+		.build();
+
+	root.startScope();
+	root.startScope({ values: {} });
+	// @ts-expect-error Nothing declares "request".
+	root.startScope({ values: { request: currentRequest } });
+	// @ts-expect-error Nothing declares "request".
+	root.runInScope(() => 1, { values: { request: currentRequest } });
+});
+
+test("a value is no Promise, also in a union", () => {
+	const root = new ContainerBuilder()
+		.declareScopeValue(interfaceToken<Request | Promise<Request>>()("either"))
+		.build();
+
+	root.startScope({ values: { either: currentRequest } });
+	root.startScope({
+		// @ts-expect-error A scope rejects a Promise.
+		values: { either: Promise.resolve(currentRequest) },
+	});
+});
+
+test("a container fits a registry with unknown services", () => {
+	const container = new ContainerBuilder()
+		.registerSingletonFactory("id", () => 1)
+		.build();
+
+	const root: RootServiceContainer<Record<string, unknown>> = container;
+	const scope: ServiceContainer<Record<string, unknown>> =
+		container.startScope();
+	expectTypeOf(root).not.toBeAny();
+	expectTypeOf(scope).not.toBeAny();
 });

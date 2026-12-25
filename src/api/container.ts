@@ -25,7 +25,7 @@ import {
 	SingletonBorrowError,
 	type SingletonBorrowFailureReason,
 } from "../core/errors.js";
-import { isPromiseLike } from "../core/services/async-dispose.js";
+import { isThenable } from "../core/services/async-dispose.js";
 import {
 	type DisposalAttempt,
 	disposeByPlan,
@@ -61,7 +61,7 @@ import {
 import { isPlainObject } from "./build-options.js";
 import type {
 	DisposeAsyncOptions,
-	ScopeArguments,
+	ScopeOptions,
 	ServiceContainer,
 } from "./contracts/interfaces.js";
 import type {
@@ -346,9 +346,7 @@ export class Container<TRegistry extends ServiceRegistry>
 					? this.catalog.observe(key, () => this.track(key, service))
 					: this.track(key, service);
 			if (this.creating.length > 0) {
-				// The scope holds its values from the start. For any other owner a
-				// value is no alias: nobody else would clean it up.
-				if (service.getLifetime() !== "transient" && !service.isScopeValue()) {
+				if (service.getLifetime() !== "transient") {
 					this.catalog.resolvedValue(value, this.ownership.held);
 				}
 			} else if (this.catalog.transientObserved) {
@@ -489,12 +487,15 @@ export class Container<TRegistry extends ServiceRegistry>
 		return group;
 	}
 
-	startScope(
-		...[options]: ScopeArguments<TRegistry>
-	): ServiceContainer<TRegistry> {
+	startScope(options: ScopeOptions<TRegistry>): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
 		this.ensureRootOpen();
-		const values = this.scopeValuesFrom(options?.values);
+		const values = this.scopeValuesFrom(
+			(options as { values?: unknown } | undefined)?.values,
+		);
+		for (const value of values?.values() ?? []) {
+			this.catalog.lentValue(value);
+		}
 
 		const scope = new Container<TRegistry>(
 			this.catalog,
@@ -528,7 +529,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		const unknown = [...given.keys()].filter((key) => !declared.includes(key));
 		// The scope cannot tell who owns what a thenable gives, and awaiting it
 		// could start a query.
-		const thenable = declared.filter((key) => isPromiseLike(given.get(key)));
+		const thenable = declared.filter((key) => isThenable(given.get(key)));
 		if (!valid || missing.length + unknown.length + thenable.length > 0) {
 			throw new InvalidScopeValuesError(missing, unknown, thenable);
 		}
@@ -537,9 +538,9 @@ export class Container<TRegistry extends ServiceRegistry>
 
 	async runInScope<T>(
 		work: (scope: ServiceContainer<TRegistry>) => T,
-		...options: ScopeArguments<TRegistry>
+		options: ScopeOptions<TRegistry>,
 	): Promise<Awaited<T>> {
-		const scope = this.startScope(...options);
+		const scope = this.startScope(options);
 		let result: Awaited<T>;
 		try {
 			result = await work(scope);

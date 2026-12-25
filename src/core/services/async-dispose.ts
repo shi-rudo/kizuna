@@ -188,7 +188,12 @@ export function isConstructed(value: object): boolean {
  * @internal
  */
 export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-	if (!isObjectLike(value) || isConstructed(value)) {
+	return !isConstructed(value as object) && isThenable(value);
+}
+
+/** As `isPromiseLike()`, but also true for a constructed instance. @internal */
+export function isThenable(value: unknown): value is PromiseLike<unknown> {
+	if (!isObjectLike(value)) {
 		return false;
 	}
 	let then: unknown;

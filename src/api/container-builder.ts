@@ -234,7 +234,7 @@ type WidenedKeys<TAbove, TModule> = {
  * signature, so that `include()` claims only keys that the module has.
  */
 type RequiredEntries<TRegistry> = {
-	[K in keyof TRegistry as K extends string
+	[K in keyof TRegistry as K extends string | number
 		? {} extends Pick<TRegistry, K>
 			? never
 			: K
@@ -281,9 +281,9 @@ type MergedRegistry<
 	TModule,
 	TWidened = WidenedKeys<TAbove, TModule>,
 > = [TWidened] extends [never]
-	? TAbove & Omit<TModule, Extract<keyof TAbove, string>>
+	? TAbove & Omit<TModule, Extract<keyof TAbove, string | number>>
 	: Omit<TAbove, TWidened & keyof TAbove> &
-			Omit<TModule, Extract<keyof TAbove, string>> &
+			Omit<TModule, Extract<keyof TAbove, string | number>> &
 			UnionToIntersection<WidenedEntry<TAbove, TModule, TWidened>>;
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;

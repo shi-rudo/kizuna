@@ -16,19 +16,6 @@ import type { ValueFactory } from "./lifecycle-factory.js";
  * ideal for request-scoped services in web applications where you want isolation
  * between different requests but sharing within a single request.
  *
- * **Characteristics:**
- * - **Instance Creation**: Lazy (created on first access within each scope)
- * - **Instance Sharing**: Shared within the same scope only
- * - **Memory Usage**: Medium (one instance per active scope)
- * - **Disposal**: Instance is disposed when the scope is disposed
- * - **Isolation**: Each scope has its own instance
- *
- * **Use Cases:**
- * - Request-scoped services in web applications
- * - Database transactions (one per request)
- * - User context services
- * - Request-specific configuration
- * - Services that maintain state during a workflow
  * @implements {ServiceLifecycle}
  */
 export class ScopedLifecycle implements ConfigurableServiceLifecycle {

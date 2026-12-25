@@ -17,12 +17,26 @@ type CollectStep = (level: Level) => void;
 interface Level {
 	/** The resolved keys, and the owner of an aliased value. */
 	readonly keys: Set<DependencyRef>;
-	/** Each value with the held values of the container that resolved it. */
-	readonly values: Map<unknown, HeldValues>;
+	/**
+	 * Each value with the held values of the container that resolved it, or null
+	 * for a value that the creation itself lent to a scope.
+	 */
+	readonly values: Map<unknown, HeldValues | null>;
 	/** The service that is created; none for a step. */
 	readonly owner?: ServiceWrapper;
 	/** True for a transient creation, which passes its keys on. */
 	readonly carries?: boolean;
+}
+
+/** The first record of a value counts when one of the two is a loan. */
+function addValue(
+	{ values }: Level,
+	value: unknown,
+	held: HeldValues | null,
+): void {
+	if (!values.has(value) || (held && values.get(value))) {
+		values.set(value, held);
+	}
 }
 
 /**
@@ -400,7 +414,7 @@ export class ServiceCatalog {
 			outer.keys.add(key);
 		}
 		for (const [value, held] of level.values) {
-			outer.values.set(value, held);
+			addValue(outer, value, held);
 		}
 		return outer;
 	}
@@ -410,7 +424,19 @@ export class ServiceCatalog {
 	 * running creation resolved. A creation that returns it is an alias.
 	 */
 	resolvedValue(value: unknown, held: HeldValues): void {
-		(this.creating.at(-1) as Level).values.set(value, held);
+		addValue(this.creating.at(-1) as Level, value, held);
+	}
+
+	/**
+	 * Records a value that the running creation gives to a new scope. The
+	 * creation keeps the value, also when it reads it back from that scope,
+	 * unless it resolved the value before.
+	 */
+	lentValue(value: unknown): void {
+		const level = this.creating.at(-1);
+		if (level) {
+			addValue(level, value, null);
+		}
 	}
 
 	/**

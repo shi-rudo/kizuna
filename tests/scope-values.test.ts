@@ -287,7 +287,10 @@ describe("a declared scope value outside a scope", () => {
 describe("the owner of a scope value", () => {
 	const resource = () => ({ dispose: vi.fn(), [Symbol.asyncDispose]: vi.fn() });
 	type Resource = ReturnType<typeof resource>;
-	type Lookup = { get(key: "connection" | "migrator"): unknown };
+	interface Lookup {
+		get(key: "connection" | "transient" | "scoped" | "async"): unknown;
+		getAll(key: "group" | "transientGroup"): unknown[];
+	}
 	const Connection = interfaceToken<Resource>()("connection");
 	const Context = interfaceToken<{ connection: Resource }>()("context");
 
@@ -331,31 +334,119 @@ describe("the owner of a scope value", () => {
 		expectNoCleanup(connection);
 	});
 
-	it.each([
-		["get()", (scope: Lookup) => void scope.get("connection")],
-		["a transient", (scope: Lookup) => void scope.get("migrator")],
-	])("leaves a singleton that lends its value to a scope through %s with its owner", async (_name, use) => {
-		const connection = resource();
-		const container = new ContainerBuilder()
+	/** Each way to get the value out of a scope, also under another key. */
+	const lookups: [string, (scope: Lookup) => unknown][] = [
+		["its key", (scope) => scope.get("connection")],
+		["a transient alias", (scope) => scope.get("transient")],
+		["a scoped alias", (scope) => scope.get("scoped")],
+		["an async scoped alias", (scope) => scope.get("async")],
+		["a scoped group", (scope) => scope.getAll("group")[0]],
+		["a transient group", (scope) => scope.getAll("transientGroup")[0]],
+	];
+	const withAliases = () =>
+		new ContainerBuilder()
 			.declareScopeValue(Connection)
-			.registerTransientFactory("migrator", ["connection"], () => ({}))
-			.registerSingletonFactory("db", async (root) => {
-				await root.runInScope(use, { values: { connection } });
+			.registerTransientFactory("transient", ["connection"], (value) => value)
+			.registerScopedFactory("scoped", ["connection"], (value) => value)
+			.registerScopedFactory("async", ["connection"], async (value) => value)
+			.addScopedFactory("group", ["connection"], (value) => value)
+			.addTransientFactory("transientGroup", ["connection"], (value) => value);
+
+	it.each(
+		lookups,
+	)("cleans up a resource once when its factory lends it to a scope that reads it through %s", async (_name, read) => {
+		const lent: Resource[] = [];
+		const create = () => {
+			const connection = resource();
+			lent.push(connection);
+			return connection;
+		};
+		const container = withAliases()
+			.registerSingletonFactory("sync", (root) => {
+				const connection = create();
+				void read(root.startScope({ values: { connection } }));
 				return connection;
 			})
-			.registerSingletonFactory("syncDb", (root) => {
-				const own = resource();
-				use(root.startScope({ values: { connection: own } }));
-				return own;
+			.registerSingletonFactory("later", async (root) => {
+				const connection = create();
+				await root.runInScope(read, { values: { connection } });
+				return connection;
 			})
+			.registerTransientFactory("inner", (root) => {
+				const connection = create();
+				void read(root.startScope({ values: { connection } }));
+				return connection;
+			})
+			.registerSingletonFactory("outer", ["inner"], (inner) => inner)
 			.build();
-		const syncConnection = container.get("syncDb");
-		await container.get("db");
+		container.get("sync");
+		await container.get("later");
+		container.get("outer");
 
 		await container.disposeAsync();
 
-		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
-		expect(syncConnection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+		expect(
+			lent.map((value) => value[Symbol.asyncDispose].mock.calls.length),
+		).toEqual([1, 1, 1]);
+	});
+
+	it.each(
+		lookups,
+	)("leaves the value to its caller when a singleton reads it from an open scope through %s", async (_name, read) => {
+		const connection = resource();
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerSingletonFactory("sync", () => read(open as Lookup))
+			.registerSingletonFactory("later", async () => read(open as Lookup))
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		open = scope;
+		await container.get("sync");
+		await container.get("later");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it("leaves a value to its caller when a factory passes it on to another scope", async () => {
+		const connection = resource();
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerSingletonFactory("db", (root) => {
+				const borrowed = (open as Lookup).get("connection") as Resource;
+				root.startScope({ values: { connection: borrowed } }).get("connection");
+				return borrowed;
+			})
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		open = scope;
+		container.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it("rejects a thenable that a registered class created", () => {
+		class Query {
+			// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+			then() {}
+		}
+		const container = new ContainerBuilder()
+			.registerTransient("query", Query, [])
+			.declareScopeValue(Connection)
+			.build();
+
+		expect(
+			captureError(() =>
+				untyped(container).startScope({
+					values: { connection: container.get("query") },
+				}),
+			),
+		).toMatchObject({ thenable: ["connection"] });
 	});
 
 	it("cannot resolve the value after the disposal of the scope", () => {

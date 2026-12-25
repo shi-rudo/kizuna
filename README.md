@@ -762,18 +762,20 @@ A function that names only a part of the registry, for example
 then cannot report a missing value inside the function. The call throws the error at
 runtime.
 
-A generic function that starts a scope takes the options as a rest parameter. TypeScript
+A generic function that starts a scope takes the options as a parameter. TypeScript
 then checks the values where the function is called:
 
 ```typescript
 function startLogged<TRegistry extends Record<string, any>>(
   container: ServiceContainer<TRegistry>,
-  ...options: ScopeArguments<TRegistry>
+  options: ScopeOptions<TRegistry>,
 ) {
   console.log('scope started');
-  return container.startScope(...options);
+  return container.startScope(options);
 }
 ```
+
+For a container without declared values, call it with `{}`.
 
 #### Scoped services and the root container
 
@@ -1668,7 +1670,6 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
-- `ScopeArguments`
 - `ScopeOptions`
 - `ScopeValueDeclaration`
 - `MultiRegistration`

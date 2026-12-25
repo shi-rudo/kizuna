@@ -19,19 +19,6 @@ import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
  * that don't maintain state or for services where you specifically need a
  * completely fresh instance each time (like loggers with timestamps, request IDs, etc.).
  *
- * **Characteristics:**
- * - **Instance Creation**: Immediate (created every time requested)
- * - **Instance Sharing**: Never shared - always creates new instances
- * - **Memory Usage**: Variable (depends on how many instances are actively used)
- * - **Disposal**: Individual instances are not tracked by the lifecycle
- * - **Isolation**: Each request gets a completely independent instance
- *
- * **Use Cases:**
- * - Lightweight stateless services
- * - Utility classes that don't hold state
- * - Services that need unique instances (UUID generators, timestamps)
- * - Data transfer objects (DTOs)
- * - Services where shared state would be problematic
  * @implements {ServiceLifecycle}
  */
 export class TransientLifecycle implements ConfigurableServiceLifecycle {

@@ -14,18 +14,6 @@ import type { ValueFactory } from "./lifecycle-factory.js";
  * instance for all subsequent requests throughout the application's lifetime. The instance is
  * shared across all scopes and is disposed with the root container.
  *
- * **Characteristics:**
- * - **Instance Creation**: Lazy (created on first access)
- * - **Instance Sharing**: Shared across all scopes and contexts
- * - **Memory Usage**: Low (only one instance exists)
- * - **Thread Safety**: Implementation is not thread-safe (JavaScript is single-threaded)
- * - **Disposal**: With the root container
- *
- * **Use Cases:**
- * - Expensive-to-create services (database connections, configuration)
- * - Shared state management (caches, registries)
- * - Application-wide services (logging, monitoring)
- * - Services that coordinate across the entire application
  * @implements {ServiceLifecycle}
  */
 export class SingletonLifecycle implements ConfigurableServiceLifecycle {

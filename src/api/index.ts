@@ -91,7 +91,6 @@ export { ContainerBuilder } from "./container-builder.js";
 export type {
 	DisposeAsyncOptions,
 	RootServiceContainer,
-	ScopeArguments,
 	ScopeOptions,
 	ServiceContainer,
 } from "./contracts/interfaces.js";

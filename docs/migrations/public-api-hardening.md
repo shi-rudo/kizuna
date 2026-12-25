@@ -33,7 +33,6 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
-- `ScopeArguments`
 - `ScopeOptions`
 - `ScopeValueDeclaration`
 - `MultiRegistration`
