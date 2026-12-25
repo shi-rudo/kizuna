@@ -97,6 +97,18 @@ the compilation fails. An example of the message is
 The message counts parameters from 0. A key array of a factory gets the message
 `Key "database" is not registered above this registration`.
 
+```typescript
+const container = new ContainerBuilder()
+  .registerSingleton('Config', ConfigService)
+  .registerScoped('UserService', UserService, ['Config']) // 'Config' must provide the first parameter type
+  .registerTransient('EmailService', EmailService, ['Config'])
+  .build();
+
+// IDE suggests: 'Config', 'UserService', 'EmailService'
+const scope = container.startScope();
+const userService = scope.get('UserService'); // Type: UserService ✨
+```
+
 Each registration key must be one fixed string literal. Broad strings, unions, and open template patterns fail compilation.
 
 A root builder starts with an empty registry. Do not supply a populated registry type to its constructor.
@@ -105,13 +117,8 @@ Kizuna checks each public constructor overload. Kizuna does not set a fixed over
 
 Any declared parameter tuple is valid. Different overload result types produce a union.
 
-There are two limits:
-
-- For a generic class with overloads, Kizuna sees only the last overload. Pass
-  the class with a type argument, and each overload is valid again.
-- For a constructor with a rest element before a fixed one, such as
-  `(...args: [...Plugin[], Logger])`, TypeScript 5.2 does not check the position
-  of the keys. Newer versions check it.
+For a generic class with overloads, Kizuna sees only the last overload. Pass the
+class with a type argument, and each overload is valid again:
 
 ```typescript
 class Repository<T> {
@@ -123,6 +130,10 @@ class Repository<T> {
 builder.registerSingleton('users', Repository<User>, ['db']);
 ```
 
+TypeScript 5.2 has one more limit. If a constructor has a rest element before a fixed
+one, such as `(...args: [...Plugin[], Logger])`, it does not check the position of the
+keys. Newer versions check it.
+
 A key array cannot skip an optional parameter, because `undefined` is not a key.
 To skip one, use a factory:
 
@@ -132,18 +143,6 @@ class Mailer {
 }
 
 builder.registerSingletonFactory('mailer', ['config'], (config) => new Mailer(undefined, config));
-```
-
-```typescript
-const container = new ContainerBuilder()
-  .registerSingleton('Config', ConfigService)
-  .registerScoped('UserService', UserService, ['Config']) // 'Config' must provide the first parameter type
-  .registerTransient('EmailService', EmailService, ['Config'])
-  .build();
-
-// IDE suggests: 'Config', 'UserService', 'EmailService'
-const scope = container.startScope();
-const userService = scope.get('UserService'); // Type: UserService ✨
 ```
 
 If an existing registration fails compilation, read the [key array migration](./docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](./docs/migrations/typed-constructor-dependencies.md).
@@ -317,18 +316,20 @@ a value from another root. The same applies to a value of another scope that the
 factory got after an `await`. Within one container, the first registration that
 returns such a value owns it, and the others are aliases.
 
-The owner releases a value when it starts the cleanup of that value. If a pool
-then hands out the same object to another scope, that scope owns it. Within the
-container that is shutting down, the object stays an alias: a factory that is
-still pending and returns it later does not clean it up again. Such a factory
-must not wait for an object that its own container gives back to a pool.
-Do not return a value of another scope that has ended. Kizuna treats it as an object
-that a pool handed out again and cleans it up a second time.
+The owner releases a value when it starts the cleanup of that value. This is important
+for an object that a pool hands out again:
 
-Disposal also follows aliases: it cleans up a service that uses an alias before
-it cleans up the owner of the value. It cannot do this for a consumer of a
-transient registration that returns a shared object. Declare the key of the
-owner for such a consumer.
+- If another scope receives the object, that scope owns it.
+- If a pending factory of the same container receives the object, the value stays an alias. The
+  container then does not clean it up again, and the pool does not get it back. Such a
+  factory must not wait for an object that its own container gives back.
+
+Do not return a value of another scope that has ended. For Kizuna, this value looks like
+an object that a pool handed out again, so Kizuna cleans it up a second time.
+
+Kizuna cleans up a service that uses an alias before it cleans up the owner of the
+value. It cannot do this if a transient registration returns the shared object. Declare
+the key of the owner too, for each service that uses such a transient service.
 
 This rule also applies to an object that exists outside the container. Examples
 are a module-level pool, a client that the application passes in, and the root
@@ -704,7 +705,7 @@ A streaming response outlives its handler. The handler returns when the
 response object exists, but the stream still runs and uses the services of
 the scope. Create and dispose the scope inside the stream, and make sure that the
 stream stops when the client leaves. In Node.js, `.pipe(res)` does not do this. See
-[Streaming responses](https://shi-rudo.github.io/kizuna/guides/scopes/#streaming-responses).
+[Streaming responses](https://github.com/shi-rudo/kizuna/blob/main/docs/src/content/docs/guides/scopes.md#streaming-responses).
 Or read all data before the handler returns. The request wrappers below cover only
 handlers that finish their work before they return.
 
@@ -1128,8 +1129,8 @@ failed.
 multiple cleanup errors and does not represent a domain aggregate.
 
 The container clears its internal state before it reports errors. Later calls to
-`get()`, `getAll()`, or `startScope()` fail, and `runInScope()` rejects. A `disposeAsync()` call while the
-cleanup still runs waits for it and receives the same result: it resolves, or it
+`get()`, `getAll()`, or `startScope()` fail, and `runInScope()` rejects. A
+`disposeAsync()` call while the cleanup still runs waits for it and receives the same result: it resolves, or it
 rejects with the same `DisposalError`. A disposal call after the end of the
 cleanup has no effect. A `dispose()` call while `disposeAsync()` still runs
 throws a `DisposalInProgressError`: the synchronous call cannot wait for that
@@ -1305,6 +1306,8 @@ sharedContainer.dispose();
 
 The source must be a root container. It must directly own the singleton.
 You cannot lend scoped, transient, multi-service, or borrowed registrations.
+Pass one fixed key or one interface token to each `borrowSingletonFrom()` call. A union
+such as `'primary' | 'replica'` does not compile, because the call borrows one singleton.
 A scope cannot lend a singleton. The source must outlive all borrowers and
 their scopes, including the cleanups that an aborted disposal of a borrower
 starts later. A borrower never runs cleanup hooks on the borrowed value.
@@ -1459,6 +1462,17 @@ describe('UserService', () => {
     expect(testContainer.get('Database').createdNames).toEqual(['Test User']);
   });
 });
+```
+
+If a function receives the container, pass it a real container with test doubles, as
+above. An object that implements `ServiceContainer` by hand needs all methods of the
+interface. Write the return type of `runInScope()` in full, because TypeScript does not
+accept the inferred type:
+
+```typescript
+async runInScope<T>(work: (scope: ServiceContainer<Services>) => T): Promise<Awaited<T>> {
+  return await work(this);
+}
 ```
 
 ### ⚙️ **Environment-Specific Configuration**
@@ -1623,9 +1637,9 @@ const EmailService = interfaceToken<IEmailService>()('EmailService');
 ```
 
 Pass the token to an interface registration method, `container.get()`,
-`borrowSingletonFrom()`, or the key array of a constructor or a factory. A token holds one registration, so `add*()` methods
-and `container.getAll()` do not accept it. For several implementations, use a
-string key.
+`borrowSingletonFrom()`, or the key array of a constructor or a factory. A token holds
+one registration, so `add*()` methods and `container.getAll()` do not accept it. For
+several implementations, use a string key.
 
 ### ContainerBuilder
 
@@ -1767,7 +1781,7 @@ registrations, so `get()` and `getAll()` reject the key. The same applies to
 ### Error Contracts
 
 Each error that Kizuna throws has an exported class, with one exception: an
-argument of the wrong type, such as a `signal` that is no `AbortSignal`, can give
+argument of the wrong type, such as a `signal` that is not an `AbortSignal`, can give
 a plain `TypeError`. Each class has a literal `code` and the fields that a caller
 needs. Check `instanceof` or `code`. Do not parse the message, because the message
 text can change.

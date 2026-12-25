@@ -92,6 +92,19 @@ describe('UserService', () => {
 
 Dispose the scope before the container, as in the application.
 
+## Doubles for the container
+
+If a function receives the container, pass it a real container with test doubles, as
+above. An object that implements `ServiceContainer` by hand needs all methods of the
+interface. Write the return type of `runInScope()` in full, because TypeScript does not
+accept the inferred type:
+
+```typescript
+async runInScope<T>(work: (scope: ServiceContainer<Services>) => T): Promise<Awaited<T>> {
+  return await work(this);
+}
+```
+
 ## Reuse the registrations of the application
 
 Two variants must not share one builder. Put the common registrations in a

@@ -112,16 +112,16 @@ Three rules make sure that the `finally` block runs when the client leaves:
 - Pass a signal to each wait inside the generator, and abort it when the response
   closes. `pipeline()` stops the generator only at a `yield`. Without the signal, a
   generator that waits for a query or an event keeps its scope open.
-- Start the scope inside the generator. If the client leaves before the stream
-  starts, the generator possibly never runs, and then its `finally` block does not
-  run either.
+- Start the scope inside the generator. If the client leaves early, it is possible that
+  the generator never starts. Its `finally` block then does not run either.
 
 The Promise of `pipeline()` settles after the `finally` block. At shutdown, wait for
 this Promise as you wait for a [running request](#shut-down-a-server).
 
 A web `ReadableStream`, for example in Hono or on an edge runtime, needs more
 steps. The skill reference has a
-[helper for web streams](https://github.com/shi-rudo/kizuna/blob/main/skills/kizuna/references/scoping-and-middleware.md#web-streams).
+[helper for web
+streams](https://github.com/shi-rudo/kizuna/blob/main/skills/kizuna/references/scoping-and-middleware.md#web-streams).
 
 ## Scoped services and the root container
 

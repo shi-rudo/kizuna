@@ -4,7 +4,7 @@ description: All error classes with their codes, their fields, and the situation
 ---
 
 Each error that Kizuna throws has an exported class, with one exception: an
-argument of the wrong type, such as a `signal` that is no `AbortSignal`, can give
+argument of the wrong type, such as a `signal` that is not an `AbortSignal`, can give
 a plain `TypeError`. Each class has a literal `code` and the fields that a caller
 needs. Check `instanceof` or `code`. Do not parse the message, because the message
 text can change.

@@ -28,50 +28,6 @@ the compilation fails. An example of the message is
 The message counts parameters from 0. A key array of a factory gets the message
 `Key "database" is not registered above this registration`.
 
-Each registration key must be one fixed string, for example `'logger'`. TypeScript
-must know its exact text. These types therefore do not compile as a key:
-
-- `string`, because it can be any text
-- a union such as `'logger' | 'mailer'`, because it can be one of two keys
-- a pattern such as `` `user-${string}` ``, because it stands for many keys
-
-A new builder starts with an empty registry. Do not pass a registry type to its
-constructor, because the builder then claims keys that nobody registered.
-
-A class can have several constructor signatures, which TypeScript calls overloads.
-The key array must fit one of them. If they create different types, the service has
-a union of these types. Only the limits of the TypeScript compiler restrict the
-number of overloads.
-
-There are two limits:
-
-- For a generic class with overloads, Kizuna sees only the last overload. Pass
-  the class with a type argument, and each overload is valid again.
-- For a constructor with a rest element before a fixed one, such as
-  `(...args: [...Plugin[], Logger])`, TypeScript 5.2 does not check the position
-  of the keys. Newer versions check it.
-
-```typescript
-class Repository<T> {
-  constructor(db: Database);
-  constructor(db: Database, logger: Logger);
-  constructor(private db: Database, private logger?: Logger) {}
-}
-
-builder.registerSingleton('users', Repository<User>, ['db']);
-```
-
-A key array cannot skip an optional parameter, because `undefined` is not a key.
-To skip one, use a factory:
-
-```typescript
-class Mailer {
-  constructor(private logger?: Logger, private config?: MailConfig) {}
-}
-
-builder.registerSingletonFactory('mailer', ['config'], (config) => new Mailer(undefined, config));
-```
-
 ```typescript
 const container = new ContainerBuilder()
   .registerSingleton('Config', ConfigService)
@@ -84,7 +40,52 @@ const scope = container.startScope();
 const userService = scope.get('UserService'); // Type: UserService ✨
 ```
 
+Each registration key must be one fixed string, for example `'logger'`. TypeScript
+must know its exact text. These types therefore do not compile as a key:
+
+- `string`, because it can be any text
+- a union such as `'logger' | 'mailer'`, because it can be one of two keys
+- a pattern such as `` `user-${string}` ``, because it stands for many keys
+
+A new builder starts with an empty registry. Do not pass a registry type to its
+constructor, because the builder then claims keys that nobody registered.
+
 If an existing registration fails compilation, read the [key array migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-constructor-dependencies.md).
+
+### Overloads and optional parameters
+
+A class can have several constructor signatures, which TypeScript calls overloads.
+The key array must fit one of them. If they create different types, the service has
+a union of these types. Only the limits of the TypeScript compiler restrict the
+number of overloads.
+
+For a generic class with overloads, Kizuna sees only the last overload. Pass the
+class with a type argument, and each overload is valid again:
+
+```typescript
+class Repository<T> {
+  constructor(db: Database);
+  constructor(db: Database, logger: Logger);
+  constructor(private db: Database, private logger?: Logger) {}
+}
+
+builder.registerSingleton('users', Repository<User>, ['db']);
+```
+
+TypeScript 5.2 has one more limit. If a constructor has a rest element before a fixed
+one, such as `(...args: [...Plugin[], Logger])`, it does not check the position of the
+keys. Newer versions check it.
+
+A key array cannot skip an optional parameter, because `undefined` is not a key.
+To skip one, use a factory:
+
+```typescript
+class Mailer {
+  constructor(private logger?: Logger, private config?: MailConfig) {}
+}
+
+builder.registerSingletonFactory('mailer', ['config'], (config) => new Mailer(undefined, config));
+```
 
 ## Interfaces
 
@@ -158,6 +159,11 @@ container.get(EmailService); // IEmailService
 The two calls in `interfaceToken<IEmailService>()('EmailService')` let TypeScript
 keep both the interface type and the exact key. The key of a token must be one fixed
 string, as for [classes](#classes).
+
+A token works in `get()`, in the key array of a class or a factory, and in
+`borrowSingletonFrom()`. `getAll()` and the `add*()` methods do
+not accept a token. A union of tokens does not compile in a registration, because the
+call registers one key.
 
 For more information, read the [typed interface dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-interface-dependencies.md).
 

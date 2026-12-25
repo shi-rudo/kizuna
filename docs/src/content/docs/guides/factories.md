@@ -59,8 +59,9 @@ const container = new ContainerBuilder()
 ```
 
 TypeScript gets each parameter type from its key. An unknown key or a wrong
-parameter type does not compile. A multi-registration key gives an array of
-its services. A Promise factory dependency gives its Promise. A consumer that
+parameter type does not compile. An [interface
+token](/kizuna/guides/service-registration/#interface-tokens) also works as a key. A
+multi-registration key gives an array of its services. A Promise factory dependency gives its Promise. A consumer that
 keeps this Promise does not see a later retry. Read
 [Promise values](/kizuna/guides/factories/#promise-values).
 
@@ -132,18 +133,24 @@ The same applies to a value of another scope that the factory got after an
 `await`. Within one container, the first registration that returns such a value
 owns it, and the others are aliases.
 
-The owner releases a value when it starts the cleanup of that value. If a pool
-then hands out the same object to another scope, that scope owns it. Within the
-container that is shutting down, the object stays an alias: a factory that is
-still pending and returns it later does not clean it up again. Such a factory
-must not wait for an object that its own container gives back to a pool.
-Do not return a value of another scope that has ended. Kizuna treats it as an object
-that a pool handed out again and cleans it up a second time.
+### When the owner releases a value
 
-Disposal also follows aliases: it cleans up a service that uses an alias before
-it cleans up the owner of the value. It cannot do this for a consumer of a
-transient registration that returns a shared object. Declare the key of the
-owner for such a consumer.
+The owner releases a value when it starts the cleanup of that value. This is important
+for an object that a pool hands out again:
+
+- If another scope receives the object, that scope owns it.
+- If a pending factory of the same container receives the object, the value stays an alias. The
+  container then does not clean it up again, and the pool does not get it back. Such a
+  factory must not wait for an object that its own container gives back.
+
+Do not return a value of another scope that has ended. For Kizuna, this value looks like
+an object that a pool handed out again, so Kizuna cleans it up a second time.
+
+### Cleanup order of an alias
+
+Kizuna cleans up a service that uses an alias before it cleans up the owner of the
+value. It cannot do this if a transient registration returns the shared object. Declare
+the key of the owner too, for each service that uses such a transient service.
 
 ### Objects from outside the container
 
