@@ -16,7 +16,7 @@ try {
 	if (error.issues[0]?.code !== "MISSING_DEPENDENCY") {
 		throw new Error("The packed validation error has an unexpected issue code");
 	}
-	if (error.issues[0]?.pathSegments[0]?.key !== "consumer") {
+	if (error.issues[0]?.pathSegments[0]?.serviceKey !== "consumer") {
 		throw new Error("The packed validation error has no structured path");
 	}
 }
