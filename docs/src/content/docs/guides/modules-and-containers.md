@@ -214,6 +214,8 @@ sharedContainer.dispose();
 
 The source must be a root container. It must directly own the singleton.
 You cannot lend scoped, transient, multi-service, or borrowed registrations.
+Pass one fixed key or one interface token to each `borrowSingletonFrom()` call. A union
+such as `'primary' | 'replica'` does not compile, because the call borrows one singleton.
 A scope cannot lend a singleton. The source must outlive all borrowers and
 their scopes, including the cleanups that an aborted disposal of a borrower
 starts later. A borrower never runs cleanup hooks on the borrowed value.

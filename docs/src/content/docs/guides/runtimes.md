@@ -115,6 +115,11 @@ The workerd test covers this container and scope pattern.
 `ctx.waitUntil()` gives the cleanup up to 30 seconds after the response. Workers
 then [cancels it](https://developers.cloudflare.com/workers/runtime-apis/context/).
 
+This pattern does not fit a [streaming
+response](/kizuna/guides/scopes/#streaming-responses), because the stream still uses the
+scope after the handler returns. The skill reference shows the [pattern for streams on
+Workers](https://github.com/shi-rudo/kizuna/blob/main/skills/kizuna/references/edge-runtimes.md#streaming-responses-on-workers).
+
 ### Database clients
 
 Register a database client as scoped, not as singleton. If a request uses an I/O
