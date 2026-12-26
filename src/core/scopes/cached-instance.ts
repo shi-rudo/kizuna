@@ -248,7 +248,12 @@ export class CachedInstance {
 				owner !== undefined || (!!source && source.ownerOf(value) !== null)
 			);
 		};
-		const alias = isAlias(factoryValue, resolved.get(factoryValue));
+		// A Promise from a scope that a creation gave values to can settle to a
+		// lent value, so the owner is known only then.
+		const giver = resolved.get(factoryValue);
+		const alias =
+			!(loans && giver?.values && isPromiseLike(factoryValue)) &&
+			isAlias(factoryValue, giver);
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;

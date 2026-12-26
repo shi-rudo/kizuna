@@ -309,3 +309,16 @@ test("a container fits a registry with unknown services", () => {
 	expectTypeOf(root).not.toBeAny();
 	expectTypeOf(scope).not.toBeAny();
 });
+
+test("a container with a scope value fits a registry with unknown services", () => {
+	const container = new ContainerBuilder()
+		.declareScopeValue(interfaceToken<string>()("tenant"))
+		.build();
+
+	const root: RootServiceContainer<Record<string, unknown>> = container;
+	const scope: ServiceContainer<Record<string, unknown>> = container.startScope(
+		{ values: { tenant: "a" } },
+	);
+	expectTypeOf(root).not.toBeAny();
+	expectTypeOf(scope).not.toBeAny();
+});

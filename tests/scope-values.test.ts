@@ -141,7 +141,7 @@ describe("invalid scope values", () => {
 			unknown: ["reqest"],
 			thenable: [],
 			message:
-				"Scope values need exactly the declared keys. Missing: [request]. Not declared: [reqest]. Await first: [].",
+				"Scope values must match the declared keys. Missing: [request]. Not declared: [reqest]. Await first: [].",
 		});
 	});
 
@@ -289,7 +289,7 @@ describe("the owner of a scope value", () => {
 	type Resource = ReturnType<typeof resource>;
 	interface Lookup {
 		get(key: "connection" | "transient" | "scoped" | "async"): unknown;
-		getAll(key: "group" | "transientGroup"): unknown[];
+		getAll(key: "group" | "transientGroup" | "asyncGroup"): unknown[];
 	}
 	const Connection = interfaceToken<Resource>()("connection");
 	const Context = interfaceToken<{ connection: Resource }>()("context");
@@ -475,6 +475,87 @@ describe("the owner of a scope value", () => {
 		await container.disposeAsync();
 
 		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["sync", false],
+		["async", true],
+	])("leaves a value to the %s service that owns it when a factory lends it elsewhere", async (_name, isAsync) => {
+		const connection = resource();
+		let own: { disposeAsync(): Promise<void> } | undefined;
+		const container = withAliases()
+			.registerScopedFactory("tx", () =>
+				isAsync ? Promise.resolve(connection) : connection,
+			)
+			.registerScopedFactory("unit", ["tx"], (tx) => ({ tx }))
+			.registerSingletonFactory("db", (root) => {
+				const ownScope = root.startScope({
+					values: { connection: resource() },
+				});
+				own = ownScope;
+				ownScope.get("unit");
+				root.startScope({ values: { connection } });
+				return ownScope.get("tx");
+			})
+			.build();
+		await container.get("db");
+
+		await container.disposeAsync();
+		expectNoCleanup(connection);
+		await own?.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["key", (scope: Lookup) => scope.get("async")],
+		["group", (scope: Lookup) => scope.getAll("asyncGroup")[0]],
+	])("cleans up a lent value when its factory returns the Promise of an async %s", async (_name, read) => {
+		const lent: Resource[] = [];
+		const lend = (starter: {
+			startScope(options: { values: { connection: Resource } }): unknown;
+		}) => {
+			const connection = resource();
+			lent.push(connection);
+			return read(starter.startScope({ values: { connection } }) as Lookup);
+		};
+		const container = withAliases()
+			.addScopedFactory("asyncGroup", ["connection"], async (value) => value)
+			.registerSingletonFactory("db", (root) => lend(root))
+			.registerScopedFactory("scopedDb", (starter) => lend(starter))
+			.build();
+		const scope = container.startScope({ values: { connection: resource() } });
+		await container.get("db");
+		await scope.get("scopedDb");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(
+			lent.map((value) => value[Symbol.asyncDispose].mock.calls.length),
+		).toEqual([1, 1]);
+	});
+
+	it("leaves an async value to the scope that owns it when a factory returns its Promise", async () => {
+		const connection = resource();
+		let own: { disposeAsync(): Promise<void> } | undefined;
+		const container = withAliases()
+			.registerScopedFactory("tx", async () => connection)
+			.registerSingletonFactory("db", (root) => {
+				const ownScope = root.startScope({
+					values: { connection: resource() },
+				});
+				own = ownScope;
+				return ownScope.get("tx");
+			})
+			.build();
+		await container.get("db");
+
+		await container.disposeAsync();
+		expectNoCleanup(connection);
+		await own?.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
 	it("cleans up a pooled object that a factory received again and then lent", async () => {

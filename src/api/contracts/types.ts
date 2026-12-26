@@ -77,13 +77,14 @@ declare const untypedBrand: unique symbol;
 
 /**
  * The part of a registry that holds the types of the declared scope values.
- * `declareScopeValue()` adds it.
+ * `declareScopeValue()` adds it. As a type alias and not an interface, it fits an
+ * index signature such as `Record<string, unknown>`.
  *
  * @template TValues - The type of each value by its key
  */
-export interface ScopeValueDeclaration<TValues> {
+export type ScopeValueDeclaration<TValues> = {
 	readonly [scopeValuesBrand]: { readonly values: TValues };
-}
+};
 
 /**
  * Adds a declared scope value to a registry: the service under its key, and
