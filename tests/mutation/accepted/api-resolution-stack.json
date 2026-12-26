@@ -40,7 +40,7 @@
 		{
 			"mutator": "EqualityOperator",
 			"original": "depth >= indexThreshold",
-			"replacement": "keys.length < indexThreshold",
+			"replacement": "depth < indexThreshold",
 			"context": [
 				"const { keys, depth } = this;",
 				"if (depth >= indexThreshold) {",
