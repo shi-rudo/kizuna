@@ -2,6 +2,7 @@ import { TypeSafeRegistrarImpl } from "../core/builders/type-safe-registrar.js";
 import type { ConfigurableServiceLifecycle } from "../core/contracts.js";
 import { InvalidModuleError, SingletonBorrowError } from "../core/errors.js";
 import { BorrowedSingletonLifecycle } from "../core/scopes/borrowed-singleton.js";
+import { ScopeValueLifecycle } from "../core/scopes/scope-value.js";
 import { ScopedLifecycle } from "../core/scopes/scoped.js";
 import { SingletonLifecycle } from "../core/scopes/singleton.js";
 import { TransientLifecycle } from "../core/scopes/transient.js";
@@ -21,10 +22,12 @@ import { Container } from "./container.js";
 import type { RootServiceContainer } from "./contracts/interfaces.js";
 import type {
 	AddToRegistry,
+	DeclaredScopeValue,
 	Factory,
 	MultiRegistration,
 	ObservedFactoryValue,
 	ResolvedDependency,
+	ScopeValuesEntry,
 	ServiceRegistry,
 	SingleRegistrationKey,
 	TypeSafeRegistrar,
@@ -231,9 +234,11 @@ type WidenedKeys<TAbove, TModule> = {
  * signature, so that `include()` claims only keys that the module has.
  */
 type RequiredEntries<TRegistry> = {
-	[K in keyof TRegistry as {} extends Pick<TRegistry, K>
-		? never
-		: K]: TRegistry[K];
+	[K in keyof TRegistry as K extends string | number
+		? {} extends Pick<TRegistry, K>
+			? never
+			: K
+		: never]: TRegistry[K];
 };
 
 type UnionToIntersection<TUnion> = (
@@ -268,16 +273,17 @@ type IncludedRegistry<TAbove, TModule> = [TModule] extends [never]
 	? never
 	: 0 extends 1 & TModule
 		? TAbove
-		: MergedRegistry<TAbove, RequiredEntries<TModule>>;
+		: MergedRegistry<TAbove, RequiredEntries<TModule>> &
+				ScopeValuesEntry<TModule>;
 
 type MergedRegistry<
 	TAbove,
 	TModule,
 	TWidened = WidenedKeys<TAbove, TModule>,
 > = [TWidened] extends [never]
-	? TAbove & Omit<TModule, keyof TAbove>
+	? TAbove & Omit<TModule, Extract<keyof TAbove, string | number>>
 	: Omit<TAbove, TWidened & keyof TAbove> &
-			Omit<TModule, keyof TAbove> &
+			Omit<TModule, Extract<keyof TAbove, string | number>> &
 			UnionToIntersection<WidenedEntry<TAbove, TModule, TWidened>>;
 
 type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
@@ -415,6 +421,12 @@ type InjectedFactory<TRegistry, TKeys extends readonly unknown[], T> = (
 export class ContainerBuilder<
 	TRegistry extends ServiceRegistry = {},
 > extends BaseContainerBuilder {
+	/**
+	 * Exists only for the type check: TypeScript compares registries through it.
+	 * @internal
+	 */
+	declare readonly "~registry": TRegistry;
+
 	/** Creates a root builder with an empty service registry. */
 	constructor(
 		..._rootRegistryOnly: keyof TRegistry extends never ? [] : [never]
@@ -493,6 +505,50 @@ export class ContainerBuilder<
 			[],
 		);
 		this.registerService(key, serviceWrapper);
+		return this as ContainerBuilder<any>;
+	}
+
+	/**
+	 * Declares a value that each scope receives when it starts, such as the
+	 * current request or user. `startScope()` and `runInScope()` then need it in
+	 * their `values` option.
+	 *
+	 * The key has the lifetime `scoped`: scoped and transient services can depend
+	 * on it, a singleton and the root container cannot resolve it. Kizuna never
+	 * cleans the value up.
+	 *
+	 * @template TToken - An interface token with the type of the value
+	 * @param token - The token that names the key and the type of the value
+	 * @returns A new ContainerBuilder type with the declared value
+	 *
+	 * @example
+	 * ```typescript
+	 * const CurrentUser = interfaceToken<User>()('currentUser');
+	 *
+	 * const container = new ContainerBuilder()
+	 *   .declareScopeValue(CurrentUser)
+	 *   .registerScoped('orders', OrderService, ['currentUser'])
+	 *   .build();
+	 *
+	 * const scope = container.startScope({ values: { currentUser: user } });
+	 * ```
+	 */
+	declareScopeValue<TToken extends InterfaceToken<unknown, string>>(
+		token: SingleInterfaceToken<TToken>,
+	): ContainerBuilder<
+		TRegistry &
+			DeclaredScopeValue<
+				InterfaceTokenKey<TToken>,
+				InterfaceTokenService<TToken>
+			>
+	> {
+		const key = token as unknown as string;
+		this.ensureNotBuilt();
+		this.validateServiceName(key);
+		this.registerService(
+			key,
+			new ServiceWrapper(key, new ScopeValueLifecycle(), []),
+		);
 		return this as ContainerBuilder<any>;
 	}
 

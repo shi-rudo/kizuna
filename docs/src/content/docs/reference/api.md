@@ -99,6 +99,14 @@ Scopes and borrowers cannot lend a registration.
 The returned builder has the registry above and the new keys of the module.
 Read [Modules](/kizuna/guides/modules-and-containers/#modules).
 
+### Scope values
+
+```typescript
+.declareScopeValue<TToken>(token: TToken) // Each scope receives the value in startScope({ values })
+```
+
+Read [Pass values to a scope](/kizuna/guides/scopes/#pass-values-to-a-scope).
+
 ### Build and inspect
 
 ```typescript
@@ -125,8 +133,9 @@ interface ServiceContainer<TRegistry> {
   get(token: typeof ServiceContainerToken): ServiceContainer<TRegistry>; // Get the current container
   // K: a key from add*(); TRegistry[K] is MultiRegistration<T>
   getAll<K extends keyof TRegistry>(key: K): T[];                        // Resolve all services of the key
-  startScope(): ServiceContainer<TRegistry>;                  // Create new scope
-  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
+  // options: required when the builder declared scope values
+  startScope(options?: ScopeOptions<TRegistry>): ServiceContainer<TRegistry>; // Create new scope
+  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T, options?: ScopeOptions<TRegistry>): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
   dispose(): void;                                            // Synchronous cleanup
   disposeAsync(options?: DisposeAsyncOptions): Promise<void>; // Await async cleanup; options.signal stops the wait
   [Symbol.dispose](): void;                                   // TC39 `using` syntax
@@ -189,6 +198,7 @@ The package root exports these runtime values:
 - `InvalidServiceKeyError`
 - `InvalidBuildOptionsError`
 - `InvalidRegistrationError`
+- `InvalidScopeValuesError`
 - `InvalidModuleError`
 - `SingletonBorrowError`
 
@@ -196,6 +206,11 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
+- `ScopeArguments`
+- `ScopeOptions`
+- `ScopeValueDeclaration`
+- `EmptyScopeOptions`
+- `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`
 - `SingletonBorrowFailureReason`

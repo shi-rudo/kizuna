@@ -1,0 +1,9 @@
+{
+	"extends": "./tsconfig.forward-keys-dist.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"declaration": true,
+		"emitDeclarationOnly": true
+	},
+	"files": ["exported-scope-values.ts"]
+}
