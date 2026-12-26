@@ -75,6 +75,6 @@ then fits only that mutant. Copy `mutator`, `original`,
 
 ## Last full run
 
-The run of December 18, 2026, over commit `f371ac5` changed the code in 2,532
-places. The tests caught 2,305 of these changes, and the other 227 have an entry. An
+The run of December 26, 2026, over commit `0588090` made 2,669 changes to the
+code. The tests caught 2,465 of them, and the other 204 have an entry. An
 entry is not a proof: a reviewer reads each reason.
