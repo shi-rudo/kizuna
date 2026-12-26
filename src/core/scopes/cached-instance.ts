@@ -71,7 +71,7 @@ export class CachedInstance {
 	 * that this creation lent. The disposal then cleans up as for an own value,
 	 * but leaves a rejection to the container that owns the Promise.
 	 */
-	private _undecided = false;
+	private _undecided?: boolean;
 	/**
 	 * The registration of this container that owns the value; none when another
 	 * container owns the aliased value.
