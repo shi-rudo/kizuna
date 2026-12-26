@@ -301,9 +301,11 @@ export class CachedInstance {
 				) {
 					this._alias = false;
 					held.hold(settled, registration);
-					// The disposal saw an alias and did not wait for this value.
-					if (this._factory.closedBy) {
-						void this.cleanupWhenFulfilled(settled, invokeAsyncDispose).catch(
+					// The disposal of this lifecycle saw an alias and did not wait for
+					// this value. The value stays held, so that another service with the
+					// same Promise remains an alias.
+					if (this._factory.isDisposed) {
+						void invokeAsyncDispose(settled).catch(
 							this._reportUnawaitedFailure,
 						);
 					}
@@ -500,7 +502,7 @@ export class CachedInstance {
 	 * A rejected value has no cleanup. Only a hook failure reaches the sink.
 	 */
 	private cleanupWhenFulfilled(
-		value: unknown,
+		value: PromiseLike<unknown>,
 		cleanup: (settled: unknown) => unknown,
 	): Promise<unknown> {
 		return whenDeliveredFulfilled(value, (settled) =>

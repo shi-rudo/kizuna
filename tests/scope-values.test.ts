@@ -633,6 +633,63 @@ describe("the owner of a scope value", () => {
 		});
 	});
 
+	it("cleans up a lent value once, after its consumer, when it arrives during the disposal", async () => {
+		const events: string[] = [];
+		const connection = resource();
+		connection[Symbol.asyncDispose].mockImplementation(async () => {
+			events.push("connection");
+		});
+		const gate = Promise.withResolvers<void>();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("slow", ["connection"], async (value) => {
+				await gate.promise;
+				return value;
+			})
+			.registerSingletonFactory("db", (root) =>
+				root.startScope({ values: { connection } }).get("slow"),
+			)
+			.registerSingletonFactory("consumer", ["db"], (db) => ({
+				async [Symbol.asyncDispose]() {
+					events.push("consumer starts");
+					gate.resolve();
+					await db;
+					await new Promise((resolve) => setTimeout(resolve, 5));
+					events.push("consumer ends");
+				},
+			}))
+			.build();
+		container.get("consumer");
+
+		await container.disposeAsync();
+
+		expect(events).toEqual(["consumer starts", "consumer ends", "connection"]);
+	});
+
+	it("cleans up a late lent value once when another singleton returns the same Promise", async () => {
+		const connection = resource();
+		const gate = Promise.withResolvers<void>();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("slow", ["connection"], async (value) => {
+				await gate.promise;
+				return value;
+			})
+			.registerSingletonFactory("db", (root) =>
+				root.startScope({ values: { connection } }).get("slow"),
+			)
+			.registerSingletonFactory("other", ["db"], async (db) => db)
+			.build();
+		const other = container.get("other");
+		const closed = container.disposeAsync();
+		gate.resolve();
+		await other;
+		await closed;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
 	describe("when a factory returns the pending Promise of an inner scope", () => {
 		const Name = interfaceToken<string>()("name");
 		const setup = () => {
