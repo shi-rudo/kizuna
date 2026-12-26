@@ -12,13 +12,6 @@ interface ValidationIssueBase {
 	readonly registrationIndex?: number;
 }
 
-/** A registration has a key that is not valid. */
-export interface InvalidServiceKeyIssue extends ValidationIssueBase {
-	readonly code: "INVALID_SERVICE_KEY";
-	readonly dependencyKey?: never;
-	readonly dependencyRegistrationIndex?: never;
-}
-
 /** A registration is already disposed. */
 export interface DisposedRegistrationIssue extends ValidationIssueBase {
 	readonly code: "DISPOSED_REGISTRATION";
@@ -49,7 +42,6 @@ export interface CircularDependencyIssue extends ValidationIssueBase {
 
 /** One machine-readable problem in the registered dependency graph. */
 export type ValidationIssue =
-	| InvalidServiceKeyIssue
 	| DisposedRegistrationIssue
 	| MissingDependencyIssue
 	| CaptiveDependencyIssue

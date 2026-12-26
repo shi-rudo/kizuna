@@ -107,7 +107,6 @@ export type {
 	CaptiveDependencyIssue,
 	CircularDependencyIssue,
 	DisposedRegistrationIssue,
-	InvalidServiceKeyIssue,
 	MissingDependencyIssue,
 	ValidationIssue,
 	ValidationIssueCode,

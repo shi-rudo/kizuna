@@ -63,7 +63,6 @@ It also exports these public types:
 - `DisposableTransientEvent`
 - `UndeclaredDependencyEvent`
 - `ValidationIssue`
-- `InvalidServiceKeyIssue`
 - `DisposedRegistrationIssue`
 - `MissingDependencyIssue`
 - `CaptiveDependencyIssue`
@@ -200,6 +199,29 @@ These details changed:
   `Failed to resolve instance:`, and `cause` is the original error.
 - `borrowSingletonFrom()` throws `SingletonBorrowError` for an incompatible
   source and for an invalid reference. These cases were `TypeError` before.
+
+Two fields have a new name since `1.0.0-rc.20`:
+
+- `chain` is now `path` on `CircularDependencyError`, `CaptiveDependencyError`, and
+  `ScopeRequiredError`.
+- `key` is now `serviceKey` on `ServiceNotRegisteredError`, `RegistrationKindError`,
+  `ServiceResolutionError`, `RegistrationConflictError`, `InvalidRegistrationError`, and
+  `SingletonBorrowError`, and on each entry of `pathSegments` in a validation issue.
+  `InvalidServiceKeyError` keeps `key`.
+
+Since scopes can receive values, a generic function that starts a scope needs the options
+as a parameter:
+
+```typescript
+import type { RootServiceContainer, ScopeArguments } from '@shirudo/kizuna';
+
+function startLogged<TRegistry extends Record<string, any>>(
+  root: RootServiceContainer<TRegistry>,
+  ...options: ScopeArguments<TRegistry>
+) {
+  return root.startScope(...options);
+}
+```
 
 ## Builder Changes
 

@@ -5,7 +5,7 @@
 Limit the package root to supported consumer contracts and prevent typed registry drift.
 
 - Hide concrete providers, lifecycle implementations, wrappers, and legacy helper contracts.
-- Return the typed locator interface from `ServiceProviderToken`.
+- Return the typed locator interface from `ServiceContainerToken`.
 - Require fixed literal keys for all factory registrations.
 - Remove `remove()` and `clear()` from `ContainerBuilder`.
 - Limit `isRegistered()` to string keys.

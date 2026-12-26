@@ -18,10 +18,12 @@ if (issue) {
 		const dependencyKey: string = issue.dependencyKey;
 		void dependencyKey;
 	}
-	if (issue.code === "INVALID_SERVICE_KEY") {
+	if (issue.code === "DISPOSED_REGISTRATION") {
 		const dependencyKey: undefined = issue.dependencyKey;
 		void dependencyKey;
 	}
+	// @ts-expect-error The builder rejects an invalid key, so no issue has this code.
+	void (issue.code === "INVALID_SERVICE_KEY");
 	// @ts-expect-error Validation paths are immutable.
 	issue.path.push("other");
 	const segment: ValidationPathSegment | undefined = issue.pathSegments[0];

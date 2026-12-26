@@ -50,7 +50,7 @@ must know its exact text. These types therefore do not compile as a key:
 A new builder starts with an empty registry. Do not pass a registry type to its
 constructor, because the builder then claims keys that nobody registered.
 
-If an existing registration fails compilation, read the [key array migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-constructor-dependencies.md).
+If you upgrade from 0.0.15, read [Upgrade from 0.0.15](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/from-0.0.15.md). If an existing registration fails compilation, read the [key array migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/typed-constructor-dependencies.md).
 
 ### Overloads and optional parameters
 

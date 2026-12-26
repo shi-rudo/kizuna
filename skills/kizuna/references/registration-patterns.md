@@ -10,6 +10,7 @@ Kizuna has two registration modes: **single-registration** (`register*`) and **m
 | Resolved type must be an interface or abstraction | Interface | `registerSingletonInterface(Foo, FooImpl, ['dep'])` |
 | Needs runtime logic, returns primitive, or needs the container | Factory | `registerSingletonFactory('cfg', (p) => ({ ... }))` |
 | Multiple implementations under one key | Multi-reg | `addSingleton('plugins', PluginA)` then `addSingleton('plugins', PluginB)` |
+| Value that the caller has for each scope, such as the request | Scope value | `declareScopeValue(CurrentRequest)`, then `startScope({ values: { request } })` |
 | Singleton owned by another container | Borrow | `borrowSingletonFrom(shared, 'logger')` |
 | Registrations of one part of the application in a function | Module | `include(bookingModule)` |
 | Default choice when unsure | Constructor | Short, explicit dependencies, and full graph validation |

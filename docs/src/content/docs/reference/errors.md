@@ -18,7 +18,7 @@ text can change.
 | `ServiceResolutionError`<br>`SERVICE_RESOLUTION_FAILED` | A factory, a constructor, or a dependency fails during resolution | `serviceKey`, `cause` |
 | `CircularDependencyError`<br>`CIRCULAR_DEPENDENCY` | Resolution enters a key that it is already resolving | `path` |
 | `CaptiveDependencyError`<br>`CAPTIVE_DEPENDENCY` | A singleton resolves a scoped service through its resolver | `path` |
-| `ScopeRequiredError`<br>`SCOPE_REQUIRED` | The root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'` | `path` |
+| `ScopeRequiredError`<br>`SCOPE_REQUIRED` | The root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'`. For a declared scope value, also with `'allow'` | `path` |
 | `ContainerDisposedError`<br>`CONTAINER_DISPOSED` | Code uses a container or scope after its disposal started | none |
 | `DisposalError`<br>`DISPOSAL_FAILED` | One or more cleanup operations fail | `errors`, `failures` |
 | `DisposalInProgressError`<br>`DISPOSAL_IN_PROGRESS` | `dispose()` runs while `disposeAsync()` of the same container still cleans up | none |
@@ -38,12 +38,24 @@ text can change.
 `SOURCE_IS_SCOPE`, `MULTI_REGISTRATION`, `NOT_REGISTERED`, `NOT_SINGLETON`, or
 `NOT_OWNED`.
 
+## Validation issues
+
+`validate()` returns the issues, and a `ContainerValidationError` holds them in `issues`.
+Each issue has a `code`:
+
+| Code | When it occurs |
+| --- | --- |
+| `MISSING_DEPENDENCY` | A registration declares a dependency key that has no registration |
+| `CAPTIVE_DEPENDENCY` | A singleton reaches a scoped service through its declared dependencies |
+| `CIRCULAR_DEPENDENCY` | Declared dependencies form a cycle |
+| `DISPOSED_REGISTRATION` | `validate()` runs on a builder whose container is already disposed |
+
 ## The cause of a failed resolution
 
 A `ServiceResolutionError` holds the original error as its `cause`. When a
 dependency fails, the `cause` of the requested key is the error of that
-dependency. Kizuna does not wrap a `CaptiveDependencyError` or a
-`ScopeRequiredError` in a `ServiceResolutionError`:
+dependency. Kizuna does not wrap a `CaptiveDependencyError`, a
+`CircularDependencyError`, or a `ScopeRequiredError` in a `ServiceResolutionError`:
 
 ```typescript
 try {
