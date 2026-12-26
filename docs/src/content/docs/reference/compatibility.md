@@ -23,9 +23,12 @@ These changes can come in a minor version. Prepare your code for them:
   `switch` on such a field, add a `default` branch.
 - **End of support for a Node.js version.** A minor version can drop a Node.js release
   line that the Node.js project no longer maintains.
+- **A higher minimum version of TypeScript.** A minor version can drop TypeScript
+  versions that are more than two years old. The changelog names the new minimum, and
+  the peer dependency range changes with it. A patch version never raises the minimum.
 
-A higher minimum version of TypeScript comes only with a new major version. So does the
-removal of an API: a minor version can mark it as deprecated first.
+The removal of an API comes only with a new major version. A minor version can mark
+the API as deprecated first.
 
 These parts have no guarantee, and any version can change them:
 
