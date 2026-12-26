@@ -732,8 +732,8 @@ function disposalOrder(
 }
 
 /**
- * The order for the values that a container cleans. A scope keeps the order
- * of its own lookups when the shared plan dropped one of them.
+ * The order for the values that a container cleans. A scope and the root keep
+ * the order of their own lookups when the shared plan dropped one of them.
  */
 function orderFor(
 	model: Model,
@@ -741,8 +741,8 @@ function orderFor(
 	cleaned: readonly Value[],
 ): (from: number, to: number) => boolean {
 	const shared = disposalOrder(model);
-	// The root keeps only its plan once it released its registrations.
-	if (container === 0 || model.containers[0].disposed) {
+	// After the root released its registrations, a scope has only the shared plan.
+	if (container !== 0 && model.containers[0].disposed) {
 		return shared.before;
 	}
 	const offsets = registrationOffsets(model.specs);
