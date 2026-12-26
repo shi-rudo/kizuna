@@ -7,20 +7,8 @@
 			"replacement": "\"Stryker was here!\"",
 			"context": [
 				"`Container validation failed with ${immutableIssues.length} issue(s)` +",
-				"(summary ? `:\\n${summary}` : \"\"),",
-				");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\"\\n\"",
-			"replacement": "\"\"",
-			"context": [
-				".map((issue) => `- [${issue.code}] ${issue.message}`)",
-				".join(\"\\n\");",
-				"super("
+				"(summary ? `:\\n${summary}` : \"\") +",
+				"(omitted > 0 ? `\\n- … and ${omitted} more in \\`issues\\`` : \"\"),"
 			],
 			"kind": "message",
 			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."
@@ -32,7 +20,7 @@
 			"context": [
 				"super(",
 				"`Container validation failed with ${immutableIssues.length} issue(s)` +",
-				"(summary ? `:\\n${summary}` : \"\"),"
+				"(summary ? `:\\n${summary}` : \"\") +"
 			],
 			"kind": "message",
 			"reason": "Changes only the message text of ContainerValidationError. Callers read its code and issues."

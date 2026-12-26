@@ -2,12 +2,24 @@
 	"file": "src/api/resolution-stack.ts",
 	"survivors": [
 		{
+			"mutator": "ArrayDeclaration",
+			"original": "[]",
+			"replacement": "[\"Stryker was here\"]",
+			"context": [
+				"/** The keys up to `depth`. Later entries are left from earlier steps. */",
+				"private readonly keys: string[] = [];",
+				"private depth = 0;"
+			],
+			"kind": "equivalent",
+			"reason": "The stack reads only the entries below `depth`, and each step writes its entry before it raises `depth`. An entry that is there at the start is never read."
+		},
+		{
 			"mutator": "ConditionalExpression",
-			"original": "keys.length >= indexThreshold",
+			"original": "depth >= indexThreshold",
 			"replacement": "true",
 			"context": [
-				"const keys = this.keys;",
-				"if (keys.length >= indexThreshold) {",
+				"const { keys, depth } = this;",
+				"if (depth >= indexThreshold) {",
 				"return this.trackIndexed(key, resolve, target, resolver);"
 			],
 			"kind": "performance",
@@ -15,11 +27,11 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "keys.length >= indexThreshold",
+			"original": "depth >= indexThreshold",
 			"replacement": "false",
 			"context": [
-				"const keys = this.keys;",
-				"if (keys.length >= indexThreshold) {",
+				"const { keys, depth } = this;",
+				"if (depth >= indexThreshold) {",
 				"return this.trackIndexed(key, resolve, target, resolver);"
 			],
 			"kind": "performance",
@@ -27,11 +39,11 @@
 		},
 		{
 			"mutator": "EqualityOperator",
-			"original": "keys.length >= indexThreshold",
+			"original": "depth >= indexThreshold",
 			"replacement": "keys.length < indexThreshold",
 			"context": [
-				"const keys = this.keys;",
-				"if (keys.length >= indexThreshold) {",
+				"const { keys, depth } = this;",
+				"if (depth >= indexThreshold) {",
 				"return this.trackIndexed(key, resolve, target, resolver);"
 			],
 			"kind": "performance",
@@ -42,8 +54,8 @@
 			"original": "{ return this.trackIndexed(key, resolve, target, resolver); }",
 			"replacement": "{}",
 			"context": [
-				"const keys = this.keys;",
-				"if (keys.length >= indexThreshold) {",
+				"const { keys, depth } = this;",
+				"if (depth >= indexThreshold) {",
 				"return this.trackIndexed(key, resolve, target, resolver);"
 			],
 			"kind": "performance",
@@ -51,11 +63,11 @@
 		},
 		{
 			"mutator": "ConditionalExpression",
-			"original": "keys.length > indexThreshold",
+			"original": "depth > indexThreshold",
 			"replacement": "false",
 			"context": [
-				"keys.pop();",
-				"if (keys.length > indexThreshold) {",
+				"this.depth = depth;",
+				"if (depth > indexThreshold) {",
 				"index.delete(key);"
 			],
 			"kind": "performance",

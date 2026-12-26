@@ -302,7 +302,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		this.diagnostics.serviceCreated(
 			service,
 			this.kind,
-			this._resolution.path,
+			this._resolution,
 			value,
 		);
 	}
@@ -890,11 +890,16 @@ export class Container<TRegistry extends ServiceRegistry>
 		error: unknown,
 		registrationKind: RegistrationKind = "single",
 	): unknown {
-		const passesThrough =
-			error instanceof CircularDependencyError ||
-			error instanceof CaptiveDependencyError ||
-			error instanceof ScopeRequiredError ||
-			(error instanceof ContainerDisposedError && this.isDisposed);
+		let passesThrough = false;
+		try {
+			passesThrough =
+				error instanceof CircularDependencyError ||
+				error instanceof CaptiveDependencyError ||
+				error instanceof ScopeRequiredError ||
+				(error instanceof ContainerDisposedError && this.isDisposed);
+		} catch {
+			// A thrown Proxy can reject instanceof. The error then becomes the cause.
+		}
 		return passesThrough
 			? error
 			: new ServiceResolutionError(key, error, registrationKind);
