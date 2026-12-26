@@ -17,9 +17,9 @@ export class HeldValues {
 
 	/**
 	 * The object values that a creation gave to this scope, each with the loans
-	 * of that creation. Only a scope that a creation started has it.
+	 * of that creation.
 	 */
-	values: WeakMap<object, Loans> | undefined;
+	private values: WeakMap<object, Loans> | undefined;
 
 	constructor(private readonly parent?: HeldValues) {}
 

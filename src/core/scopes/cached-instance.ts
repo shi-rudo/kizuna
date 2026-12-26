@@ -248,12 +248,8 @@ export class CachedInstance {
 				owner !== undefined || (!!source && source.ownerOf(value) !== null)
 			);
 		};
-		// A Promise from a scope that a creation gave values to can settle to a
-		// lent value, so the owner is known only then.
 		const giver = resolved.get(factoryValue);
-		const alias =
-			!(loans && giver?.values && isPromiseLike(factoryValue)) &&
-			isAlias(factoryValue, giver);
+		const alias = isAlias(factoryValue, giver);
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
@@ -291,6 +287,19 @@ export class CachedInstance {
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.
 				if (!this._alias) {
+					held.hold(settled, registration);
+				}
+			});
+		}
+		// The Promise of a scope can settle to the value that this creation lent to
+		// it. Nobody there owns the value, so it stays with this creation.
+		if (alias && loans && giver && isPromiseLike(instance)) {
+			void whenDeliveredFulfilled(instance, (settled) => {
+				if (
+					giver.isLoan(settled, loans) &&
+					held.ownerOf(settled) === undefined
+				) {
+					this._alias = false;
 					held.hold(settled, registration);
 				}
 			});

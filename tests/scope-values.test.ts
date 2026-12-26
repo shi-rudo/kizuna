@@ -558,6 +558,70 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
+	describe("when a factory returns the pending Promise of an inner scope", () => {
+		const Name = interfaceToken<string>()("name");
+		const setup = () => {
+			const connection = resource();
+			const gate = Promise.withResolvers<Resource>();
+			let inner: { dispose(): void; disposeAsync(): Promise<void> } | undefined;
+			const container = new ContainerBuilder()
+				.declareScopeValue(Name)
+				.registerScopedFactory("own", () => gate.promise)
+				.registerSingletonFactory("db", (root) => {
+					const started = root.startScope({ values: { name: "a" } });
+					inner = started;
+					return started.get("own");
+				})
+				.build();
+			const db = container.get("db");
+			return {
+				connection,
+				gate,
+				container,
+				db,
+				scope: inner as never as Scope,
+			};
+		};
+		interface Scope {
+			dispose(): void;
+			disposeAsync(): Promise<void>;
+		}
+
+		it("leaves the cleanup to the scope that closes first", async () => {
+			const { connection, gate, container, db, scope } = setup();
+			const closed = scope.disposeAsync();
+			gate.resolve(connection);
+			await closed;
+			await db;
+			await container.disposeAsync();
+
+			expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+		});
+
+		it("reports a rejection only once", async () => {
+			const { gate, container, db, scope } = setup();
+			const closed = Promise.allSettled([
+				scope.disposeAsync(),
+				container.disposeAsync(),
+			]);
+			db.catch(() => {});
+			gate.reject(new Error("no connection"));
+
+			expect((await closed).map((result) => result.status)).toEqual([
+				"rejected",
+				"fulfilled",
+			]);
+		});
+
+		it("does not wait for the Promise or report it when the root closes", async () => {
+			const waiting = setup();
+			await waiting.container.disposeAsync();
+
+			const { container } = setup();
+			expect(() => container.dispose()).not.toThrow();
+		});
+	});
+
 	it("cleans up a pooled object that a factory received again and then lent", async () => {
 		const connection = resource();
 		const container = withAliases()
