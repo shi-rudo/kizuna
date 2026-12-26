@@ -248,7 +248,8 @@ export class CachedInstance {
 				owner !== undefined || (!!source && source.ownerOf(value) !== null)
 			);
 		};
-		const alias = isAlias(factoryValue, resolved.get(factoryValue));
+		const giver = resolved.get(factoryValue);
+		const alias = isAlias(factoryValue, giver);
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
@@ -287,6 +288,27 @@ export class CachedInstance {
 				// not turn a value that comes back from a pool into an alias.
 				if (!this._alias) {
 					held.hold(settled, registration);
+				}
+			});
+		}
+		// The Promise of a scope can settle to the value that this creation lent to
+		// it. Nobody there owns the value, so it stays with this creation.
+		if (loans && isPromiseLike(instance)) {
+			void whenDeliveredFulfilled(instance, (settled) => {
+				if (
+					giver?.isLoan(settled, loans) &&
+					held.ownerOf(settled) === undefined
+				) {
+					this._alias = false;
+					held.hold(settled, registration);
+					// The disposal of this lifecycle saw an alias and did not wait for
+					// this value. The value stays held, so that another service with the
+					// same Promise remains an alias.
+					if (this._factory.isDisposed) {
+						void invokeAsyncDispose(settled).catch(
+							this._reportUnawaitedFailure,
+						);
+					}
 				}
 			});
 		}
