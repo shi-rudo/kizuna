@@ -63,6 +63,7 @@ export default defineConfig({
 						"reference/errors",
 						"reference/diagnostics",
 						"reference/compatibility",
+						"reference/how-kizuna-is-tested",
 					],
 				},
 			],

@@ -2292,6 +2292,9 @@ a transient Promise factory.
 
 ## 🌍 Runtime Support
 
+The page [How Kizuna is tested](https://github.com/shi-rudo/kizuna/blob/main/docs/src/content/docs/reference/how-kizuna-is-tested.md)
+describes the tests, the last soak test, and what the tests do not show.
+
 Kizuna supports the Node.js release lines that the Node.js project still
 maintains, and the current release. `package.json` declares `"node": ">=22.12.0"`.
 The CI workflow builds and tests Kizuna on these Node.js versions:

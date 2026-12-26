@@ -1,6 +1,7 @@
 # Tests and checks
 
-This page is for contributors. The workflows in
+This page is for contributors. For users, the documentation has the page
+[How Kizuna is tested](../docs/src/content/docs/reference/how-kizuna-is-tested.md). The workflows in
 [`.github/workflows`](../.github/workflows) are the source for versions,
 platforms, and options.
 
