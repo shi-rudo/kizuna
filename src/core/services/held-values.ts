@@ -23,13 +23,21 @@ export class HeldValues {
 
 	constructor(private readonly parent?: HeldValues) {}
 
-	/** Adds the values of this new scope to the loans of its creation. */
-	lend(values: Iterable<unknown>, loans: Loans): void {
-		this.values = new WeakMap();
+	/**
+	 * Adds the object values of this new scope to the loans of its creation. A
+	 * value that the creation resolved is no loan: it stays with its owner.
+	 */
+	lend(
+		values: Iterable<unknown>,
+		creation: { values: ReadonlyMap<unknown, HeldValues>; loans?: Loans },
+	): void {
 		for (const value of values) {
-			if (isObjectLike(value)) {
-				loans.add(value);
-				this.values.set(value, loans);
+			const source = creation.values.get(value);
+			if (isObjectLike(value) && (!source || source.ownerOf(value) === null)) {
+				creation.loans ??= new WeakSet();
+				creation.loans.add(value);
+				this.values ??= new WeakMap();
+				this.values.set(value, creation.loans);
 			}
 		}
 	}

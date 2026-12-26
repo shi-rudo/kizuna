@@ -1,6 +1,7 @@
 import type { Creation, DisposalMode, InstanceSource } from "../contracts.js";
 import type { ContainerDisposedError } from "../errors.js";
 import {
+	continueWithoutWaiting,
 	ignoreUnawaitedFailure,
 	invokeAsyncDispose,
 	invokeSyncDispose,
@@ -65,6 +66,12 @@ export class CachedInstance {
 	private _takeBack: TakeBack | undefined;
 	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
+	/**
+	 * True while the Promise of another container can still settle to a value
+	 * that this creation lent. The disposal then cleans up as for an own value,
+	 * but leaves a rejection to the container that owns the Promise.
+	 */
+	private _undecided = false;
 	/**
 	 * The registration of this container that owns the value; none when another
 	 * container owns the aliased value.
@@ -258,7 +265,9 @@ export class CachedInstance {
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
 		const closedBeforeInspection = this._factory.closedBy !== null;
-		if (!alias && isPromiseLike(instance)) {
+		if ((!alias || (loans && giver)) && isPromiseLike(instance)) {
+			this._undecided = alias;
+			this._alias = false;
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
 			const dependencies: [WeakSet<object>, HeldValues][] = [];
@@ -276,39 +285,25 @@ export class CachedInstance {
 			// This runs before the cleanup reads the alias flag: the cleanup
 			// waits for the same value later.
 			void whenDeliveredFulfilled(instance, (settled) => {
-				this._alias = isAlias(
-					settled,
-					sources.get(settled as object) ??
-						dependencies.find(
-							([values, source]) =>
-								values.has(settled as object) && !source.isLoan(settled, loans),
-						)?.[1],
-				);
+				this._undecided = false;
+				// A lent value has no owner in its scope, so it stays with this
+				// creation. Each other value of the scope is an alias, also after
+				// the scope released it.
+				this._alias =
+					isAlias(
+						settled,
+						sources.get(settled as object) ??
+							dependencies.find(
+								([values, source]) =>
+									values.has(settled as object) &&
+									!source.isLoan(settled, loans),
+							)?.[1],
+					) ||
+					(alias && !(giver as HeldValues).isLoan(settled, loans));
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.
 				if (!this._alias) {
 					held.hold(settled, registration);
-				}
-			});
-		}
-		// The Promise of a scope can settle to the value that this creation lent to
-		// it. Nobody there owns the value, so it stays with this creation.
-		if (loans && isPromiseLike(instance)) {
-			void whenDeliveredFulfilled(instance, (settled) => {
-				if (
-					giver?.isLoan(settled, loans) &&
-					held.ownerOf(settled) === undefined
-				) {
-					this._alias = false;
-					held.hold(settled, registration);
-					// The disposal of this lifecycle saw an alias and did not wait for
-					// this value. The value stays held, so that another service with the
-					// same Promise remains an alias.
-					if (this._factory.isDisposed) {
-						void invokeAsyncDispose(settled).catch(
-							this._reportUnawaitedFailure,
-						);
-					}
 				}
 			});
 		}
@@ -320,7 +315,7 @@ export class CachedInstance {
 		// and clear the cache. Decide ownership before storing anything.
 		const closedBy = this._factory.closedBy;
 		if (closedBy) {
-			if (alias) {
+			if (this._alias) {
 				observeDiscardedPromise(instance);
 				throw this._factory.disposedError();
 			}
@@ -385,9 +380,9 @@ export class CachedInstance {
 	/** A new Promise, so that an ignored rejection is visible again. */
 	private renew(): void {
 		const source = this._instance;
-		const alias = this._alias;
+		// The source rejects first and knows whether a disposal reports it.
 		const instance = deliverAgain(source, () =>
-			this.rejected(instance, alias, source),
+			this.rejected(instance, true, source),
 		);
 		this.keep(instance, true);
 		this._held.hold(instance, this._owner);
@@ -493,7 +488,11 @@ export class CachedInstance {
 		const result = isPromiseLike(value)
 			? this.cleanupWhenFulfilled(value, invokeSyncDispose)
 			: this.releasing(value, invokeSyncDispose);
-		requireSynchronousDispose(result, this._reportUnawaitedFailure);
+		if (this._undecided) {
+			continueWithoutWaiting(result, this._reportUnawaitedFailure);
+		} else {
+			requireSynchronousDispose(result, this._reportUnawaitedFailure);
+		}
 	}
 
 	/**
@@ -505,9 +504,14 @@ export class CachedInstance {
 		value: PromiseLike<unknown>,
 		cleanup: (settled: unknown) => unknown,
 	): Promise<unknown> {
-		return whenDeliveredFulfilled(value, (settled) =>
-			this._alias ? undefined : this.releasing(settled, cleanup),
-		);
+		// A lent value stays held: another container that has the same Promise
+		// would take a released value for its own.
+		const isLent = this._undecided;
+		return whenDeliveredFulfilled(value, (settled) => {
+			if (!this._alias) {
+				return isLent ? cleanup(settled) : this.releasing(settled, cleanup);
+			}
+		});
 	}
 
 	/** Runs the cleanup of a value that this lifecycle owns no longer. */
@@ -521,6 +525,12 @@ export class CachedInstance {
 	 * through `start`.
 	 */
 	private async cleanUp(value: unknown, start: CleanupStart): Promise<void> {
+		if (this._undecided) {
+			await this.cleanupWhenFulfilled(value as PromiseLike<unknown>, (lent) =>
+				start(() => invokeAsyncDispose(lent)),
+			);
+			return;
+		}
 		const settled = isPromiseLike(value) ? await value : value;
 		if (!this._alias) {
 			await start(() => this.releasing(settled, invokeAsyncDispose));

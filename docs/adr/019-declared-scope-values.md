@@ -36,11 +36,12 @@ container.runInScope(work, { values: { currentUser: user } });
 - The caller owns the values. The container holds them like a borrowed singleton and
   never cleans them up.
 - A factory that creates a value, lends it to a scope, and returns it stays the owner of
-  that value. If the factory returns a Promise of the scope and its container closes before
-  the Promise settles, the disposal does not wait: the cleanup runs when the value arrives.
+  that value. If the factory returns a pending Promise of the scope, `disposeAsync()` waits
+  for it, as for the Promise of each other factory. The scope reports a rejection.
   A factory that reads the value from a scope that somebody else started
-  returns an alias, which the container does not clean up. The limits of aliases apply: a
-  read after an `await`, or from another root, is not tracked.
+  returns an alias, which the container does not clean up, also when the factory lends the
+  value to one more scope. The limits of aliases apply: a read after an `await`, from another
+  root, or from a scope that a service of the lent scope started, is not tracked.
 - A nested scope does not inherit values, because scopes are independent (ADR-006).
 - The root has no value. It throws a `ScopeRequiredError`, also when
   `rootScopedServices` is `allow`.
