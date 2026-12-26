@@ -12,7 +12,9 @@ description: The builder, the containers, the interface token, and all package e
   services. Its type is `RootServiceContainer`.
 - **Scope**: a container that `startScope()` returns. It creates its own scoped
   instances and uses the singletons of its root container.
-- **Factory**: a function that creates a service. It receives the container that
+- **Factory**: a function that creates a service. With an array of dependency keys, it
+  receives the resolved values. Without it, it receives a container: a singleton factory
+  gets the singleton resolver of the root, and each other factory gets the container that
   resolves the service.
 
 ## interfaceToken
@@ -236,7 +238,6 @@ It also exports these public types:
 - `DisposableTransientEvent`
 - `UndeclaredDependencyEvent`
 - `ValidationIssue`
-- `InvalidServiceKeyIssue`
 - `DisposedRegistrationIssue`
 - `MissingDependencyIssue`
 - `CaptiveDependencyIssue`

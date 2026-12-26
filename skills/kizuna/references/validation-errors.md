@@ -57,17 +57,13 @@ interface ValidationPathSegment {
 
 The public codes are:
 
-- `INVALID_SERVICE_KEY`
 - `DISPOSED_REGISTRATION`
 - `MISSING_DEPENDENCY`
 - `CAPTIVE_DEPENDENCY`
 - `CIRCULAR_DEPENDENCY`
 
-`validate()` does not return `INVALID_SERVICE_KEY`: the builder throws an
-`InvalidServiceKeyError` with that code when a registration or dependency
-key is empty, blank, or not a string, so no such registration reaches
-validation.
-The code stays in the `ValidationIssue` type.
+No issue reports an invalid key: the builder throws an `InvalidServiceKeyError`
+when a registration or dependency key is empty, blank, or not a string.
 
 Each `pathSegments` entry identifies one key in the path. A registered
 multi-service entry contains its zero-based `registrationIndex`. A dependency
@@ -119,7 +115,7 @@ By default, the root container rejects a scoped service. It throws a
 `ScopeRequiredError` for `root.get()` of a scoped key, for a transient service
 that the root resolves and that needs a scoped service, and for `root.getAll()`
 of a key with a scoped registration. The `path` property ends with the scoped
-key, or with the multi-registration key. The root caches nothing.
+key, or with the multi-registration key. The root caches no scoped value.
 
 Start a scope and resolve the service from it:
 
@@ -203,7 +199,7 @@ default; `null` is an unsupported value. `rootScopedServices` accepts only
 
 A `ServiceResolutionError` holds the original error as its `cause`. If a
 dependency fails, the `cause` is the error of that dependency. Kizuna does not
-wrap a `CaptiveDependencyError` or a `ScopeRequiredError` in a
+wrap a `CaptiveDependencyError`, a `CircularDependencyError`, or a `ScopeRequiredError` in a
 `ServiceResolutionError`.
 
 `dispose()` and `disposeAsync()` close the container before any cleanup runs.

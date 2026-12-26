@@ -166,4 +166,4 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
 
 - **Global scope per request** — Next.js does not expose a per-request lifecycle that spans all server components in a render.
 - **React cache() for scope sharing** — `React.cache()` memoizes within a render, but there is no hook to dispose the scope when the render completes.
-- **Middleware-based scoping** — Next.js middleware runs on the Edge runtime and cannot share objects with server components running in Node.js.
+- **Middleware-based scoping** — Next.js Proxy (named Middleware before version 16) runs before the render and cannot hand a scope to server components.

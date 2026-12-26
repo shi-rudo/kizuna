@@ -145,7 +145,7 @@ class Mailer {
 builder.registerSingletonFactory('mailer', ['config'], (config) => new Mailer(undefined, config));
 ```
 
-If an existing registration fails compilation, read the [key array migration](./docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](./docs/migrations/typed-constructor-dependencies.md).
+If you upgrade from 0.0.15, read [Upgrade from 0.0.15](./docs/migrations/from-0.0.15.md). If an existing registration fails compilation, read the [key array migration](./docs/migrations/class-dependency-key-array.md) and the [typed constructor dependency migration](./docs/migrations/typed-constructor-dependencies.md).
 
 ### 🎯 **Interface Registration** (For Abstractions)
 
@@ -1637,7 +1637,9 @@ Read the examples in the [`examples/`](./examples) directory:
   services. Its type is `RootServiceContainer`.
 - **Scope**: a container that `startScope()` returns. It creates its own scoped
   instances and uses the singletons of its root container.
-- **Factory**: a function that creates a service. It receives the container that
+- **Factory**: a function that creates a service. With an array of dependency keys, it
+  receives the resolved values. Without it, it receives a container: a singleton factory
+  gets the singleton resolver of the root, and each other factory gets the container that
   resolves the service.
 
 ### Package Exports
@@ -1700,7 +1702,6 @@ It also exports these public types:
 - `DisposableTransientEvent`
 - `UndeclaredDependencyEvent`
 - `ValidationIssue`
-- `InvalidServiceKeyIssue`
 - `DisposedRegistrationIssue`
 - `MissingDependencyIssue`
 - `CaptiveDependencyIssue`
@@ -1739,6 +1740,8 @@ These changes can come in a minor version. Prepare your code for them:
 - **A higher minimum version of TypeScript.** A minor version can drop TypeScript
   versions that are more than two years old. The changelog names the new minimum, and
   the peer dependency range changes with it. A patch version never raises the minimum.
+- **Corrected types.** A minor version can reject code that compiled before but fails at
+  runtime, or whose types did not match the values at runtime.
 
 The removal of an API comes only with a new major version. A minor version can mark
 the API as deprecated first.
@@ -1746,6 +1749,7 @@ the API as deprecated first.
 These parts have no guarantee, and any version can change them:
 
 - the text of messages
+- the constructors of the error classes; only Kizuna creates these errors
 - classes that extend `ContainerBuilder`, and its `protected` members
 - everything that the package root does not export, and declarations with the
   tag `@internal`
@@ -1924,7 +1928,7 @@ text can change.
 | `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `serviceKey`, `cause` | a factory, a constructor, or a dependency fails during resolution |
 | `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `path` | resolution enters a key that it is already resolving |
 | `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `path` | a singleton resolves a scoped service through its resolver |
-| `ScopeRequiredError` | `SCOPE_REQUIRED` | `path` | the root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'` |
+| `ScopeRequiredError` | `SCOPE_REQUIRED` | `path` | the root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'`. For a declared scope value, also with `'allow'` |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — | code uses a container or scope after its disposal started |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` | one or more cleanup operations fail |
 | `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — | `dispose()` runs while `disposeAsync()` of the same container still cleans up |
@@ -1946,8 +1950,8 @@ text can change.
 
 A `ServiceResolutionError` holds the original error as its `cause`. When a
 dependency fails, the `cause` of the requested key is the error of that
-dependency. Kizuna does not wrap a `CaptiveDependencyError` or a
-`ScopeRequiredError` in a `ServiceResolutionError`:
+dependency. Kizuna does not wrap a `CaptiveDependencyError`, a
+`CircularDependencyError`, or a `ScopeRequiredError` in a `ServiceResolutionError`:
 
 ```typescript
 try {
