@@ -558,6 +558,39 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
+	it("leaves a singleton to its registration when a factory lends it and returns the Promise of an async alias", async () => {
+		const connection = resource();
+		const container = withAliases()
+			.registerSingletonFactory("pool", () => connection)
+			.registerSingletonFactory("db", (root) =>
+				root
+					.startScope({ values: { connection: root.get("pool") } })
+					.get("async"),
+			)
+			.build();
+		await container.get("db");
+
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("cleans up a lent value once when another factory returns the same object later", async () => {
+		const connection = resource();
+		const container = withAliases()
+			.registerSingletonFactory("db", (root) =>
+				root.startScope({ values: { connection } }).get("async"),
+			)
+			.registerSingletonFactory("other", () => connection)
+			.build();
+		await container.get("db");
+		container.get("other");
+
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
 	describe("when a factory returns the pending Promise of an inner scope", () => {
 		const Name = interfaceToken<string>()("name");
 		const setup = () => {

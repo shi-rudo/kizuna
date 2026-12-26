@@ -293,10 +293,10 @@ export class CachedInstance {
 		}
 		// The Promise of a scope can settle to the value that this creation lent to
 		// it. Nobody there owns the value, so it stays with this creation.
-		if (alias && loans && giver && isPromiseLike(instance)) {
+		if (loans && isPromiseLike(instance)) {
 			void whenDeliveredFulfilled(instance, (settled) => {
 				if (
-					giver.isLoan(settled, loans) &&
+					giver?.isLoan(settled, loans) &&
 					held.ownerOf(settled) === undefined
 				) {
 					this._alias = false;
