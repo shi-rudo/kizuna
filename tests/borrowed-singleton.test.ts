@@ -120,7 +120,7 @@ describe("borrowSingletonFrom()", () => {
 		expect(error).toBeInstanceOf(SingletonBorrowError);
 		expect(error).toMatchObject({
 			code: "SINGLETON_BORROW_FAILED",
-			key: "Logger",
+			serviceKey: "Logger",
 			reason: "INCOMPATIBLE_SOURCE",
 		});
 	});
@@ -270,7 +270,10 @@ describe("borrowSingletonFrom()", () => {
 		const builder = new ContainerBuilder().registerSingleton("Logger", Logger);
 
 		expect(() => builder.borrowSingletonFrom(source, "Logger")).toThrow(
-			expect.objectContaining({ code: "REGISTRATION_CONFLICT", key: "Logger" }),
+			expect.objectContaining({
+				code: "REGISTRATION_CONFLICT",
+				serviceKey: "Logger",
+			}),
 		);
 	});
 

@@ -828,10 +828,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/** The error for a scoped service that this container must not resolve. */
-	private scopedRejection(chain: string[]): Error {
+	private scopedRejection(path: string[]): Error {
 		return this.owner
-			? new CaptiveDependencyError(chain)
-			: new ScopeRequiredError(chain);
+			? new CaptiveDependencyError(path)
+			: new ScopeRequiredError(path);
 	}
 
 	/**

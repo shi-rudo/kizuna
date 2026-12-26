@@ -153,7 +153,7 @@ describe("dependencies of a cached service", () => {
 
 		expect(error).toBeInstanceOf(CircularDependencyError);
 		expect(error).toMatchObject({
-			chain: ["repository", "connection", "repository"],
+			path: ["repository", "connection", "repository"],
 		});
 		expect(Repository.created).toBe(0);
 	});

@@ -83,7 +83,7 @@ const issues = builder.validate();
 //   serviceKey: 'Service',
 //   dependencyKey: 'MissingDependency',
 //   path: ['Service', 'MissingDependency'],
-//   pathSegments: [{ key: 'Service' }, { key: 'MissingDependency' }],
+//   pathSegments: [{ serviceKey: 'Service' }, { serviceKey: 'MissingDependency' }],
 //   message: "Service 'Service' depends on unregistered service 'MissingDependency'"
 // }]
 

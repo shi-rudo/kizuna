@@ -99,9 +99,9 @@ describe("multi-registration graph validation", () => {
 				message: expect.any(String),
 				path: ["first", "second", "first"],
 				pathSegments: [
-					{ key: "first", registrationIndex: 1 },
-					{ key: "second", registrationIndex: 0 },
-					{ key: "first", registrationIndex: 1 },
+					{ serviceKey: "first", registrationIndex: 1 },
+					{ serviceKey: "second", registrationIndex: 0 },
+					{ serviceKey: "first", registrationIndex: 1 },
 				],
 				registrationIndex: 1,
 				serviceKey: "first",
@@ -121,9 +121,9 @@ describe("multi-registration graph validation", () => {
 			expect.objectContaining({
 				path: ["root", "group", "root"],
 				pathSegments: [
-					{ key: "root" },
-					{ key: "group", registrationIndex: 1 },
-					{ key: "root" },
+					{ serviceKey: "root" },
+					{ serviceKey: "group", registrationIndex: 1 },
+					{ serviceKey: "root" },
 				],
 			}),
 		);
@@ -142,9 +142,9 @@ describe("multi-registration graph validation", () => {
 			expect.objectContaining({
 				path: ["root", "group", "scoped"],
 				pathSegments: [
-					{ key: "root" },
-					{ key: "group", registrationIndex: 1 },
-					{ key: "scoped" },
+					{ serviceKey: "root" },
+					{ serviceKey: "group", registrationIndex: 1 },
+					{ serviceKey: "scoped" },
 				],
 			}),
 		);

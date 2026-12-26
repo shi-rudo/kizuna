@@ -58,7 +58,12 @@ export default defineConfig({
 				},
 				{
 					label: "Reference",
-					items: ["reference/api", "reference/errors", "reference/diagnostics"],
+					items: [
+						"reference/api",
+						"reference/errors",
+						"reference/diagnostics",
+						"reference/compatibility",
+					],
 				},
 			],
 			plugins: [starlightLinksValidator()],

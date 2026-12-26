@@ -26,13 +26,13 @@ if (issue) {
 	issue.path.push("other");
 	const segment: ValidationPathSegment | undefined = issue.pathSegments[0];
 	if (segment) {
-		const key: string = segment.key;
+		const key: string = segment.serviceKey;
 		void key;
 		// @ts-expect-error Validation path segments are immutable.
-		segment.key = "other";
+		segment.serviceKey = "other";
 	}
 	// @ts-expect-error Validation path segment arrays are immutable.
-	issue.pathSegments.push({ key: "other" });
+	issue.pathSegments.push({ serviceKey: "other" });
 }
 
 const deferred: ContainerBuildOptions = { validation: "deferred" };
