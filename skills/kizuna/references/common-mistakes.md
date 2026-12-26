@@ -247,7 +247,7 @@ new ContainerBuilder()
 
 The interface variant stores the interface type in a token. Both variants use the same registration process at runtime.
 
-Source: container-builder.ts:138-147
+Source: `registerSingleton()` and `registerSingletonInterface()` in container-builder.ts
 
 ## HIGH Adding decorators that do not exist
 
@@ -270,6 +270,7 @@ class UserService {
 }
 
 new ContainerBuilder()
+  .registerSingleton('database', Database)
   .registerSingleton('userService', UserService, ['database'])
   .build();
 ```
@@ -374,6 +375,7 @@ Correct:
 // All registration methods require a lifecycle prefix
 const Database = interfaceToken<IDatabase>()('db');
 new ContainerBuilder()
+  .registerSingleton('logger', ConsoleLogger)
   .registerSingletonInterface(Database, PostgresDatabase, ['logger'])
   .registerSingletonFactory('config', () => ({ port: 3000 }))
 

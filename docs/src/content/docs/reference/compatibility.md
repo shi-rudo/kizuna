@@ -26,6 +26,8 @@ These changes can come in a minor version. Prepare your code for them:
 - **A higher minimum version of TypeScript.** A minor version can drop TypeScript
   versions that are more than two years old. The changelog names the new minimum, and
   the peer dependency range changes with it. A patch version never raises the minimum.
+- **Corrected types.** A minor version can reject code that compiled before but fails at
+  runtime, or whose types did not match the values at runtime.
 
 The removal of an API comes only with a new major version. A minor version can mark
 the API as deprecated first.
@@ -33,6 +35,7 @@ the API as deprecated first.
 These parts have no guarantee, and any version can change them:
 
 - the text of messages
+- the constructors of the error classes; only Kizuna creates these errors
 - classes that extend `ContainerBuilder`, and its `protected` members
 - everything that the package root does not export, and declarations with the
   tag `@internal`

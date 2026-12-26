@@ -192,8 +192,9 @@ app.get('/users/:id', withScope(async (req, res) => {
   const audit = req.scope.get('auditTrail');
   const requestId = req.scope.get('requestId');
 
-  const user = userRepo.findById(req.params.id);
-  audit.record(`user.read:${req.params.id} [${requestId}]`);
+  const id = String(req.params.id);
+  const user = userRepo.findById(id);
+  audit.record(`user.read:${id} [${requestId}]`);
 
   res.json(user);
 }));
@@ -222,9 +223,11 @@ process.once('SIGTERM', async () => {
 });
 
 // TypeScript: extend the Request type
-declare module 'express' {
-  interface Request {
-    scope: ReturnType<typeof container.startScope>;
+declare global {
+  namespace Express {
+    interface Request {
+      scope: ReturnType<typeof container.startScope>;
+    }
   }
 }
 ```
@@ -304,7 +307,7 @@ import { drain, track, withDeadline } from './lib/in-flight';
 const fastify = Fastify();
 
 // Decorator for type safety
-fastify.decorateRequest('scope', null);
+fastify.decorateRequest('scope');
 
 // Wrap each route handler. Fastify sends the return value after the handler
 // has finished, and the scope is disposed before that. Do not dispose in an

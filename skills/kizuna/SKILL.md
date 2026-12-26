@@ -135,7 +135,9 @@ each value, including a borrowed singleton.
 - Keep the default validation. Use `build({ validation: 'deferred' })` only for
   a graph that must stay dynamic.
 - Scopes are read-only. Use a scoped factory for a value per request, for
-  example `registerScopedFactory('requestId', () => crypto.randomUUID())`.
+  example `registerScopedFactory('requestId', () => crypto.randomUUID())`. For a
+  value that the caller has, such as the request or the user, use
+  `declareScopeValue()` and `startScope({ values })`.
 - Share a singleton between containers with `borrowSingletonFrom()`. Do not
   register it again through a factory, because the second container then runs
   its cleanup too. Kizuna does not enforce domain boundaries.

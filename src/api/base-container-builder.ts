@@ -12,8 +12,6 @@ import type { ValidationIssue } from "./validation.js";
 /**
  * Base class for container builders that provides shared functionality
  * for service registration, validation, and lifecycle management.
- *
- * @internal
  */
 export abstract class BaseContainerBuilder {
 	protected readonly registrations: Map<string, ServiceWrapper> = new Map();
