@@ -591,6 +591,48 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("cleans up a lent value that arrives after %s() of its owner", async (method) => {
+		const connection = resource();
+		const failure = new Error("cleanup failed");
+		connection[Symbol.asyncDispose].mockRejectedValue(failure);
+		const gate = Promise.withResolvers<void>();
+		const events: unknown[] = [];
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("slow", ["connection"], async (value) => {
+				await gate.promise;
+				return value;
+			})
+			.registerSingletonFactory("db", (root) =>
+				root.startScope({ values: { connection } }).get("slow"),
+			)
+			.build({
+				diagnostics: {
+					listener: (event) => {
+						if (event.code === "UNAWAITED_CLEANUP_FAILED") {
+							events.push(event);
+						}
+					},
+				},
+			});
+		const db = container.get("db");
+		await container[method]();
+		expectNoCleanup(connection);
+
+		gate.resolve();
+		await db;
+		await vi.waitFor(() => expect(events).toHaveLength(1));
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+		expect(events[0]).toMatchObject({
+			serviceKey: "db",
+			error: failure,
+		});
+	});
+
 	describe("when a factory returns the pending Promise of an inner scope", () => {
 		const Name = interfaceToken<string>()("name");
 		const setup = () => {

@@ -325,8 +325,9 @@ for an object that a pool hands out again:
   container then does not clean it up again, and the pool does not get it back. Such a
   factory must not wait for an object that its own container gives back.
 
-Do not return a value of another scope that has ended. For Kizuna, this value looks like
-an object that a pool handed out again, so Kizuna cleans it up a second time.
+Do not return a value of another scope that has ended, or that ends while a Promise of the
+value is pending. For Kizuna, this value looks like an object that a pool handed out again,
+so Kizuna cleans it up a second time.
 
 Kizuna cleans up a service that uses an alias before it cleans up the owner of the
 value. It cannot do this if a transient registration returns the shared object. Declare
