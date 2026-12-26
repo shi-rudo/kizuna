@@ -15,11 +15,11 @@ export class HeldValues {
 	/** The registration of the owner, or null after the release. */
 	private readonly owners = new WeakMap<object, object | null | undefined>();
 
-	/**
-	 * The object values that a creation gave to this scope, each with the loans
-	 * of that creation.
-	 */
-	private values: WeakMap<object, Loans> | undefined;
+	/** The own objects that the creation of this scope gave to it. */
+	private readonly lent = new WeakSet<object>();
+
+	/** All loans of that creation, also to other scopes. */
+	private loans: Loans | undefined;
 
 	constructor(private readonly parent?: HeldValues) {}
 
@@ -36,10 +36,15 @@ export class HeldValues {
 			if (isObjectLike(value) && (!source || source.ownerOf(value) === null)) {
 				creation.loans ??= new WeakSet();
 				creation.loans.add(value);
-				this.values ??= new WeakMap();
-				this.values.set(value, creation.loans);
+				this.lent.add(value);
+				this.loans = creation.loans;
 			}
 		}
+	}
+
+	/** True when the creation with these `loans` gave a value to this scope. */
+	received(loans?: Loans): boolean {
+		return !!loans && this.loans === loans;
 	}
 
 	/**
@@ -49,7 +54,7 @@ export class HeldValues {
 	isLoan(value: unknown, loans?: Loans): boolean | undefined {
 		return (
 			loans?.has(value as object) &&
-			(this.values?.get(value as object) === loans ||
+			((this.received(loans) && this.lent.has(value as object)) ||
 				this.ownerOf(value) === undefined)
 		);
 	}

@@ -260,12 +260,13 @@ export class CachedInstance {
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
+		this._undecided = false;
 		this._owner = alias ? held.localOwnerOf(factoryValue) : registration;
 		const instance = this.observe(factoryValue, alias);
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
 		const closedBeforeInspection = this._factory.closedBy !== null;
-		if ((!alias || (loans && giver)) && isPromiseLike(instance)) {
+		if ((!alias || giver?.received(loans)) && isPromiseLike(instance)) {
 			this._undecided = alias;
 			this._alias = false;
 			// Collect what resolved Promises settle to, without waiting for them:

@@ -37,7 +37,7 @@ container.runInScope(work, { values: { currentUser: user } });
   never cleans them up.
 - A factory that creates a value, lends it to a scope, and returns it stays the owner of
   that value. If the factory returns a pending Promise of the scope, `disposeAsync()` waits
-  for it, as for the Promise of each other factory. The scope reports a rejection.
+  for it, as for the Promise of each other factory. It does not report a rejection: the Promise belongs to the scope.
   A factory that reads the value from a scope that somebody else started
   returns an alias, which the container does not clean up, also when the factory lends the
   value to one more scope. The limits of aliases apply: a read after an `await`, from another

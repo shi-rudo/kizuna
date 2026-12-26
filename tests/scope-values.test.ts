@@ -847,6 +847,42 @@ describe("the owner of a scope value", () => {
 		expectNoCleanup(lent);
 	});
 
+	it("does not wait for the Promise of a container that received no loan", async () => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerSingletonFactory("never", () => new Promise<Resource>(() => {}))
+			.registerScopedFactory("alias", (current) => {
+				current.startScope({ values: { connection: resource() } });
+				return current.get("never");
+			})
+			.build();
+		const scope = container.startScope({ values: { connection: resource() } });
+		scope.get("alias");
+
+		await expect(scope.disposeAsync()).resolves.toBeUndefined();
+	});
+
+	it("reports asynchronous cleanup in dispose() after a lent Promise rejected", async () => {
+		const disposeLater = vi.fn(async () => {});
+		let attempts = 0;
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("fails", ["connection"], async () => {
+				throw new Error("no connection");
+			})
+			.registerSingletonFactory("db", (root): unknown =>
+				attempts++ === 0
+					? root.startScope({ values: { connection: resource() } }).get("fails")
+					: { dispose: disposeLater },
+			)
+			.build();
+		await expect(container.get("db")).rejects.toThrow("no connection");
+		container.get("db");
+
+		expect(() => container.dispose()).toThrow(DisposalError);
+		expect(disposeLater).toHaveBeenCalledTimes(1);
+	});
+
 	describe("when a factory returns the pending Promise of an inner scope", () => {
 		const Name = interfaceToken<string>()("name");
 		const setup = () => {
