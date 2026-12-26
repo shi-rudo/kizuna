@@ -124,7 +124,7 @@ produce GitHub Actions provenance.
 
 1. Check out the exact release commit. Confirm that the worktree is clean.
 2. Confirm that the version is not already on npm.
-3. Install dependencies and build the package.
+3. Install dependencies, build the package, and run the linter and the tests on Node.js.
 4. Publish with the correct dist-tag.
 5. Check the version and all dist-tags.
 

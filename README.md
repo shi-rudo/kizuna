@@ -862,7 +862,7 @@ const app = express();
 
 app.get('/users/:id', withScope(async (req, res, scope) => {
   const userService = scope.get('UserService'); // Request-specific instance
-  const user = await userService.getUser(req.params.id);
+  const user = await userService.getUser(String(req.params.id));
   res.json(user);
 }));
 ```
@@ -2433,7 +2433,7 @@ const worker = new Worker('worker.js');
 // Request-scoped isolation (web servers): one scope per request.
 // withScope disposes the scope after the handler has finished.
 app.get('/users/:id', withScope(async (req, res, scope) => {
-    res.json(await scope.get('UserService').getUser(req.params.id));
+    res.json(await scope.get('UserService').getUser(String(req.params.id)));
 }));
 ```
 
