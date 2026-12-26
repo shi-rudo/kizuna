@@ -68,6 +68,12 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	): InterfaceTokenService<TToken>;
 
 	/**
+	 * Returns the current container or scope through its identity token.
+	 * Constructor values are not service keys.
+	 */
+	get(token: typeof ServiceContainerToken): ServiceContainer<TRegistry>;
+
+	/**
 	 * Resolves the service of a key with one registration.
 	 * Use `getAll()` for a key with multiple registrations.
 	 *
@@ -79,12 +85,6 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	get<K extends SingleRegistrationKey<TRegistry>>(
 		key: K extends InterfaceToken<unknown, string> ? never : K,
 	): TRegistry[K];
-
-	/**
-	 * Returns the current container or scope through its identity token.
-	 * Constructor values are not service keys.
-	 */
-	get(token: typeof ServiceContainerToken): ServiceContainer<TRegistry>;
 
 	/**
 	 * Resolves all services of a key with multiple registrations, in
