@@ -1171,12 +1171,14 @@ describe("published claims", () => {
 			"InvalidServiceKeyError",
 			"InvalidBuildOptionsError",
 			"InvalidRegistrationError",
+			"InvalidScopeValuesError",
 			"InvalidModuleError",
 			"SingletonBorrowError",
 			"ScopeRequiredError",
 		];
 		const typeExports = [
 			"RootServiceContainer",
+			"ScopeOptions",
 			"ServiceContainer",
 			"MultiRegistration",
 			"RegistrationKind",

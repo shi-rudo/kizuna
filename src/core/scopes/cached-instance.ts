@@ -1,4 +1,4 @@
-import type { DisposalMode, InstanceSource } from "../contracts.js";
+import type { Creation, DisposalMode, InstanceSource } from "../contracts.js";
 import type { ContainerDisposedError } from "../errors.js";
 import {
 	ignoreUnawaitedFailure,
@@ -190,7 +190,7 @@ export class CachedInstance {
 		const start = beginResolution();
 		let failed = true;
 		try {
-			source.creating(resolver, (resolved, held, aliasOf) => {
+			source.creating(resolver, (creation, held, aliasOf) => {
 				const args = source.factoryArguments(resolver);
 				// Resolving the arguments can close this lifecycle.
 				const factory = this._factory.require();
@@ -198,7 +198,7 @@ export class CachedInstance {
 				try {
 					this.create(
 						factory(...args),
-						resolved,
+						creation,
 						held,
 						source.observed,
 						aliasOf,
@@ -225,7 +225,9 @@ export class CachedInstance {
 
 	private create(
 		factoryValue: unknown,
-		resolved: ReadonlyMap<unknown, HeldValues>,
+		// The callback of a pending Promise must not use `values`: it would keep
+		// the resolved values in memory.
+		{ values: resolved, loans }: Creation,
 		held: HeldValues,
 		registration: object,
 		aliasOf: (registration: object) => void,
@@ -276,7 +278,10 @@ export class CachedInstance {
 				this._alias = isAlias(
 					settled,
 					sources.get(settled as object) ??
-						dependencies.find(([values]) => values.has(settled as object))?.[1],
+						dependencies.find(
+							([values, source]) =>
+								values.has(settled as object) && !source.isLoan(settled, loans),
+						)?.[1],
 				);
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.

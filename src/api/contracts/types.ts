@@ -72,6 +72,67 @@ export interface MultiRegistration<T> {
 	readonly [multiRegistrationBrand]: T;
 }
 
+declare const scopeValuesBrand: unique symbol;
+declare const untypedBrand: unique symbol;
+
+/**
+ * The part of a registry that holds the types of the declared scope values.
+ * `declareScopeValue()` adds it.
+ *
+ * @template TValues - The type of each value by its key
+ */
+export interface ScopeValueDeclaration<TValues> {
+	readonly [scopeValuesBrand]: { readonly values: TValues };
+}
+
+/**
+ * Adds a declared scope value to a registry: the service under its key, and
+ * its type for the `values` option of `startScope()`. A registry with several
+ * scope values is the intersection of these types. A scope rejects each
+ * thenable, so no value of a Promise type fits.
+ * @internal
+ */
+export type DeclaredScopeValue<K extends string, T> = Record<K, T> &
+	ScopeValueDeclaration<Readonly<Record<K, Exclude<T, PromiseLike<unknown>>>>>;
+
+/** The `values` of a container without declared scope values: an empty object. */
+export interface NoDeclaredScopeValues {
+	readonly [scopeValuesBrand]?: never;
+}
+
+/** The scope options of a container without declared scope values. */
+export interface EmptyScopeOptions {
+	readonly values?: NoDeclaredScopeValues;
+}
+
+/**
+ * The options of a scope. `void` lets a call leave them out. A declared value
+ * removes `void` from the intersection and makes `values` required.
+ *
+ * This is a property lookup and not a conditional type: TypeScript then compares
+ * two containers by their registries alone. With a conditional type it compares
+ * each member again, which made `include()` many times slower.
+ * @internal
+ */
+export type ScopeOptionsOf<TRegistry> = (TRegistry & {
+	readonly [scopeValuesBrand]: EmptyScopeOptions | void;
+})[typeof scopeValuesBrand];
+
+/**
+ * The options as a rest parameter. The second part is `never`, but `any` for the
+ * registry `any`. The parameter is then `any` too, and a call can leave it out.
+ * @internal
+ */
+export type ScopeArgumentsOf<TRegistry> =
+	| [options: ScopeOptionsOf<TRegistry>]
+	| (TRegistry & { readonly [untypedBrand]: never })[typeof untypedBrand];
+
+/** The scope values of a registry, to add them to another one. @internal */
+export type ScopeValuesEntry<TRegistry> =
+	TRegistry extends ScopeValueDeclaration<infer TValues>
+		? ScopeValueDeclaration<TValues>
+		: unknown;
+
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
 /**

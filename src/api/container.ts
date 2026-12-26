@@ -15,6 +15,7 @@ import {
 	type DisposalFailure,
 	DisposalInProgressError,
 	type DisposalOperation,
+	InvalidScopeValuesError,
 	InvalidServiceKeyError,
 	type RegistrationKind,
 	RegistrationKindError,
@@ -24,6 +25,7 @@ import {
 	SingletonBorrowError,
 	type SingletonBorrowFailureReason,
 } from "../core/errors.js";
+import { isThenable } from "../core/services/async-dispose.js";
 import {
 	type DisposalAttempt,
 	disposeByPlan,
@@ -40,6 +42,7 @@ import {
 import type { ServiceCatalog } from "../core/services/service-catalog.js";
 import {
 	RootOwnership,
+	type ScopeValues,
 	type ServiceOwnership,
 } from "../core/services/service-ownership.js";
 import {
@@ -55,8 +58,10 @@ import {
 	type BorrowedSingletonReference,
 	borrowableSourceCapability,
 } from "./borrowed-singleton-capability.js";
+import { isPlainObject } from "./build-options.js";
 import type {
 	DisposeAsyncOptions,
+	ScopeArguments,
 	ServiceContainer,
 } from "./contracts/interfaces.js";
 import type {
@@ -312,8 +317,12 @@ export class Container<TRegistry extends ServiceRegistry>
 		const { held } = this.ownership;
 		// bind() and not a closure: a pending Promise can keep this function, and
 		// a closure would keep `create` and this container in memory with it.
-		catalog.track(service, ({ keys, values }) =>
-			create(values, held, catalog.addAliasOwner.bind(catalog, service, keys)),
+		catalog.track(service, (level) =>
+			create(
+				level,
+				held,
+				catalog.addAliasOwner.bind(catalog, service, level.keys),
+			),
 		);
 	}
 
@@ -362,8 +371,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	 */
 	private track(key: string, service: ServiceWrapper): unknown {
 		if (
-			(this.owner || this.scopeRequired) &&
-			service.getLifetime() === "scoped"
+			service.getLifetime() === "scoped" &&
+			(this.owner ||
+				this.scopeRequired ||
+				(this.kind === "root" && service.isScopeValue()))
 		) {
 			throw this.scopedRejection([...this._resolution.path, key]);
 		}
@@ -480,28 +491,61 @@ export class Container<TRegistry extends ServiceRegistry>
 		return group;
 	}
 
-	startScope(): ServiceContainer<TRegistry> {
+	startScope(
+		...options: ScopeArguments<TRegistry>
+	): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
 		this.ensureRootOpen();
-
-		const scope = new Container<TRegistry>(
-			this.catalog,
-			this.ownership.forNewScope(),
-			{
-				kind: "scope",
-				diagnostics: this.diagnostics,
-				maxAsyncDisposalConcurrency: this.maxAsyncDisposalConcurrency,
-				singletons: this.singletons,
-			},
+		const values = this.scopeValuesFrom(
+			(options[0] as { values?: unknown } | undefined)?.values,
 		);
+		const ownership = this.ownership.forNewScope(values);
+		const creation = this.catalog.runningCreation();
+		if (values && creation) {
+			creation.loans ??= new WeakSet();
+			ownership.held.lend(values.values(), creation.loans);
+		}
+
+		const scope = new Container<TRegistry>(this.catalog, ownership, {
+			kind: "scope",
+			diagnostics: this.diagnostics,
+			maxAsyncDisposalConcurrency: this.maxAsyncDisposalConcurrency,
+			singletons: this.singletons,
+		});
 		this.diagnostics.scopeStarted();
 		return scope;
 	}
 
+	/**
+	 * Copies the values of a new scope, so a later change does not reach it.
+	 * @throws {InvalidScopeValuesError} If a key is missing or not declared, or
+	 * if a value is a thenable
+	 */
+	private scopeValuesFrom(values: unknown): ScopeValues | undefined {
+		if (values === undefined && this.catalog.scopeValues.length === 0) {
+			return undefined;
+		}
+		const valid = isPlainObject(values);
+		const given = new Map(valid ? Object.entries(values) : []);
+		const declared = this.catalog.scopeValues.map((service) =>
+			service.getName(),
+		);
+		const missing = declared.filter((key) => !given.has(key));
+		const unknown = [...given.keys()].filter((key) => !declared.includes(key));
+		// The scope cannot tell who owns what a thenable gives, and awaiting it
+		// could start a query.
+		const thenable = declared.filter((key) => isThenable(given.get(key)));
+		if (!valid || [...missing, ...unknown, ...thenable].length > 0) {
+			throw new InvalidScopeValuesError(missing, unknown, thenable);
+		}
+		return given;
+	}
+
 	async runInScope<T>(
 		work: (scope: ServiceContainer<TRegistry>) => T,
+		...options: ScopeArguments<TRegistry>
 	): Promise<Awaited<T>> {
-		const scope = this.startScope();
+		const scope = this.startScope(...options);
 		let result: Awaited<T>;
 		try {
 			result = await work(scope);
@@ -541,7 +585,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (this.kind !== "root") {
 			throw refusal(
 				"SOURCE_IS_SCOPE",
-				`The source is a scope. Use the root container that owns the singleton.`,
+				`The source is a scope. Use its root container.`,
 			);
 		}
 
@@ -561,7 +605,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (lifetime !== "singleton") {
 			throw refusal(
 				"NOT_SINGLETON",
-				`The source registration is ${lifetime}. Only singleton registrations can be borrowed.`,
+				`The source registration is ${lifetime}, not singleton.`,
 			);
 		}
 
@@ -828,10 +872,10 @@ export class Container<TRegistry extends ServiceRegistry>
 	}
 
 	/** The error for a scoped service that this container must not resolve. */
-	private scopedRejection(chain: string[]): Error {
+	private scopedRejection(path: string[]): Error {
 		return this.owner
-			? new CaptiveDependencyError(chain)
-			: new ScopeRequiredError(chain);
+			? new CaptiveDependencyError(path)
+			: new ScopeRequiredError(path);
 	}
 
 	/**

@@ -15,11 +15,11 @@
 		},
 		{
 			"mutator": "StringLiteral",
-			"original": "`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`",
+			"original": "`A singleton cannot resolve '${path[path.length - 1]}', which has a scoped registration (captive dependency): ${path.join(\" -> \")}`",
 			"replacement": "``",
 			"context": [
 				"super(",
-				"`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`,",
+				"`A singleton cannot resolve '${path[path.length - 1]}', which has a scoped registration (captive dependency): ${path.join(\" -> \")}`,",
 				");"
 			],
 			"kind": "message",
@@ -27,11 +27,11 @@
 		},
 		{
 			"mutator": "ArithmeticOperator",
-			"original": "chain.length - 1",
-			"replacement": "chain.length + 1",
+			"original": "path.length - 1",
+			"replacement": "path.length + 1",
 			"context": [
 				"super(",
-				"`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`,",
+				"`A singleton cannot resolve '${path[path.length - 1]}', which has a scoped registration (captive dependency): ${path.join(\" -> \")}`,",
 				");"
 			],
 			"kind": "message",
@@ -43,7 +43,7 @@
 			"replacement": "\"\"",
 			"context": [
 				"super(",
-				"`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(\" -> \")}`,",
+				"`A singleton cannot resolve '${path[path.length - 1]}', which has a scoped registration (captive dependency): ${path.join(\" -> \")}`,",
 				");"
 			],
 			"kind": "message",
@@ -111,27 +111,27 @@
 		},
 		{
 			"mutator": "StringLiteral",
-			"original": "`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`",
+			"original": "`The root container cannot resolve '${path[path.length - 1]}', which has a scoped registration. Resolve it from a scope: ${path.join(\" -> \")}`",
 			"replacement": "``",
 			"context": [
 				"super(",
-				"`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`,",
+				"`The root container cannot resolve '${path[path.length - 1]}', which has a scoped registration. Resolve it from a scope: ${path.join(\" -> \")}`,",
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its path stay the same."
 		},
 		{
 			"mutator": "ArithmeticOperator",
-			"original": "chain.length - 1",
-			"replacement": "chain.length + 1",
+			"original": "path.length - 1",
+			"replacement": "path.length + 1",
 			"context": [
 				"super(",
-				"`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`,",
+				"`The root container cannot resolve '${path[path.length - 1]}', which has a scoped registration. Resolve it from a scope: ${path.join(\" -> \")}`,",
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its path stay the same."
 		},
 		{
 			"mutator": "StringLiteral",
@@ -139,11 +139,11 @@
 			"replacement": "\"\"",
 			"context": [
 				"super(",
-				"`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(\" -> \")}`,",
+				"`The root container cannot resolve '${path[path.length - 1]}', which has a scoped registration. Resolve it from a scope: ${path.join(\" -> \")}`,",
 				");"
 			],
 			"kind": "message",
-			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its chain stay the same."
+			"reason": "Only the message of ScopeRequiredError changes; the class, its code and its path stay the same."
 		}
 	]
 }

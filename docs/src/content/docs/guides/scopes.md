@@ -59,6 +59,73 @@ stop running work: it closes the services that the work uses.
 [When to dispose](/kizuna/guides/disposal/#when-to-dispose) compares all ways to end a
 scope or a container.
 
+## Pass values to a scope
+
+A scope often needs data that exists only when the work starts, such as the current
+request, the signed-in user, or a tenant. Declare a key for it on the builder, and
+pass the value when you start the scope:
+
+```typescript
+interface User {
+  id: string;
+}
+
+class OrderService {
+  constructor(private readonly user: User) {}
+
+  owner() {
+    return this.user.id;
+  }
+}
+
+const CurrentUser = interfaceToken<User>()('currentUser');
+
+const container = new ContainerBuilder()
+  .declareScopeValue(CurrentUser)
+  .registerScoped('orders', OrderService, ['currentUser'])
+  .build();
+
+const scope = container.startScope({ values: { currentUser: { id: 'u1' } } });
+scope.get('orders').owner(); // 'u1'
+
+await container.runInScope((scope) => scope.get('orders').owner(), {
+  values: { currentUser: { id: 'u2' } },
+});
+```
+
+- **TypeScript checks the values.** A call without a declared value, or with a value of
+  another type, does not compile. At runtime, a missing key or a key that is not
+  declared throws an `InvalidScopeValuesError`, which lists all of them.
+- **Await a Promise first.** `startScope()` rejects a Promise and each other object with a
+  `then()` method, such as a lazy database query. Kizuna could not tell who owns the
+  result, and awaiting a query would start it.
+- **The key is scoped.** Scoped and transient services can depend on it. `build()`
+  rejects a singleton that depends on it. The root container has no value, so it throws
+  a `ScopeRequiredError`, also with `rootScopedServices: 'allow'`.
+- **You own the value.** Kizuna never calls its `dispose()`, also when a scoped factory
+  returns the same object. A factory that creates an object, passes it to a scope, and
+  returns it still owns it, and Kizuna cleans it up with that service.
+- **Each scope needs its own values.** A scope that another scope starts does not
+  inherit them.
+
+A function that names only a part of the registry, for example
+`ServiceContainer<{ logger: Logger }>`, does not know the declared values. TypeScript
+then cannot report a missing value inside the function. The call throws the error at
+runtime.
+
+A generic function that starts a scope takes the options as a rest parameter. TypeScript
+then checks the values where the function is called:
+
+```typescript
+function startLogged<TRegistry extends Record<string, any>>(
+  container: ServiceContainer<TRegistry>,
+  ...options: ScopeArguments<TRegistry>
+) {
+  console.log('scope started');
+  return container.startScope(...options);
+}
+```
+
 ## When to dispose a scope
 
 Dispose a scope only when nothing can still use its services. Never dispose a
@@ -134,7 +201,7 @@ root throw a `ScopeRequiredError`:
 - `root.getAll(key)` when the key has a scoped registration.
 
 The root then caches no scoped value. A singleton that the resolution created
-before it reached the scoped service stays cached. The `chain` property of the
+before it reached the scoped service stays cached. The `path` property of the
 error is the resolution chain of the root. It ends with the scoped key, or with the
 multi-registration key. Singleton and transient services still resolve from
 the root.

@@ -25,6 +25,7 @@ The package root now exports these runtime values:
 - `InvalidServiceKeyError`
 - `InvalidBuildOptionsError`
 - `InvalidRegistrationError`
+- `InvalidScopeValuesError`
 - `InvalidModuleError`
 - `SingletonBorrowError`
 
@@ -32,6 +33,11 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
+- `ScopeArguments`
+- `ScopeOptions`
+- `ScopeValueDeclaration`
+- `EmptyScopeOptions`
+- `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`
 - `SingletonBorrowFailureReason`
@@ -180,7 +186,7 @@ if (error instanceof Error && error.message.startsWith('No service registered'))
 
 // After
 if (error instanceof ServiceNotRegisteredError) {
-  console.error(error.key);
+  console.error(error.serviceKey);
 }
 ```
 

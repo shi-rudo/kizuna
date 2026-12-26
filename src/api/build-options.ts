@@ -201,8 +201,10 @@ function diagnosticsReporterFor(options: unknown): DiagnosticsReporter {
 	);
 }
 
-/** True for an object literal or a class instance. Arrays, maps, and null are not. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/** True for an object literal or a class instance. Arrays, maps, and null are not. @internal */
+export function isPlainObject(
+	value: unknown,
+): value is Record<string, unknown> {
 	return Object.prototype.toString.call(value) === "[object Object]";
 }
 

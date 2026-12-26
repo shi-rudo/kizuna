@@ -30,7 +30,7 @@
 			"original": "!this._lifecycle",
 			"replacement": "false",
 			"context": [
-				"createScope(): ServiceWrapper {",
+				"createScope(value?: unknown): ServiceWrapper {",
 				"if (!this._lifecycle) {",
 				"throw new ContainerDisposedError();"
 			],
@@ -42,7 +42,7 @@
 			"original": "{ throw new ContainerDisposedError(); }",
 			"replacement": "{}",
 			"context": [
-				"createScope(): ServiceWrapper {",
+				"createScope(value?: unknown): ServiceWrapper {",
 				"if (!this._lifecycle) {",
 				"throw new ContainerDisposedError();"
 			],

@@ -7,7 +7,7 @@ import {
 	type DisposalOwner,
 	type DisposalPlan,
 } from "./disposal-order.js";
-import type { HeldValues } from "./held-values.js";
+import type { HeldValues, Loans } from "./held-values.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
 
 /** Runs one level of a creation with the values that it resolves. */
@@ -23,6 +23,8 @@ interface Level {
 	readonly owner?: ServiceWrapper;
 	/** True for a transient creation, which passes its keys on. */
 	readonly carries?: boolean;
+	/** The values that the creation gave to scopes. */
+	loans?: Loans;
 }
 
 /**
@@ -51,6 +53,8 @@ export class ServiceCatalog {
 	readonly order: readonly ServiceWrapper[];
 	/** The keys with multiple registrations whose services are all singletons. */
 	readonly singletonKeys: ReadonlySet<string>;
+	/** The registrations of the declared scope values. */
+	readonly scopeValues: readonly ServiceWrapper[];
 	private indices: ReadonlyMap<object, number> | undefined;
 	private plan: DisposalPlan | undefined;
 	/** The plans of scopes whose own lookups the shared plan dropped, by those lookups. */
@@ -118,6 +122,9 @@ export class ServiceCatalog {
 		this.singles = this.singleMap;
 		this.groups = this.groupMap;
 		this.order = this.registrations;
+		this.scopeValues = registrationOrder.filter((service) =>
+			service.isScopeValue(),
+		);
 		this.singletonKeys = new Set(
 			[...this.groupMap]
 				.filter(([, services]) =>
@@ -405,7 +412,17 @@ export class ServiceCatalog {
 	 * running creation resolved. A creation that returns it is an alias.
 	 */
 	resolvedValue(value: unknown, held: HeldValues): void {
-		(this.creating.at(-1) as Level).values.set(value, held);
+		if (!held.isLoan(value, this.runningCreation()?.loans)) {
+			(this.creating.at(-1) as Level).values.set(value, held);
+		}
+	}
+
+	/**
+	 * The innermost creation of a cached value. A transient belongs to the
+	 * creation around it.
+	 */
+	runningCreation(): Level | undefined {
+		return this.creating.findLast(({ owner, carries }) => owner && !carries);
 	}
 
 	/**

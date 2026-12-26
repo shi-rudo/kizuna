@@ -5,7 +5,7 @@ description: >
   Covers ContainerBuilder, registerSingleton, registerSingletonInterface,
   registerSingletonFactory, registerScoped, registerTransient, addSingleton,
   addScoped, addTransient, addSingletonFactory, addScopedFactory,
-  addTransientFactory, borrowSingletonFrom, include(), build(), validate(), get(), getAll(), startScope(), runInScope(),
+  addTransientFactory, borrowSingletonFrom, declareScopeValue(), include(), build(), validate(), get(), getAll(), startScope(), runInScope(),
   dispose(), disposeAsync(), Symbol.dispose, Symbol.asyncDispose,
   getRegisteredServiceNames(), ServiceContainer, build({ diagnostics }),
   DiagnosticEvent, ContainerValidationError, CircularDependencyError,
@@ -49,6 +49,8 @@ Services are plain classes, without decorators or base classes. The
 4. Start a scope for each request or unit of work. If one function does all the
    work, use `await container.runInScope((scope) => ...)`. Otherwise dispose the
    scope with `await scope.disposeAsync()` in `finally`, after the work has finished.
+   To pass the request or user, declare a key with `declareScopeValue(token)` and
+   start the scope with `startScope({ values: { key: value } })`.
    Resolve scoped services only from a scope. The root container throws a
    `ScopeRequiredError` for them.
 5. At shutdown, stop accepting requests and wait for the running requests and

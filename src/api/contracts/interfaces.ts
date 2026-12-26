@@ -8,6 +8,8 @@ import type {
 import type {
 	MultiRegistrationKey,
 	MultiRegistrationService,
+	ScopeArgumentsOf,
+	ScopeOptionsOf,
 	SingleRegistrationKey,
 } from "./types.js";
 
@@ -27,6 +29,25 @@ export interface DisposeAsyncOptions {
 }
 
 /**
+ * Options for `startScope()` and `runInScope()`. `values` holds one value for
+ * each key that `declareScopeValue()` declared, and it is required when there is
+ * such a key. The scope reads the values once, when it starts. It never cleans
+ * them up: they belong to you.
+ *
+ * @template TRegistry - The registry of the container that starts the scope
+ */
+export type ScopeOptions<TRegistry> = ScopeOptionsOf<TRegistry>;
+
+/**
+ * The options argument of `startScope()` and `runInScope()`. It is required when
+ * the registry has declared scope values. Use it in a generic function that
+ * starts a scope: `(container, ...options: ScopeArguments<TRegistry>)`.
+ *
+ * @template TRegistry - The registry of the container that starts the scope
+ */
+export type ScopeArguments<TRegistry> = ScopeArgumentsOf<TRegistry>;
+
+/**
  * Resolves registered services. The root container and every scope implement
  * this interface, and factories receive it as their parameter. A singleton
  * factory receives the singleton resolver of the root container, which
@@ -35,6 +56,12 @@ export interface DisposeAsyncOptions {
  * @template TRegistry - The service registry type mapping string keys to service types
  */
 export interface ServiceContainer<TRegistry extends Record<string, any>> {
+	/**
+	 * Exists only for the type check: TypeScript compares registries through it.
+	 * @internal
+	 */
+	readonly "~registry"?: TRegistry;
+
 	/** Resolves a registered interface through its type-safe token. */
 	get<TToken extends InterfaceToken<unknown, string>>(
 		token: RegisteredInterfaceToken<TRegistry, TToken>,
@@ -73,11 +100,16 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	): MultiRegistrationService<TRegistry[K]>[];
 
 	/**
-	 * Creates a new scope with the same type safety.
+	 * Creates a new scope with the same type safety. Each scope needs its own
+	 * values, also a scope that another scope starts.
 	 *
+	 * @param options - The values of the declared scope values
 	 * @returns A new scope with the same registry
+	 * @throws {InvalidScopeValuesError} If a value is missing or not declared
 	 */
-	startScope(): ServiceContainer<TRegistry>;
+	startScope(
+		...options: ScopeArguments<TRegistry>
+	): ServiceContainer<TRegistry>;
 
 	/**
 	 * Runs `work` in a new scope and disposes the scope when the work is
@@ -91,10 +123,12 @@ export interface ServiceContainer<TRegistry extends Record<string, any>> {
 	 * the cleanup fails, the Promise rejects with a `DisposalError`.
 	 *
 	 * @param work - Receives the scope. It can be sync or async.
+	 * @param options - The values of the declared scope values
 	 * @returns The awaited result of the work
 	 */
 	runInScope<T>(
 		work: (scope: ServiceContainer<TRegistry>) => T,
+		...options: ScopeArguments<TRegistry>
 	): Promise<Awaited<T>>;
 
 	/**

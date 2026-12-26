@@ -1,0 +1,607 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	BuilderAlreadyBuiltError,
+	CaptiveDependencyError,
+	ContainerBuilder,
+	ContainerDisposedError,
+	ContainerValidationError,
+	InvalidScopeValuesError,
+	interfaceToken,
+	RegistrationConflictError,
+	ScopeRequiredError,
+} from "../src/api/index.js";
+
+interface Request {
+	readonly url: string;
+}
+
+const CurrentRequest = interfaceToken<Request>()("request");
+const Tenant = interfaceToken<string | undefined>()("tenant");
+
+class Handler {
+	constructor(readonly request: Request) {}
+}
+
+const build = () =>
+	new ContainerBuilder()
+		.declareScopeValue(CurrentRequest)
+		.registerScoped("handler", Handler, ["request"])
+		.registerTransientFactory("url", (scope) => scope.get("request").url)
+		.build();
+
+const captureError = (action: () => unknown): unknown => {
+	try {
+		action();
+	} catch (error) {
+		return error;
+	}
+	throw new Error("The action did not throw");
+};
+
+/** A caller without types, for the checks at runtime. */
+interface Untyped {
+	startScope(options?: unknown): { get(key: string): unknown };
+	runInScope(...args: unknown[]): Promise<unknown>;
+}
+const untyped = (container: unknown) => container as Untyped;
+
+describe("values that a scope receives", () => {
+	it("resolves to the value of the scope, directly and as a dependency", () => {
+		const request = { url: "/a" };
+		const scope = build().startScope({ values: { request } });
+
+		expect(scope.get("request")).toBe(request);
+		expect(scope.get(CurrentRequest)).toBe(request);
+		expect(scope.get("handler").request).toBe(request);
+		expect(scope.get("url")).toBe("/a");
+	});
+
+	it("keeps the values of concurrent scopes apart", () => {
+		const container = build();
+		const first = container.startScope({ values: { request: { url: "/1" } } });
+		const second = container.startScope({ values: { request: { url: "/2" } } });
+
+		expect(second.get("url")).toBe("/2");
+		expect(first.get("url")).toBe("/1");
+	});
+
+	it("reads the values when the scope starts", () => {
+		const values = { request: { url: "/before" } };
+		const scope = build().startScope({ values });
+		values.request = { url: "/after" };
+
+		expect(scope.get("url")).toBe("/before");
+	});
+
+	it("gives runInScope() the values before the work", async () => {
+		const url = await build().runInScope(
+			async (scope) => scope.get("handler").request.url,
+			{ values: { request: { url: "/run" } } },
+		);
+
+		expect(url).toBe("/run");
+	});
+
+	it("accepts undefined and null as given values", () => {
+		const container = new ContainerBuilder().declareScopeValue(Tenant).build();
+
+		expect(
+			container.startScope({ values: { tenant: undefined } }).get("tenant"),
+		).toBeUndefined();
+		expect(
+			untyped(container)
+				.startScope({ values: { tenant: null } })
+				.get("tenant"),
+		).toBeNull();
+	});
+
+	it("needs its own values in a nested scope", () => {
+		const scope = build().startScope({ values: { request: { url: "/a" } } });
+
+		expect(() => untyped(scope).startScope()).toThrow(InvalidScopeValuesError);
+		expect(
+			scope.startScope({ values: { request: { url: "/b" } } }).get("url"),
+		).toBe("/b");
+	});
+
+	it("reaches a scope that a singleton starts through its resolver", () => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(CurrentRequest)
+			.registerSingletonFactory(
+				"jobs",
+				(root) => (url: string) =>
+					root.startScope({ values: { request: { url } } }).get("request").url,
+			)
+			.build();
+
+		expect(container.get("jobs")("/job")).toBe("/job");
+	});
+});
+
+describe("invalid scope values", () => {
+	const twoValues = () =>
+		untyped(
+			new ContainerBuilder()
+				.declareScopeValue(CurrentRequest)
+				.declareScopeValue(Tenant)
+				.build(),
+		);
+
+	it("reports every missing value and every unknown key at once", () => {
+		const error = captureError(() =>
+			twoValues().startScope({ values: { reqest: {}, tenant: "a" } }),
+		);
+
+		expect(error).toBeInstanceOf(InvalidScopeValuesError);
+		expect(error).toBeInstanceOf(TypeError);
+		expect(error).toMatchObject({
+			name: "InvalidScopeValuesError",
+			code: "INVALID_SCOPE_VALUES",
+			missing: ["request"],
+			unknown: ["reqest"],
+			thenable: [],
+			message:
+				"Scope values need exactly the declared keys. Missing: [request]. Not declared: [reqest]. Await first: [].",
+		});
+	});
+
+	it("cannot be declared after build()", () => {
+		const builder = new ContainerBuilder();
+		builder.build();
+
+		expect(() => builder.declareScopeValue(CurrentRequest)).toThrow(
+			BuilderAlreadyBuiltError,
+		);
+	});
+
+	it("rejects a Promise and another thenable without starting it", () => {
+		const start = vi.fn();
+		class Query extends Promise<void> {
+			// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+			then = start as never;
+		}
+		const request = new Query(() => {});
+		// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+		const tenant = { then: start };
+
+		expect(
+			captureError(() =>
+				twoValues().startScope({ values: { request, tenant } }),
+			),
+		).toMatchObject({
+			missing: [],
+			unknown: [],
+			thenable: ["request", "tenant"],
+		});
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		undefined,
+		{},
+		{ values: undefined },
+	])("reports the missing values of %j", (options) => {
+		expect(captureError(() => twoValues().startScope(options))).toMatchObject({
+			missing: ["request", "tenant"],
+			unknown: [],
+		});
+	});
+
+	it.each([
+		null,
+		"request",
+		42,
+		["request"],
+	])("rejects %j as the values", (values) => {
+		const container = untyped(new ContainerBuilder().build());
+
+		expect(() => container.startScope({ values })).toThrow(
+			InvalidScopeValuesError,
+		);
+	});
+
+	it("does not take a value from the prototype", () => {
+		const container = untyped(build());
+
+		expect(
+			captureError(() =>
+				container.startScope({ values: Object.create({ request: {} }) }),
+			),
+		).toMatchObject({ missing: ["request"] });
+	});
+
+	it("rejects the key of a registration as unknown", () => {
+		expect(
+			captureError(() =>
+				untyped(build()).startScope({
+					values: { request: { url: "/" }, handler: {} },
+				}),
+			),
+		).toMatchObject({ missing: [], unknown: ["handler"] });
+	});
+
+	it("rejects the Promise of runInScope() without running the work", async () => {
+		const work = vi.fn();
+
+		await expect(untyped(build()).runInScope(work)).rejects.toThrow(
+			InvalidScopeValuesError,
+		);
+		expect(work).not.toHaveBeenCalled();
+	});
+
+	it("starts a scope without options when nothing is declared", async () => {
+		const container = new ContainerBuilder().build();
+
+		expect(() => container.startScope()).not.toThrow();
+		expect(() => container.startScope({ values: {} })).not.toThrow();
+		await expect(container.runInScope(() => 1, {})).resolves.toBe(1);
+	});
+});
+
+describe("a declared scope value outside a scope", () => {
+	it.each([
+		"reject",
+		"allow",
+	] as const)("is not available on the root with rootScopedServices '%s'", (rootScopedServices) => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(CurrentRequest)
+			.registerTransientFactory("url", (scope) => scope.get("request").url)
+			.build({ rootScopedServices });
+
+		const error = captureError(() => container.get("url"));
+
+		expect(error).toBeInstanceOf(ScopeRequiredError);
+		expect(error).toMatchObject({ path: ["url", "request"] });
+	});
+
+	it("is a captive dependency of a singleton", () => {
+		const builder = () =>
+			new ContainerBuilder()
+				.declareScopeValue(CurrentRequest)
+				.registerSingleton("handler", Handler, ["request"]);
+
+		expect(captureError(() => builder().build())).toMatchObject({
+			constructor: ContainerValidationError,
+			issues: [{ code: "CAPTIVE_DEPENDENCY", dependencyKey: "request" }],
+		});
+		const scope = builder()
+			.build({ validation: "deferred" })
+			.startScope({ values: { request: { url: "/" } } });
+		expect(() => scope.get("handler")).toThrow(CaptiveDependencyError);
+	});
+
+	it("shares the key space of the registrations", () => {
+		expect(() =>
+			new ContainerBuilder()
+				.registerSingletonFactory("request", () => 1)
+				.declareScopeValue(CurrentRequest as never),
+		).toThrow(RegistrationConflictError);
+		expect(() =>
+			new ContainerBuilder()
+				.declareScopeValue(CurrentRequest)
+				.addSingletonFactory("request" as never, () => 1),
+		).toThrow(RegistrationConflictError);
+	});
+});
+
+describe("the owner of a scope value", () => {
+	const resource = () => ({ dispose: vi.fn(), [Symbol.asyncDispose]: vi.fn() });
+	type Resource = ReturnType<typeof resource>;
+	interface Lookup {
+		get(key: "connection" | "transient" | "scoped" | "async"): unknown;
+		getAll(key: "group" | "transientGroup"): unknown[];
+	}
+	const Connection = interfaceToken<Resource>()("connection");
+	const Context = interfaceToken<{ connection: Resource }>()("context");
+
+	const expectNoCleanup = (value: Resource) => {
+		expect(value.dispose).not.toHaveBeenCalled();
+		expect(value[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	};
+
+	it.each([
+		"dispose",
+		"disposeAsync",
+	] as const)("stays the caller with %s()", async (method) => {
+		const connection = resource();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("alias", ["connection"], (value) => value)
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		expect(scope.get("alias")).toBe(connection);
+
+		await scope[method]();
+		await container[method]();
+
+		expectNoCleanup(connection);
+	});
+
+	it("stays the caller when a factory reaches the value another way", async () => {
+		const connection = resource();
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.declareScopeValue(Context)
+			.registerScopedFactory("db", ["context"], (context) => context.connection)
+			.build();
+		const scope = container.startScope({
+			values: { connection, context: { connection } },
+		});
+		expect(scope.get("db")).toBe(connection);
+
+		await scope.disposeAsync();
+
+		expectNoCleanup(connection);
+	});
+
+	/** Each way to get the value out of a scope, also under another key. */
+	const lookups: [string, (scope: Lookup) => unknown][] = [
+		["its key", (scope) => scope.get("connection")],
+		["a transient alias", (scope) => scope.get("transient")],
+		["a scoped alias", (scope) => scope.get("scoped")],
+		["an async scoped alias", (scope) => scope.get("async")],
+		["a scoped group", (scope) => scope.getAll("group")[0]],
+		["a transient group", (scope) => scope.getAll("transientGroup")[0]],
+	];
+	const withAliases = () =>
+		new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerTransientFactory("transient", ["connection"], (value) => value)
+			.registerScopedFactory("scoped", ["connection"], (value) => value)
+			.registerScopedFactory("async", ["connection"], async (value) => value)
+			.addScopedFactory("group", ["connection"], (value) => value)
+			.addTransientFactory("transientGroup", ["connection"], (value) => value);
+
+	it.each(
+		lookups,
+	)("cleans up a resource once when its factory lends it to a scope that reads it through %s", async (_name, read) => {
+		const lent: Resource[] = [];
+		const create = () => {
+			const connection = resource();
+			lent.push(connection);
+			return connection;
+		};
+		const container = withAliases()
+			.registerSingletonFactory("sync", (root) => {
+				const connection = create();
+				void read(root.startScope({ values: { connection } }));
+				return connection;
+			})
+			.registerSingletonFactory("later", async (root) => {
+				const connection = create();
+				await root.runInScope(read, { values: { connection } });
+				return connection;
+			})
+			.registerTransientFactory("inner", (root) => {
+				const connection = create();
+				void read(root.startScope({ values: { connection } }));
+				return connection;
+			})
+			.registerSingletonFactory("outer", ["inner"], (inner) => inner)
+			.build();
+		container.get("sync");
+		await container.get("later");
+		container.get("outer");
+
+		await container.disposeAsync();
+
+		expect(
+			lent.map((value) => value[Symbol.asyncDispose].mock.calls.length),
+		).toEqual([1, 1, 1]);
+	});
+
+	it.each(
+		lookups,
+	)("leaves the value to its caller when a singleton reads it from an open scope through %s", async (_name, read) => {
+		const connection = resource();
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerSingletonFactory("sync", () => read(open as Lookup))
+			.registerSingletonFactory("later", async () => read(open as Lookup))
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		open = scope;
+		await container.get("sync");
+		await container.get("later");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it("leaves a value to its caller when a factory passes it on to another scope", async () => {
+		const connection = resource();
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerSingletonFactory("db", (root) => {
+				const borrowed = (open as Lookup).get("connection") as Resource;
+				root.startScope({ values: { connection: borrowed } }).get("connection");
+				return borrowed;
+			})
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		open = scope;
+		container.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["sync", false],
+		["async", true],
+	])("cleans a value up once when a %s factory lends it and then reads it from its owner", async (_name, isAsync) => {
+		const shared = resource();
+		let open: { get(key: "own"): unknown } | undefined;
+		const lend = (root: { startScope(options: never): unknown }) => {
+			root.startScope({ values: { connection: shared } } as never);
+			return (open as { get(key: "own"): unknown }).get("own");
+		};
+		const container = withAliases()
+			.registerScopedFactory("own", () =>
+				isAsync ? Promise.resolve(shared) : shared,
+			)
+			.registerSingletonFactory("db", (root) =>
+				isAsync ? (async () => lend(root))() : lend(root),
+			)
+			.build();
+		const scope = container.startScope({ values: { connection: resource() } });
+		open = scope;
+		await container.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(shared[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves a value to its caller when a factory lends it first and then reads it", async () => {
+		const connection = resource();
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerSingletonFactory("db", (root) => {
+				root.startScope({ values: { connection } });
+				return (open as Lookup).get("connection");
+			})
+			.build();
+		const scope = container.startScope({ values: { connection } });
+		open = scope;
+		container.get("db");
+
+		await scope.disposeAsync();
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it("cleans up a pooled object that a factory received again and then lent", async () => {
+		const connection = resource();
+		const container = withAliases()
+			.registerScopedFactory("pooled", () => connection)
+			.registerSingletonFactory("db", (root) => {
+				const first = root.startScope({ values: { connection: resource() } });
+				first.get("pooled");
+				void first.disposeAsync();
+				return root.startScope({ values: { connection } }).get("connection");
+			})
+			.build();
+		container.get("db");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		connection[Symbol.asyncDispose].mockClear();
+
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the owner when a transient lends its value and then fails", async () => {
+		const connection = resource();
+		let leaked: Lookup | undefined;
+		const container = withAliases()
+			.registerTransientFactory("broken", (root) => {
+				leaked = root.startScope({ values: { connection } });
+				throw new Error("failed after the loan");
+			})
+			.registerSingletonFactory("db", (root) => {
+				expect(() => root.get("broken")).toThrow();
+				return (leaked as Lookup).get("connection");
+			})
+			.build();
+		container.get("db");
+
+		await container.disposeAsync();
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the owner when it gets the lent value back through another singleton", async () => {
+		const values = [resource(), resource()];
+		const scopes: Lookup[] = [];
+		const lend = (root: { startScope(options: never): unknown }, at: number) =>
+			scopes.push(
+				root.startScope({
+					values: { connection: values[at] },
+				} as never) as Lookup,
+			);
+		const container = withAliases()
+			.registerSingletonFactory("reader", () => scopes[0]?.get("connection"))
+			.registerSingletonFactory("asyncReader", async () =>
+				scopes[1]?.get("connection"),
+			)
+			.registerSingletonFactory("db", (root) => {
+				lend(root, 0);
+				return root.get("reader");
+			})
+			.registerSingletonFactory("asyncDb", async (root) => {
+				lend(root, 1);
+				return await root.get("asyncReader");
+			})
+			.build();
+		container.get("db");
+		await container.get("asyncDb");
+
+		await container.disposeAsync();
+
+		expect(
+			values.map((value) => value[Symbol.asyncDispose].mock.calls.length),
+		).toEqual([1, 1]);
+	});
+
+	it("accepts a primitive that a factory gives to a scope", () => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(Tenant)
+			.registerSingletonFactory("name", (root) =>
+				root.startScope({ values: { tenant: "a" } }).get("tenant"),
+			)
+			.build();
+
+		expect(container.get("name")).toBe("a");
+	});
+
+	it("rejects a thenable that a registered class created", () => {
+		class Query {
+			// biome-ignore lint/suspicious/noThenProperty: a lazy query has its own then
+			then() {}
+		}
+		const container = new ContainerBuilder()
+			.registerTransient("query", Query, [])
+			.declareScopeValue(Connection)
+			.build();
+
+		expect(
+			captureError(() =>
+				untyped(container).startScope({
+					values: { connection: container.get("query") },
+				}),
+			),
+		).toMatchObject({ thenable: ["connection"] });
+	});
+
+	it("cannot resolve the value after the disposal of the scope", () => {
+		const scope = build().startScope({ values: { request: { url: "/" } } });
+		scope.dispose();
+
+		expect(() => scope.get("request")).toThrow(ContainerDisposedError);
+	});
+
+	it("can use the value while its scope is cleaned up", async () => {
+		const seen: string[] = [];
+		const container = new ContainerBuilder()
+			.declareScopeValue(CurrentRequest)
+			.registerScopedFactory("audit", ["request"], (request) => ({
+				dispose: () => {
+					seen.push(request.url);
+				},
+			}))
+			.build();
+
+		await container.runInScope((scope) => void scope.get("audit"), {
+			values: { request: { url: "/end" } },
+		});
+
+		expect(seen).toEqual(["/end"]);
+	});
+});

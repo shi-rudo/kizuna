@@ -19,41 +19,6 @@ import { LifecycleFactory, type ValueFactory } from "./lifecycle-factory.js";
  * that don't maintain state or for services where you specifically need a
  * completely fresh instance each time (like loggers with timestamps, request IDs, etc.).
  *
- * **Characteristics:**
- * - **Instance Creation**: Immediate (created every time requested)
- * - **Instance Sharing**: Never shared - always creates new instances
- * - **Memory Usage**: Variable (depends on how many instances are actively used)
- * - **Disposal**: Individual instances are not tracked by the lifecycle
- * - **Isolation**: Each request gets a completely independent instance
- *
- * **Use Cases:**
- * - Lightweight stateless services
- * - Utility classes that don't hold state
- * - Services that need unique instances (UUID generators, timestamps)
- * - Data transfer objects (DTOs)
- * - Services where shared state would be problematic
- *
- * @example
- * ```typescript
- * // Register a transient service
- * builder.registerTransient('Logger', Logger);
- *
- * // Every request creates a new instance
- * const logger1 = container.get('Logger');
- * const logger2 = container.get('Logger');
- * console.log(logger1 === logger2); // false - different instances
- *
- * // Even within the same scope - still different instances
- * const scope = container.startScope();
- * const logger3 = scope.get('Logger');
- * const logger4 = scope.get('Logger');
- * console.log(logger3 === logger4); // false - always new instances
- *
- * // Each instance is independent
- * logger1.log("Message 1");
- * logger2.log("Message 2"); // Different logger instance
- * ```
- *
  * @implements {ServiceLifecycle}
  */
 export class TransientLifecycle implements ConfigurableServiceLifecycle {
@@ -74,46 +39,15 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates service instances
 	 * @throws {Error} If the factory is not a function
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new TransientLifecycle();
-	 * lifecycle.setFactory(() => new RequestId(Date.now()));
-	 *
-	 * // Each call to getInstance will create a new RequestId with current timestamp
-	 * ```
 	 */
 	public setFactory(factory: ValueFactory): void {
 		this._factory.set(factory);
 	}
 
 	/**
-	 * Creates and returns a new instance every time it's called.
+	 * Creates a new value on each call. The lifecycle never keeps it.
 	 *
-	 * This method always creates a fresh instance using the registered factory.
-	 * Unlike singleton or scoped lifecycles, transient lifecycles never cache
-	 * or reuse instances. Each call results in a completely new instance.
-	 *
-	 * @template T - The type of the service instance
-	 * @param source - Resolves the factory arguments for this call and receives the created value
-	 * @param resolver - Passed to `source` unchanged
-	 * @returns {T} A new instance of the service
-	 * @throws {Error} If no factory has been registered
-	 * @throws {Error} If the factory function throws an error during instance creation
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new TransientLifecycle();
-	 * lifecycle.setFactory((message) => new Logger(message, Date.now()));
-	 *
-	 * // Each call creates a new Logger with current timestamp
-	 * const logger1 = lifecycle.getInstance(requestWith('First message'));
-	 * await new Promise(resolve => setTimeout(resolve, 100));
-	 * const logger2 = lifecycle.getInstance(requestWith('Second message'));
-	 *
-	 * console.log(logger1 === logger2); // false - different instances
-	 * console.log(logger1.timestamp !== logger2.timestamp); // true - different timestamps
-	 * ```
+	 * @throws {Error} If the lifecycle has no factory, or if the factory throws
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,
@@ -170,37 +104,11 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Creates a new transient lifecycle with the same factory configuration.
+	 * Returns a transient lifecycle with the same factory.
 	 *
-	 * For transient lifecycles, creating a scope doesn't change the behavior
-	 * since each getInstance() call already creates a new instance. However,
-	 * this method maintains consistency with the ServiceLifecycle interface and
-	 * provides a fresh TransientLifecycle instance with the same factory.
-	 *
-	 * @returns {TransientLifecycle} A new TransientLifecycle instance with the same factory
-	 * @throws {Error} If this lifecycle has been disposed
-	 * @throws {Error} If no factory is available to copy to the new scope
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new TransientLifecycle();
-	 * lifecycle.setFactory(() => new EventLogger());
-	 *
-	 * // Create instances in original lifecycle
-	 * const logger1 = lifecycle.getInstance(request);
-	 * const logger2 = lifecycle.getInstance(request);
-	 * console.log(logger1 === logger2); // false - different instances
-	 *
-	 * // Create a new scope
-	 * const newScope = lifecycle.createScope();
-	 * const logger3 = newScope.getInstance(request);
-	 * const logger4 = newScope.getInstance(request);
-	 *
-	 * // All instances are different (transient behavior)
-	 * console.log(logger1 === logger3); // false
-	 * console.log(logger3 === logger4); // false
-	 * ```
+	 * @throws {Error} If this lifecycle is disposed or has no factory
 	 */
+
 	public createScope(): TransientLifecycle {
 		const factory = this._factory.forNewScope();
 		const lifecycle = new TransientLifecycle();
@@ -218,27 +126,6 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	 * Note: Individual instances created by this lifecycle are not automatically
 	 * disposed, as the lifecycle doesn't maintain references to them. If the
 	 * instances need disposal, they should implement their own cleanup logic.
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new TransientLifecycle();
-	 * lifecycle.setFactory(() => new TemporaryService());
-	 *
-	 * const service1 = lifecycle.getInstance(request);
-	 * const service2 = lifecycle.getInstance(request);
-	 *
-	 * // Dispose the lifecycle
-	 * lifecycle.dispose();
-	 *
-	 * // The lifecycle is now disposed
-	 * console.log(lifecycle.isDisposed); // true
-	 *
-	 * // This would throw an error
-	 * // lifecycle.getInstance(request); // throws a ContainerDisposedError
-	 *
-	 * // Note: service1 and service2 are still usable if they don't depend
-	 * // on the lifecycle being active
-	 * ```
 	 */
 	public dispose(): void {
 		this._factory.dispose("sync");
@@ -262,25 +149,6 @@ export class TransientLifecycle implements ConfigurableServiceLifecycle {
 	 * disposed lifecycles and prevent their accidental reuse.
 	 *
 	 * @returns {boolean} True if the lifecycle has been disposed, false otherwise
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new TransientLifecycle();
-	 * console.log(lifecycle.isDisposed); // false
-	 *
-	 * lifecycle.setFactory(() => new Service());
-	 * const service = lifecycle.getInstance(request);
-	 *
-	 * lifecycle.dispose();
-	 * console.log(lifecycle.isDisposed); // true
-	 *
-	 * // Trying to use disposed lifecycle throws error
-	 * try {
-	 *   lifecycle.getInstance(request);
-	 * } catch (error) {
-	 *   console.log(error instanceof ContainerDisposedError); // true
-	 * }
-	 * ```
 	 */
 	public get isDisposed(): boolean {
 		return this._factory.isDisposed;

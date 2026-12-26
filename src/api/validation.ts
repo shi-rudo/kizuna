@@ -1,6 +1,6 @@
 /** One key in a validation path, with an index for a multi-registration node. */
 export interface ValidationPathSegment {
-	readonly key: string;
+	readonly serviceKey: string;
 	readonly registrationIndex?: number;
 }
 
@@ -69,7 +69,7 @@ const toImmutableValidationIssue = (
 	);
 	return Object.freeze({
 		...issue,
-		path: Object.freeze(pathSegments.map((segment) => segment.key)),
+		path: Object.freeze(pathSegments.map((segment) => segment.serviceKey)),
 		pathSegments,
 	}) as ValidationIssue;
 };

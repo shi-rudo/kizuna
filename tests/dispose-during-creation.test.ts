@@ -365,7 +365,7 @@ describe("a factory that uses a disposed container", () => {
 		const error = captureError(() => container.get("service"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "service" });
+		expect(error).toMatchObject({ serviceKey: "service" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ContainerDisposedError,
 		);

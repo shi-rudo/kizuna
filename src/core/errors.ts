@@ -4,18 +4,18 @@ import type { ServiceLifetime } from "./contracts.js";
  * Thrown when resolving a service would recurse into a service that is
  * already being resolved (a dependency cycle at resolve time).
  *
- * The full resolution chain is available via {@link CircularDependencyError.chain}
+ * The full resolution chain is available via {@link CircularDependencyError.path}
  * and rendered in the message, e.g. `Circular dependency detected: a -> b -> a`.
  */
 export class CircularDependencyError extends Error {
 	public readonly code = "CIRCULAR_DEPENDENCY" as const;
 	/** The resolution chain that closed the cycle, ending with the repeated key. */
-	public readonly chain: readonly string[];
+	public readonly path: readonly string[];
 
-	constructor(chain: readonly string[]) {
-		super(`Circular dependency detected: ${chain.join(" -> ")}`);
+	constructor(path: readonly string[]) {
+		super(`Circular dependency detected: ${path.join(" -> ")}`);
 		this.name = "CircularDependencyError";
-		this.chain = chain;
+		this.path = path;
 	}
 }
 
@@ -23,7 +23,7 @@ export class CircularDependencyError extends Error {
  * Thrown when a singleton resolves a scoped service through its resolver.
  * The singleton would keep the scoped value beyond the lifetime of a scope.
  *
- * The resolution chain is available via {@link CaptiveDependencyError.chain}.
+ * The resolution chain is available via {@link CaptiveDependencyError.path}.
  * It ends with the scoped key. It holds only that key when the singleton
  * kept its resolver and used it after its own creation.
  */
@@ -34,14 +34,14 @@ export class CaptiveDependencyError extends Error {
 	 * has a scoped registration. For a multi-registration key, this key can
 	 * also hold services with other lifetimes.
 	 */
-	public readonly chain: readonly string[];
+	public readonly path: readonly string[];
 
-	constructor(chain: readonly string[]) {
+	constructor(path: readonly string[]) {
 		super(
-			`A singleton cannot resolve '${chain[chain.length - 1]}', which has a scoped registration (captive dependency): ${chain.join(" -> ")}`,
+			`A singleton cannot resolve '${path[path.length - 1]}', which has a scoped registration (captive dependency): ${path.join(" -> ")}`,
 		);
 		this.name = "CaptiveDependencyError";
-		this.chain = chain;
+		this.path = path;
 	}
 }
 
@@ -57,14 +57,14 @@ export class CaptiveDependencyError extends Error {
 export class ScopeRequiredError extends Error {
 	public readonly code = "SCOPE_REQUIRED" as const;
 	/** The resolution chain of the root, ending with the scoped key. */
-	public readonly chain: readonly string[];
+	public readonly path: readonly string[];
 
-	constructor(chain: readonly string[]) {
+	constructor(path: readonly string[]) {
 		super(
-			`The root container cannot resolve '${chain[chain.length - 1]}', which has a scoped registration. Resolve it from a scope: ${chain.join(" -> ")}`,
+			`The root container cannot resolve '${path[path.length - 1]}', which has a scoped registration. Resolve it from a scope: ${path.join(" -> ")}`,
 		);
 		this.name = "ScopeRequiredError";
-		this.chain = chain;
+		this.path = path;
 	}
 }
 
@@ -111,12 +111,12 @@ export type RegistrationKind = "single" | "multi";
 export class ServiceNotRegisteredError extends Error {
 	public readonly code = "SERVICE_NOT_REGISTERED" as const;
 	/** The key without a registration. */
-	public readonly key: string;
+	public readonly serviceKey: string;
 
 	constructor(key: string) {
 		super(`No service registered for key: ${key}`);
 		this.name = "ServiceNotRegisteredError";
-		this.key = key;
+		this.serviceKey = key;
 	}
 }
 
@@ -127,7 +127,7 @@ export class ServiceNotRegisteredError extends Error {
 export class RegistrationKindError extends Error {
 	public readonly code = "REGISTRATION_KIND_MISMATCH" as const;
 	/** The key that the wrong method received. */
-	public readonly key: string;
+	public readonly serviceKey: string;
 	/** The registration kind that the key actually has. */
 	public readonly registrationKind: RegistrationKind;
 
@@ -138,7 +138,7 @@ export class RegistrationKindError extends Error {
 				: `Key '${key}' has a single registration. Use get('${key}') to resolve it.`,
 		);
 		this.name = "RegistrationKindError";
-		this.key = key;
+		this.serviceKey = key;
 		this.registrationKind = registrationKind;
 	}
 }
@@ -160,7 +160,7 @@ function messageOf(cause: unknown): string {
 export class ServiceResolutionError extends Error {
 	public readonly code = "SERVICE_RESOLUTION_FAILED" as const;
 	/** The key that failed to resolve. */
-	public readonly key: string;
+	public readonly serviceKey: string;
 
 	constructor(
 		key: string,
@@ -172,7 +172,7 @@ export class ServiceResolutionError extends Error {
 			cause,
 		});
 		this.name = "ServiceResolutionError";
-		this.key = key;
+		this.serviceKey = key;
 	}
 }
 
@@ -215,7 +215,7 @@ export class DisposalInProgressError extends Error {
 export class RegistrationConflictError extends Error {
 	public readonly code = "REGISTRATION_CONFLICT" as const;
 	/** The key that is already registered. */
-	public readonly key: string;
+	public readonly serviceKey: string;
 	/** The registration kind that the key already has. */
 	public readonly existingKind: RegistrationKind;
 	/** The registration kind that the rejected call requested. */
@@ -234,7 +234,7 @@ export class RegistrationConflictError extends Error {
 					: `Service '${key}' is already registered. Use a new builder or a different key.`,
 		);
 		this.name = "RegistrationConflictError";
-		this.key = key;
+		this.serviceKey = key;
 		this.existingKind = existingKind;
 		this.requestedKind = requestedKind;
 	}
@@ -276,12 +276,41 @@ export class InvalidServiceKeyError extends TypeError {
 export class InvalidRegistrationError extends TypeError {
 	public readonly code = "INVALID_REGISTRATION" as const;
 	/** The key of the rejected registration. */
-	public readonly key: string;
+	public readonly serviceKey: string;
 
 	constructor(key: string, message: string) {
 		super(message);
 		this.name = "InvalidRegistrationError";
-		this.key = key;
+		this.serviceKey = key;
+	}
+}
+
+/**
+ * `startScope()` or `runInScope()` received values that do not fit the
+ * declared scope values. It names every key that does not fit.
+ */
+export class InvalidScopeValuesError extends TypeError {
+	public readonly code = "INVALID_SCOPE_VALUES" as const;
+	/** The declared keys without a value. */
+	public readonly missing: readonly string[];
+	/** The given keys that `declareScopeValue()` did not declare. */
+	public readonly unknown: readonly string[];
+
+	/** The keys with a Promise or another thenable. Await it first. */
+	public readonly thenable: readonly string[];
+
+	constructor(
+		missing: readonly string[],
+		unknown: readonly string[],
+		thenable: readonly string[],
+	) {
+		super(
+			`Scope values need exactly the declared keys. Missing: [${missing}]. Not declared: [${unknown}]. Await first: [${thenable}].`,
+		);
+		this.name = "InvalidScopeValuesError";
+		this.missing = missing;
+		this.unknown = unknown;
+		this.thenable = thenable;
 	}
 }
 
@@ -328,7 +357,7 @@ export type SingletonBorrowFailureReason =
 export class SingletonBorrowError extends Error {
 	public readonly code = "SINGLETON_BORROW_FAILED" as const;
 	/** The key that the borrower requested. */
-	public readonly key: string;
+	public readonly serviceKey: string;
 	/** The reason for the rejection. */
 	public readonly reason: SingletonBorrowFailureReason;
 
@@ -339,7 +368,7 @@ export class SingletonBorrowError extends Error {
 	) {
 		super(message);
 		this.name = "SingletonBorrowError";
-		this.key = key;
+		this.serviceKey = key;
 		this.reason = reason;
 	}
 }

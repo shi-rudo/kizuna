@@ -14,37 +14,6 @@ import type { ValueFactory } from "./lifecycle-factory.js";
  * instance for all subsequent requests throughout the application's lifetime. The instance is
  * shared across all scopes and is disposed with the root container.
  *
- * **Characteristics:**
- * - **Instance Creation**: Lazy (created on first access)
- * - **Instance Sharing**: Shared across all scopes and contexts
- * - **Memory Usage**: Low (only one instance exists)
- * - **Thread Safety**: Implementation is not thread-safe (JavaScript is single-threaded)
- * - **Disposal**: With the root container
- *
- * **Use Cases:**
- * - Expensive-to-create services (database connections, configuration)
- * - Shared state management (caches, registries)
- * - Application-wide services (logging, monitoring)
- * - Services that coordinate across the entire application
- *
- * @example
- * ```typescript
- * // Register a singleton service
- * builder.registerSingleton('DatabaseService', DatabaseService);
- *
- * // All requests return the same instance
- * const db1 = container.get('DatabaseService');
- * const db2 = container.get('DatabaseService');
- * console.log(db1 === db2); // true
- *
- * // Same instance across different scopes
- * const scope1 = container.startScope();
- * const scope2 = container.startScope();
- * const db3 = scope1.get('DatabaseService');
- * const db4 = scope2.get('DatabaseService');
- * console.log(db1 === db3 && db3 === db4); // true
- * ```
- *
  * @implements {ServiceLifecycle}
  */
 export class SingletonLifecycle implements ConfigurableServiceLifecycle {
@@ -69,31 +38,15 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 *
 	 * @param {Function} factory - The factory function that creates the service instance
 	 * @throws {Error} If the factory is not a function
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new SingletonLifecycle();
-	 * lifecycle.setFactory(() => new DatabaseService('connection-string'));
-	 * ```
 	 */
 	public setFactory(factory: ValueFactory): void {
 		this._cache.setFactory(factory);
 	}
 
 	/**
-	 * Gets or creates the singleton instance.
+	 * Returns the singleton. The first call creates it and resolves its arguments.
 	 *
-	 * On the first call, this method resolves the factory arguments, creates the
-	 * instance using the registered factory, and stores it for future use. All
-	 * subsequent calls return the same instance without resolving arguments.
-	 *
-	 * @template T - The type of the service instance
-	 * @param source - Resolves the factory arguments (only on creation) and receives each created value
-	 * @param resolver - Passed to `source` unchanged
-	 * @returns {T} The singleton instance
-	 * @throws {Error} If the lifecycle has been disposed
-	 * @throws {Error} If no factory has been registered
-	 * @throws {Error} If the factory function throws an error during instance creation
+	 * @throws {Error} If the lifecycle has no factory, or if the factory throws
 	 */
 	public getInstance<T, TResolver>(
 		source: InstanceSource<TResolver>,
@@ -110,23 +63,6 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	 * singleton instance is shared across all scopes in the application.
 	 *
 	 * @returns {SingletonLifecycle} The same SingletonLifecycle instance (this)
-	 *
-	 * @example
-	 * ```typescript
-	 * const lifecycle = new SingletonLifecycle();
-	 * const scope1 = lifecycle.createScope();
-	 * const scope2 = lifecycle.createScope();
-	 *
-	 * console.log(lifecycle === scope1); // true
-	 * console.log(scope1 === scope2); // true
-	 *
-	 * // All scopes return the same singleton instance
-	 * lifecycle.setFactory(() => new ConfigService());
-	 * const config1 = lifecycle.getInstance(request);
-	 * const config2 = scope1.getInstance(request);
-	 * const config3 = scope2.getInstance(request);
-	 * console.log(config1 === config2 && config2 === config3); // true
-	 * ```
 	 */
 	public createScope(): SingletonLifecycle {
 		// Singletons share the same instance across all scopes
@@ -144,18 +80,10 @@ export class SingletonLifecycle implements ConfigurableServiceLifecycle {
 	}
 
 	/**
-	 * Disposes the singleton lifecycle and its managed instance.
-	 *
-	 * This method is called when the root container is disposed (application shutdown).
-	 * If the singleton instance has a `dispose()` method, it will be called to allow
-	 * resource cleanup. After disposal, the lifecycle is permanently marked as disposed
-	 * and cannot be reused.
-	 *
-	 * **Note:** Child scope disposal does NOT trigger this — only the root container
-	 * disposes singletons. This is because `createScope()` returns `this`, so a
-	 * scope uses the service wrapper of the root and does not record it for
-	 * disposal.
+	 * Cleans up the singleton. Only the root container does this: `createScope()`
+	 * returns `this`, so a scope does not record the service for disposal.
 	 */
+
 	public dispose(): void {
 		this._cache.dispose();
 	}
