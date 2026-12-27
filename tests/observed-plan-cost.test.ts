@@ -16,10 +16,10 @@ import {
  *   chain: about 4 s before, about 2 s when only the search left the cycle,
  *   about 23 ms after the change, and about 38 ms with coverage.
  *
- * The bound leaves room for slow machines and coverage on both sides.
- * Under heavy outside load, a single build took up to 450 ms once.
+ * The bound leaves room for slow machines and coverage on both sides. On a
+ * loaded machine, the fastest build took up to 414 ms.
  */
-const planBoundMs = 250;
+const planBoundMs = 1_000;
 
 const node = (
 	name: string,

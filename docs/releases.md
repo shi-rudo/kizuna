@@ -18,11 +18,13 @@ After the release step, the workflow compares these values:
 - the versions in `package.json` and `jsr.json`;
 - the exact version on npm;
 - the expected npm dist-tag;
+- the package file on npm, which must be available for download;
 - the publication result from the Changesets action.
 
-The workflow fails if these values do not agree. npm can take more than a
-minute to show a new version. After a publication, the check therefore reads
-npm again with growing waits, for up to five minutes, before it fails.
+The workflow fails if these values do not agree. npm can take more than
+ten minutes to show and serve a new version. After a publication, the check
+therefore reads npm again with growing waits, for up to 20 minutes, before it
+fails.
 
 ## Configure npm trusted publishing
 

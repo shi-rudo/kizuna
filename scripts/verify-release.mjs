@@ -13,14 +13,33 @@ const wait = (milliseconds) =>
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 
 /**
- * The waits between npm reads after a publication. npm can take more than a
- * minute to show a new version; for 1.0.0-rc.10 it took about 77 seconds. The
- * waits grow and add up to five minutes.
+ * The waits between npm reads after a publication. For 1.0.0, npm needed about
+ * 6 minutes to show the version and about 11 minutes to serve the package. The
+ * waits grow and add up to 20 minutes.
  */
 export const publicationRetryDelaysMs = Object.freeze([
-	5_000, 10_000, 15_000, 30_000, 30_000, 30_000, 30_000, 30_000, 30_000, 30_000,
-	30_000, 30_000,
+	5_000,
+	10_000,
+	15_000,
+	30_000,
+	30_000,
+	30_000,
+	30_000,
+	30_000,
+	30_000,
+	30_000,
+	30_000,
+	30_000,
+	...Array(15).fill(60_000),
 ]);
+
+const isDownloadable = async (url) => {
+	const response = await fetch(url, {
+		method: "HEAD",
+		signal: AbortSignal.timeout(30_000),
+	});
+	return response.ok;
+};
 
 export const runVerifyCommand = async ({
 	root = process.cwd(),
@@ -29,6 +48,7 @@ export const runVerifyCommand = async ({
 	execute = executeFile,
 	log = console.log,
 	waitForRetry = wait,
+	hasTarball = isDownloadable,
 	retryDelaysMs = publicationRetryDelaysMs,
 } = {}) => {
 	const [packageJson, jsrJson] = await Promise.all([
@@ -80,6 +100,12 @@ export const runVerifyCommand = async ({
 				publishedPackages: workflowPackages,
 			});
 
+			// npm can show a version before it serves the package.
+			const tarball = `https://registry.npmjs.org/${packageName}/-/${packageName.split("/").at(-1)}-${packageVersion}.tgz`;
+			if (!(await hasTarball(tarball))) {
+				throw new Error(`npm does not serve ${tarball}.`);
+			}
+
 			log(
 				`Verified ${packageName}@${packageVersion} on npm with dist-tag ${targetDistTag}.`,
 			);
@@ -90,7 +116,7 @@ export const runVerifyCommand = async ({
 			if (attempt < attempts) {
 				const delayMs = retryDelaysMs[attempt - 1];
 				log(
-					`npm does not show ${packageName}@${packageVersion} with its dist-tag yet. Checking again in ${delayMs / 1000} s.`,
+					`npm does not show or serve ${packageName}@${packageVersion} with its dist-tag yet. Checking again in ${delayMs / 1000} s.`,
 				);
 				await waitForRetry(delayMs);
 			}
