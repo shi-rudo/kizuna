@@ -75,6 +75,7 @@ describe("Release verification after a publication", () => {
 				...publishedOutputs("1.0.0-rc.10"),
 				execute: registry.execute,
 				waitForRetry: registry.waitForRetry,
+				hasTarball: async () => true,
 				log: () => undefined,
 			});
 
@@ -82,7 +83,7 @@ describe("Release verification after a publication", () => {
 		});
 	});
 
-	it("gives up after five minutes when npm never shows the version", async () => {
+	it("gives up after 20 minutes when npm never shows the version", async () => {
 		await withReleaseRoot("1.0.0-rc.10", async (root) => {
 			const registry = delayedRegistry("1.0.0-rc.10", Number.POSITIVE_INFINITY);
 
@@ -91,13 +92,58 @@ describe("Release verification after a publication", () => {
 				...publishedOutputs("1.0.0-rc.10"),
 				execute: registry.execute,
 				waitForRetry: registry.waitForRetry,
+				hasTarball: async () => true,
 				log: () => undefined,
 			});
 
 			await expect(verification).rejects.toThrow(
 				"Could not verify @shirudo/kizuna@1.0.0-rc.10 on npm",
 			);
-			expect(registry.elapsedMs).toBe(300_000);
+			expect(registry.elapsedMs).toBe(1_200_000);
+		});
+	});
+
+	it("waits until the package can be downloaded", async () => {
+		await withReleaseRoot("1.0.0-rc.10", async (root) => {
+			const registry = delayedRegistry("1.0.0-rc.10", 360_000);
+			const requested = new Set<string>();
+
+			await runVerifyCommand({
+				root,
+				...publishedOutputs("1.0.0-rc.10"),
+				execute: registry.execute,
+				waitForRetry: registry.waitForRetry,
+				hasTarball: async (url: string) => {
+					requested.add(url);
+					return registry.elapsedMs >= 660_000;
+				},
+				log: () => undefined,
+			});
+
+			expect(registry.elapsedMs).toBe(660_000);
+			expect([...requested]).toEqual([
+				"https://registry.npmjs.org/@shirudo/kizuna/-/kizuna-1.0.0-rc.10.tgz",
+			]);
+		});
+	});
+
+	it("does not request the package when the workflow published nothing", async () => {
+		await withReleaseRoot("1.0.0-rc.10", async (root) => {
+			const registry = delayedRegistry("1.0.0-rc.10", 0);
+
+			await expect(
+				runVerifyCommand({
+					root,
+					published: "false",
+					publishedPackages: "[]",
+					execute: registry.execute,
+					waitForRetry: registry.waitForRetry,
+					hasTarball: async () => {
+						throw new Error("npm is not available.");
+					},
+					log: () => undefined,
+				}),
+			).resolves.toBeUndefined();
 		});
 	});
 
@@ -111,6 +157,7 @@ describe("Release verification after a publication", () => {
 				publishedPackages: "[]",
 				execute: registry.execute,
 				waitForRetry: registry.waitForRetry,
+				hasTarball: async () => true,
 				log: () => undefined,
 			});
 
@@ -268,6 +315,7 @@ describe("Release publishing", () => {
 						stderr: "",
 					};
 				},
+				hasTarball: async () => true,
 				log: (message: string) => logs.push(message),
 			});
 
@@ -308,6 +356,7 @@ describe("Release publishing", () => {
 								: JSON.stringify("1.0.0"),
 						stderr: "",
 					}),
+					hasTarball: async () => true,
 					log: () => undefined,
 				}),
 			).resolves.toBeUndefined();
