@@ -5,6 +5,7 @@ import {
 	ContainerBuilder,
 	ContainerDisposedError,
 	ContainerValidationError,
+	DisposalError,
 	InvalidScopeValuesError,
 	interfaceToken,
 	RegistrationConflictError,
@@ -352,6 +353,28 @@ describe("the owner of a scope value", () => {
 			.addScopedFactory("group", ["connection"], (value) => value)
 			.addTransientFactory("transientGroup", ["connection"], (value) => value);
 
+	/** `db` uses `pool`, lends its value, and returns the Promise of a scope. */
+	const lendingLater = (
+		connection: Resource,
+		gate: Promise<void>,
+		disposePool: () => unknown = () => undefined,
+	) =>
+		new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerSingletonFactory("pool", () => ({ dispose: disposePool }))
+			.registerScopedFactory("slow", ["connection"], async (value) => {
+				await gate;
+				return value;
+			})
+			.registerSingletonFactory(
+				"db",
+				(root) => {
+					root.get("pool");
+					return root.startScope({ values: { connection } }).get("slow");
+				},
+				"pool",
+			);
+
 	it.each(
 		lookups,
 	)("cleans up a resource once when its factory lends it to a scope that reads it through %s", async (_name, read) => {
@@ -428,6 +451,42 @@ describe("the owner of a scope value", () => {
 		await container.disposeAsync();
 
 		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["a value of the caller", "root"],
+		["a value of the caller", "scope"],
+		["a value of another scope", "root"],
+		["a value of another scope", "scope"],
+	])("leaves %s to its owner when a factory passes it on and returns the Promise of an async alias, and the %s closes first", async (owner, first) => {
+		const connection = resource();
+		const isOwned = owner === "a value of another scope";
+		let open: Lookup | undefined;
+		const container = withAliases()
+			.registerScopedFactory("own", () => connection)
+			.registerSingletonFactory("db", (root) => {
+				const foreign = (open as Lookup).get(
+					(isOwned ? "own" : "connection") as never,
+				) as Resource;
+				return root
+					.startScope({ values: { connection: foreign } })
+					.get("async");
+			})
+			.build();
+		const scope = container.startScope({
+			values: { connection: isOwned ? resource() : connection },
+		});
+		open = scope as never;
+		const db = container.get("db");
+		const order = first === "root" ? [container, scope] : [scope, container];
+		for (const closing of order) {
+			await closing.disposeAsync();
+		}
+		await db;
+
+		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(
+			isOwned ? 1 : 0,
+		);
 	});
 
 	it.each([
@@ -591,13 +650,12 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
-	it.each([
-		"dispose",
-		"disposeAsync",
-	] as const)("cleans up a lent value that arrives after %s() of its owner", async (method) => {
+	it("cleans up a lent value that arrives after dispose() of its owner", async () => {
 		const connection = resource();
 		const failure = new Error("cleanup failed");
-		connection[Symbol.asyncDispose].mockRejectedValue(failure);
+		connection.dispose.mockImplementation(() => {
+			throw failure;
+		});
 		const gate = Promise.withResolvers<void>();
 		const events: unknown[] = [];
 		const container = new ContainerBuilder()
@@ -619,18 +677,92 @@ describe("the owner of a scope value", () => {
 				},
 			});
 		const db = container.get("db");
-		await container[method]();
+		container.dispose();
 		expectNoCleanup(connection);
 
 		gate.resolve();
 		await db;
 		await vi.waitFor(() => expect(events).toHaveLength(1));
 
-		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+		expect(connection.dispose).toHaveBeenCalledTimes(1);
+		expect(connection[Symbol.asyncDispose]).not.toHaveBeenCalled();
 		expect(events[0]).toMatchObject({
 			serviceKey: "db",
 			error: failure,
 		});
+	});
+
+	it("waits in disposeAsync() for a pending lent value and cleans it up before its dependencies", async () => {
+		const events: string[] = [];
+		const connection = resource();
+		connection[Symbol.asyncDispose].mockImplementation(async () => {
+			events.push("connection");
+		});
+		const gate = Promise.withResolvers<void>();
+		const container = lendingLater(connection, gate.promise, () =>
+			events.push("pool"),
+		).build();
+		container.get("db");
+		const closed = container.disposeAsync().then(() => events.push("closed"));
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(events).toEqual([]);
+
+		gate.resolve();
+		await closed;
+
+		expect(events).toEqual(["connection", "pool", "closed"]);
+	});
+
+	it("rejects dispose() for a lent value that already arrived, as for each other Promise", async () => {
+		const connection = resource();
+		const container = lendingLater(connection, Promise.resolve()).build();
+		await container.get("db");
+
+		expect(() => container.dispose()).toThrow(DisposalError);
+		await vi.waitFor(() => expect(connection.dispose).toHaveBeenCalledTimes(1));
+	});
+
+	it("reports a failed cleanup of a lent value that disposeAsync() waited for", async () => {
+		const connection = resource();
+		const failure = new Error("cleanup failed");
+		connection[Symbol.asyncDispose].mockRejectedValue(failure);
+		const gate = Promise.withResolvers<void>();
+		const container = lendingLater(connection, gate.promise).build();
+		container.get("db");
+		const closed = container.disposeAsync().catch((error: unknown) => error);
+		gate.resolve();
+
+		expect((await closed) as DisposalError).toMatchObject({
+			failures: [{ serviceKey: "db", error: failure }],
+		});
+	});
+
+	it("reports a lent value that is still pending when the signal aborts", async () => {
+		const reason = new Error("deadline");
+		const container = lendingLater(
+			resource(),
+			new Promise<void>(() => {}),
+		).build();
+		container.get("db");
+
+		const error = await container
+			.disposeAsync({ signal: AbortSignal.abort(reason) })
+			.catch((failure: unknown) => failure);
+
+		expect(error).toBeInstanceOf(DisposalError);
+		expect((error as DisposalError).errors).toContain(reason);
+	});
+
+	it("leaves the rejection of a lent Promise to the scope while the root waits", async () => {
+		const gate = Promise.withResolvers<void>();
+		const container = lendingLater(resource(), gate.promise).build();
+		const db = container.get("db");
+		const observed = expect(db).rejects.toThrow("no connection");
+		const closed = container.disposeAsync();
+		gate.reject(new Error("no connection"));
+
+		await observed;
+		await expect(closed).resolves.toBeUndefined();
 	});
 
 	it("cleans up a lent value once, after its consumer, when it arrives during the disposal", async () => {
@@ -688,6 +820,67 @@ describe("the owner of a scope value", () => {
 		await new Promise((resolve) => setTimeout(resolve, 5));
 
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves a value to the scope that created it when that scope also received a loan and closes first", async () => {
+		const owned = resource();
+		const lent = resource();
+		const gate = Promise.withResolvers<Resource>();
+		let inner: { disposeAsync(): Promise<void> } | undefined;
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("own", () => gate.promise)
+			.registerSingletonFactory("db", (root) => {
+				const started = root.startScope({ values: { connection: lent } });
+				inner = started;
+				return started.get("own");
+			})
+			.build();
+		const db = container.get("db");
+		const closed = inner?.disposeAsync();
+		gate.resolve(owned);
+		await closed;
+		await db;
+		await container.disposeAsync();
+
+		expect(owned[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
+		expectNoCleanup(lent);
+	});
+
+	it("does not wait for the Promise of a container that received no loan", async () => {
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerSingletonFactory("never", () => new Promise<Resource>(() => {}))
+			.registerScopedFactory("alias", (current) => {
+				current.startScope({ values: { connection: resource() } });
+				return current.get("never");
+			})
+			.build();
+		const scope = container.startScope({ values: { connection: resource() } });
+		scope.get("alias");
+
+		await expect(scope.disposeAsync()).resolves.toBeUndefined();
+	});
+
+	it("reports asynchronous cleanup in dispose() after a lent Promise rejected", async () => {
+		const disposeLater = vi.fn(async () => {});
+		let attempts = 0;
+		const container = new ContainerBuilder()
+			.declareScopeValue(Connection)
+			.registerScopedFactory("fails", ["connection"], async () => {
+				throw new Error("no connection");
+			})
+			.registerSingletonFactory("db", (root): unknown =>
+				attempts++ === 0
+					? root.startScope({ values: { connection: resource() } }).get("fails")
+					: { dispose: disposeLater },
+			)
+			.build();
+		await expect(container.get("db")).rejects.toThrow("no connection");
+		container.get("db");
+
+		expect(() => container.dispose()).toThrow(DisposalError);
+		expect(disposeLater).toHaveBeenCalledTimes(1);
 	});
 
 	describe("when a factory returns the pending Promise of an inner scope", () => {

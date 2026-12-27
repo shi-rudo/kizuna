@@ -502,8 +502,7 @@ export class Container<TRegistry extends ServiceRegistry>
 		const ownership = this.ownership.forNewScope(values);
 		const creation = this.catalog.runningCreation();
 		if (values && creation) {
-			creation.loans ??= new WeakSet();
-			ownership.held.lend(values.values(), creation.loans);
+			ownership.held.lend(values.values(), creation);
 		}
 
 		const scope = new Container<TRegistry>(this.catalog, ownership, {

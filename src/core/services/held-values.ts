@@ -15,23 +15,36 @@ export class HeldValues {
 	/** The registration of the owner, or null after the release. */
 	private readonly owners = new WeakMap<object, object | null | undefined>();
 
-	/**
-	 * The object values that a creation gave to this scope, each with the loans
-	 * of that creation.
-	 */
-	private values: WeakMap<object, Loans> | undefined;
+	/** The own objects that the creation of this scope gave to it. */
+	private readonly lent = new WeakSet<object>();
+
+	/** All loans of that creation, also to other scopes. */
+	private loans: Loans | undefined;
 
 	constructor(private readonly parent?: HeldValues) {}
 
-	/** Adds the values of this new scope to the loans of its creation. */
-	lend(values: Iterable<unknown>, loans: Loans): void {
-		this.values = new WeakMap();
+	/**
+	 * Adds the object values of this new scope to the loans of its creation. A
+	 * value that the creation resolved is no loan: it stays with its owner.
+	 */
+	lend(
+		values: Iterable<unknown>,
+		creation: { values: ReadonlyMap<unknown, HeldValues>; loans?: Loans },
+	): void {
 		for (const value of values) {
-			if (isObjectLike(value)) {
-				loans.add(value);
-				this.values.set(value, loans);
+			const source = creation.values.get(value);
+			if (isObjectLike(value) && (!source || source.ownerOf(value) === null)) {
+				creation.loans ??= new WeakSet();
+				creation.loans.add(value);
+				this.lent.add(value);
+				this.loans = creation.loans;
 			}
 		}
+	}
+
+	/** True when the creation with these `loans` gave a value to this scope. */
+	received(loans?: Loans): boolean {
+		return !!loans && this.loans === loans;
 	}
 
 	/**
@@ -41,7 +54,7 @@ export class HeldValues {
 	isLoan(value: unknown, loans?: Loans): boolean | undefined {
 		return (
 			loans?.has(value as object) &&
-			(this.values?.get(value as object) === loans ||
+			((this.received(loans) && this.lent.has(value as object)) ||
 				this.ownerOf(value) === undefined)
 		);
 	}

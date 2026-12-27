@@ -42,7 +42,7 @@ export const ignoreUnawaitedFailure: UnawaitedFailureSink = () => undefined;
  * @returns True if the result was asynchronous
  * @internal
  */
-function continueWithoutWaiting(
+export function continueWithoutWaiting(
 	result: unknown,
 	onRejected: UnawaitedFailureSink,
 ): boolean {
