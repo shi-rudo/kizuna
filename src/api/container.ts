@@ -299,6 +299,9 @@ export class Container<TRegistry extends ServiceRegistry>
 	 * @internal
 	 */
 	[reportValueCreated](service: ServiceWrapper, value: unknown): void {
+		if (service.getLifetime() === "transient") {
+			this.catalog.transientValue(service, value, this.ownership.held);
+		}
 		this.diagnostics.serviceCreated(
 			service,
 			this.kind,
@@ -321,7 +324,7 @@ export class Container<TRegistry extends ServiceRegistry>
 			create(
 				level,
 				held,
-				catalog.addAliasOwner.bind(catalog, service, level.keys),
+				catalog.orderBefore.bind(catalog, service.observed, level.keys),
 			),
 		);
 	}

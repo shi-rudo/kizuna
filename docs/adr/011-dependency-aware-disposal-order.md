@@ -114,10 +114,18 @@ of its key. An example is a factory that returns a value from a service that it
 injected. The alias then gets an observed edge to the owner. Its consumers use
 the value, so they are cleaned up before the owner. The edge of an async alias
 exists when its Promise settles. If the Promise settles during a running
-disposal, the plan of that disposal does not change. A transient registration
-that returns a shared object gets no such edge: the check would cost time for
-each transient value, and the owner can receive the object later (revised on
-2026-12-24).
+disposal, the plan of that disposal does not change (revised on 2026-12-24).
+
+A transient registration that returns an object that another registration
+already holds gets the same edge, and so does the cached creation around it. The
+check costs about 10 ns for each transient value. An owner that receives the
+object later gives no edge. For that, the container would have to note each
+transient value with its user. A tested version made a scope with three transient
+factories about 45 % slower. Its notes also outlived failed creations and closed
+scopes, so an object from a pool could add a false edge that displaced a true
+one. A transient Promise gets no edge to the owner of its settled value: a
+handler on the Promise would hide a rejection that nobody handles (revised on
+2026-12-27).
 
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come

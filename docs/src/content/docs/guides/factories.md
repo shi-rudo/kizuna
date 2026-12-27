@@ -155,8 +155,19 @@ so Kizuna cleans it up a second time.
 ### Cleanup order of an alias
 
 Kizuna cleans up a service that uses an alias before it cleans up the owner of the
-value. It cannot do this if a transient registration returns the shared object. Declare
-the key of the owner too, for each service that uses such a transient service.
+value. The same applies to a service that gets the shared object from a transient
+registration, if the owner already holds the object at that time.
+
+Kizuna does not know the owner in these cases:
+
+- The owner receives the object only after the transient registration returned it. This
+  depends on which service the application resolves first.
+- The transient factory returns a Promise of the shared object. Kizuna does not wait for a
+  transient Promise, because that would hide a rejection that nobody handles.
+- The transient factory returns a new object that contains the shared object.
+
+To get the correct order in every case, declare the key of the owner too, for each service
+that uses such a transient service.
 
 ### Objects from outside the container
 
