@@ -64,6 +64,7 @@ const typeErrors = (files: Record<string, string>): string => {
 	}
 };
 
+const guide = "docs/src/content/docs/guides/scopes.md";
 const expressImport = "from 'express'";
 
 // The classes that the text around the recipe leaves to the reader.
@@ -78,11 +79,8 @@ class UserService {
 `;
 
 describe("the Express recipe compiles with the types of Express", () => {
-	it.each([
-		"README.md",
-		"docs/src/content/docs/guides/scopes.md",
-	])("in %s", (file) => {
-		const examples = examplesOf(file);
+	it("in the guide", () => {
+		const examples = examplesOf(guide);
 		const source = [
 			services,
 			exampleWith(examples, expressImport),
@@ -107,7 +105,7 @@ describe("the Express recipe compiles with the types of Express", () => {
 	});
 
 	it("reports an error that only the real types show", () => {
-		const examples = examplesOf("README.md");
+		const examples = examplesOf(guide);
 		const source = [
 			services,
 			exampleWith(examples, expressImport).replace(

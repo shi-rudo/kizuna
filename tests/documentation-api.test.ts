@@ -16,6 +16,13 @@ import vitestConfig from "../vitest.config";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 
+/** Reads a page of the documentation site, for example "guides/scopes.md". */
+const sitePage = (path: string): string =>
+	readFileSync(
+		join(repositoryRoot, "docs", "src", "content", "docs", path),
+		"utf8",
+	);
+
 /** Installed packages and build output of the documentation site in docs/. */
 const generatedDirectories = new Set(["node_modules", "dist", ".astro"]);
 
@@ -137,7 +144,7 @@ function containsCombinedDisposalExample(markdown: string): boolean {
 describe("published TypeScript examples", () => {
 	it("keeps Quick Start dependency keys aligned with constructor parameters", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
-		const quickStart = codeBlockAfter(readme, "## 🚀 Quick Start");
+		const quickStart = codeBlockAfter(readme, "## Example");
 		const source = quickStart.replace(
 			"from '@shirudo/kizuna'",
 			'from "../src"',
@@ -182,30 +189,24 @@ describe("published TypeScript examples", () => {
 		);
 
 		expect(codeBlockAfter(page, "## Example")).toBe(
-			codeBlockAfter(readme, "## 🚀 Quick Start"),
+			codeBlockAfter(readme, "## Example"),
 		);
 	});
 
-	// Until version 1.0, the README and the site hold the same chapters.
-	it("shows every README example on the documentation site", () => {
-		const codeBlocks = (markdown: string) =>
-			[
-				...markdown.matchAll(
-					/```(?:typescript|javascript|json)\s*\n([\s\S]*?)```/g,
-				),
-			].map((match) => match[1] ?? "");
-		const siteExamples = new Set(
-			markdownFiles(join(repositoryRoot, "docs/src/content/docs")).flatMap(
-				(path) => codeBlocks(readFileSync(path, "utf8")),
-			),
-		);
-		const readmeExamples = codeBlocks(
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
-		);
+	it("links to pages that exist on the documentation site", () => {
+		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const paths = [
+			...readme.matchAll(/https:\/\/shi-rudo\.github\.io\/kizuna\/([^)#]*)/g),
+		].map((match) => (match[1] ?? "").replace(/\/$/, "") || "index");
+		const site = join(repositoryRoot, "docs", "src", "content", "docs");
 
-		expect(readmeExamples.length).toBeGreaterThan(0);
+		expect(paths.length).toBeGreaterThan(0);
 		expect(
-			readmeExamples.filter((example) => !siteExamples.has(example)),
+			paths.filter(
+				(path) =>
+					!existsSync(join(site, `${path}.md`)) &&
+					!existsSync(join(site, `${path}.mdx`)),
+			),
 		).toEqual([]);
 	});
 
@@ -215,7 +216,6 @@ describe("published TypeScript examples", () => {
 		"typescript-5.9",
 		"typescript-6",
 	])("compiles the Quick Start example with the documented tsconfig.json and %s", (compiler) => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 		const page = readFileSync(
 			join(repositoryRoot, "docs/src/content/docs/quick-start.mdx"),
 			"utf8",
@@ -254,7 +254,6 @@ describe("published TypeScript examples", () => {
 				{ encoding: "utf8" },
 			);
 
-			expect(options(readme)).toEqual(options(page));
 			expect(options(page).strict).toBe(true);
 			expect(result.stdout).toBe("");
 			expect(result.status).toBe(0);
@@ -480,10 +479,10 @@ export type Used = ServiceContainer<Services>;
 	});
 
 	it("states that constructor dependency keys are positional", () => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const page = sitePage("guides/service-registration.md");
 
-		expect(readme).toContain("Dependency keys are positional.");
-		expect(readme).toMatch(
+		expect(page).toContain("Dependency keys are positional.");
+		expect(page).toMatch(
 			/The first key provides the first constructor\s+parameter\./,
 		);
 	});
@@ -513,24 +512,20 @@ export type Used = ServiceContainer<Services>;
 	});
 
 	it("presents synchronous and asynchronous disposal as alternatives", () => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
-		const disposal = readme.slice(
-			readme.indexOf("### 🧹 **Disposal**"),
-			readme.indexOf("## 🏗️ Advanced Patterns"),
-		);
+		const disposal = sitePage("guides/disposal.md");
 
 		expect(disposal).toContain("Choose one disposal API for each container.");
 		expect(containsCombinedDisposalExample(disposal)).toBe(false);
 	});
 
 	it("lists singleton borrowing in the formal builder API", () => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
-		const formalApi = readme.slice(
-			readme.indexOf("### ContainerBuilder"),
-			readme.indexOf("### RootServiceContainer and ServiceContainer"),
+		const page = sitePage("reference/api.md");
+		const formalApi = page.slice(
+			page.indexOf("## ContainerBuilder"),
+			page.indexOf("## RootServiceContainer and ServiceContainer"),
 		);
 
-		expect(formalApi).toContain("#### Cross-Container Composition");
+		expect(formalApi).toContain("### Borrowed singletons");
 		expect(formalApi).toContain(".borrowSingletonFrom<");
 	});
 
@@ -651,12 +646,9 @@ ${codeBlockAfter(page, "## Start and end a scope yourself")}
 		}
 	});
 
-	it("keeps the multiple-container README example type-safe", () => {
-		const markdown = readFileSync(join(repositoryRoot, "README.md"), "utf8");
-		const example = codeBlockAfter(
-			markdown,
-			"### 🌍 **Multiple Containers for Domain Separation**",
-		);
+	it("keeps the example of several containers type-safe", () => {
+		const markdown = sitePage("guides/modules-and-containers.md");
+		const example = codeBlockAfter(markdown, "## Several containers");
 		const source = `
 import { ContainerBuilder, interfaceToken } from "../src";
 
@@ -786,7 +778,6 @@ declare class UserService {
 	});
 
 	it.each([
-		["README.md", "### Diagnostics"],
 		["docs/src/content/docs/reference/diagnostics.md", "title: Diagnostics"],
 		["skills/kizuna/references/diagnostics.md", "## Log every event"],
 	])("logs the reason of a failed cleanup with the listener of %s", async (file, heading) => {
@@ -946,9 +937,7 @@ ${example}
 	});
 
 	it("documents a shutdown that lets running requests finish first", () => {
-		const readme = normalizedMarkdown(
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
-		);
+		const page = normalizedMarkdown(sitePage("guides/disposal.md"));
 		const middleware = readFileSync(
 			join(
 				repositoryRoot,
@@ -960,7 +949,7 @@ ${example}
 			"utf8",
 		);
 
-		expect(readme).toContain(
+		expect(page).toContain(
 			"Dispose the root container only after the running requests finish.",
 		);
 		expect(middleware).toContain("server.close(");
@@ -969,9 +958,7 @@ ${example}
 	});
 
 	it("documents that a failed resolution does not clean up transient values", () => {
-		const readme = normalizedMarkdown(
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
-		);
+		const disposal = normalizedMarkdown(sitePage("guides/disposal.md"));
 		const lifecycleGuide = normalizedMarkdown(
 			readFileSync(
 				join(
@@ -985,10 +972,10 @@ ${example}
 			),
 		);
 
-		expect(readme).toContain(
+		expect(disposal).toContain(
 			"If a resolution fails, Kizuna does not clean up the transient values that it already created for it.",
 		);
-		expect(readme).toContain(
+		expect(sitePage("guides/multiple-implementations.md")).toContain(
 			"If one entry fails, `getAll()` throws and returns no services.",
 		);
 		expect(lifecycleGuide).toContain(
@@ -996,22 +983,25 @@ ${example}
 		);
 	});
 
-	it("names no removed alias in the README", () => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+	it("names no removed alias in the README and on the site", () => {
+		const documents = [
+			join(repositoryRoot, "README.md"),
+			...markdownFiles(join(repositoryRoot, "docs/src/content/docs")),
+		];
 
 		for (const removed of [
 			"ServiceProviderToken",
 			"TypeSafeServiceLocator",
 			".count: number",
 		]) {
-			expect(readme).not.toContain(removed);
+			for (const path of documents) {
+				expect(readFileSync(path, "utf8"), path).not.toContain(removed);
+			}
 		}
 	});
 
 	it("records why Kizuna does not detect a disposal that waits for itself", () => {
-		const readme = normalizedMarkdown(
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
-		);
+		const page = normalizedMarkdown(sitePage("guides/disposal.md"));
 		const adrPath = join(
 			repositoryRoot,
 			"docs",
@@ -1022,16 +1012,14 @@ ${example}
 		expect(existsSync(adrPath)).toBe(true);
 		const adr = normalizedMarkdown(readFileSync(adrPath, "utf8"));
 		expect(adr).toContain("Kizuna keeps both patterns as usage rules.");
-		expect(readme).toContain("#### When `disposeAsync()` never settles");
-		expect(readme).toContain(
-			"[ADR-014](./docs/adr/014-self-waiting-disposal.md)",
+		expect(page).toContain("## When `disposeAsync()` never settles");
+		expect(page).toContain(
+			"[ADR-014](https://github.com/shi-rudo/kizuna/blob/main/docs/adr/014-self-waiting-disposal.md)",
 		);
 	});
 
 	it("explains why DISPOSABLE_TRANSIENT does not inspect a transient Promise", () => {
-		const readme = normalizedMarkdown(
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
-		);
+		const page = normalizedMarkdown(sitePage("reference/diagnostics.md"));
 		const diagnosticsGuide = normalizedMarkdown(
 			readFileSync(
 				join(
@@ -1051,12 +1039,12 @@ ${example}
 			),
 		);
 
-		for (const document of [readme, diagnosticsGuide, adr]) {
+		for (const document of [page, diagnosticsGuide, adr]) {
 			expect(document).toMatch(
 				/(?:would hide|hides) a rejection that the caller ignores/,
 			);
 		}
-		expect(readme).toContain(
+		expect(page).toContain(
 			"Register an `async` resource that needs cleanup as scoped or singleton.",
 		);
 		expect(diagnosticsGuide).toContain(
@@ -1147,7 +1135,7 @@ describe("published claims", () => {
 
 	it("documents every stable public export", () => {
 		const documents = [
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
+			sitePage("reference/api.md"),
 			readFileSync(
 				join(repositoryRoot, "docs", "migrations", "public-api-hardening.md"),
 				"utf8",
@@ -1216,34 +1204,25 @@ describe("published claims", () => {
 	});
 
 	it("lists every build option that InvalidBuildOptionsError reports", () => {
-		for (const file of [
-			"README.md",
-			"docs/src/content/docs/reference/errors.md",
-		]) {
-			const row = readFileSync(join(repositoryRoot, file), "utf8")
-				.split("\n")
-				.find((line) => line.startsWith("| `InvalidBuildOptionsError`"));
+		const row = sitePage("reference/errors.md")
+			.split("\n")
+			.find((line) => line.startsWith("| `InvalidBuildOptionsError`"));
 
-			for (const option of [
-				"validation",
-				"rootScopedServices",
-				"maxAsyncDisposalConcurrency",
-				"diagnostics.level",
-				"diagnostics.listener",
-				"diagnostics.onListenerError",
-			]) {
-				expect(row, file).toContain(`\`${option}\``);
-			}
+		for (const option of [
+			"validation",
+			"rootScopedServices",
+			"maxAsyncDisposalConcurrency",
+			"diagnostics.level",
+			"diagnostics.listener",
+			"diagnostics.onListenerError",
+		]) {
+			expect(row).toContain(`\`${option}\``);
 		}
 	});
 
 	it("keeps type-safe mock examples free of unsafe type escapes", () => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
-		const heading = "### 🧪 **Testing with Type-Safe Mocks**";
-		const sectionStart = readme.indexOf(heading);
-		const sectionEnd = readme.indexOf("\n### ", sectionStart + heading.length);
-		const section = readme.slice(sectionStart, sectionEnd);
-		const example = codeBlockAfter(readme, heading).replace(
+		const page = sitePage("guides/testing.md");
+		const example = codeBlockAfter(page, "## Example").replace(
 			"from '@shirudo/kizuna'",
 			'from "../src"',
 		);
@@ -1267,7 +1246,7 @@ describe("published claims", () => {
 			"utf8",
 		);
 
-		expect(section).not.toMatch(/\bany\b/);
+		expect(page).not.toMatch(/\bany\b/);
 		expect(
 			domainExample.slice(domainTestingStart, domainTestingEnd),
 		).not.toMatch(/\bany\b/);
@@ -1284,8 +1263,8 @@ describe("published claims", () => {
 	});
 
 	it("states the domain-container enforcement boundary", () => {
-		const readme = normalizedMarkdown(
-			readFileSync(join(repositoryRoot, "README.md"), "utf8"),
+		const page = normalizedMarkdown(
+			sitePage("guides/modules-and-containers.md"),
 		);
 		const exampleReadme = normalizedMarkdown(
 			readFileSync(join(repositoryRoot, "examples", "README.md"), "utf8"),
@@ -1307,7 +1286,7 @@ describe("published claims", () => {
 			),
 		);
 
-		expect(readme).toContain("Kizuna does not enforce domain boundaries.");
+		expect(page).toContain("Kizuna does not enforce domain boundaries.");
 		expect(exampleReadme).toContain(
 			"Kizuna does not enforce domain boundaries.",
 		);
@@ -1317,7 +1296,7 @@ describe("published claims", () => {
 		expect(skill).toContain("Kizuna does not enforce domain boundaries.");
 	});
 
-	it("limits release-candidate claims to completed quality gates", () => {
+	it("limits the claims of the README to completed quality gates", () => {
 		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
 		const checks = readFileSync(
 			join(repositoryRoot, "tests", "README.md"),
