@@ -291,14 +291,13 @@ export class CachedInstance {
 				// creation. Each other value of the scope is an alias, also after
 				// the scope released it.
 				this._alias =
-					isAlias(
-						settled,
-						sources.get(settled as object) ??
-							dependencies.find(
-								([values, source]) =>
-									values.has(settled as object) &&
-									!source.isLoan(settled, loans),
-							)?.[1],
+					isAlias(settled, sources.get(settled as object)) ||
+					// One source can have released the value before another got it.
+					dependencies.some(
+						([values, source]) =>
+							values.has(settled as object) &&
+							source.ownerOf(settled) !== null &&
+							!source.isLoan(settled, loans),
 					) ||
 					(alias && !(giver as HeldValues).isLoan(settled, loans));
 				// Only an owned value is held: a lookup of another scope must

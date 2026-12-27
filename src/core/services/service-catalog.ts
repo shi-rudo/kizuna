@@ -412,7 +412,24 @@ export class ServiceCatalog {
 	 */
 	resolvedValue(value: unknown, held: HeldValues): void {
 		if (!held.isLoan(value, this.runningCreation()?.loans)) {
-			(this.creating.at(-1) as Level).values.set(value, held);
+			this.note(value, held);
+		}
+	}
+
+	/**
+	 * Notes that `held` has `value`. A scope that only received the value from
+	 * its caller never releases it, so it does not replace an owner that still
+	 * holds the value.
+	 */
+	private note(value: unknown, held: HeldValues): void {
+		const { values } = this.creating.at(-1) as Level;
+		const known = values.get(value);
+		if (
+			!known ||
+			known.ownerOf(value) === null ||
+			!this.scopeValues.some(({ observed }) => observed === held.ownerOf(value))
+		) {
+			values.set(value, held);
 		}
 	}
 
@@ -467,7 +484,7 @@ export class ServiceCatalog {
 			// a value from the failed step, and the value keeps its owner.
 			if (!owner || carries) {
 				for (const [value, held] of level.values) {
-					(this.creating.at(-1) as Level).values.set(value, held);
+					this.note(value, held);
 				}
 			}
 		}

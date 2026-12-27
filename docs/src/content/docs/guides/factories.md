@@ -142,6 +142,9 @@ for an object that a pool hands out again:
 - If a pending factory of the same container receives the object, the value stays an alias. The
   container then does not clean it up again, and the pool does not get it back. Such a
   factory must not wait for an object that its own container gives back.
+- A value that the caller passed to a scope stays with the caller, also after the scope
+  ended. If a factory read it from that scope and then gets it again from a pool, the
+  container does not clean it up.
 
 Do not return a value of another scope that has ended, or that ends while a Promise of the
 value is pending. For Kizuna, this value looks like an object that a pool handed out again,

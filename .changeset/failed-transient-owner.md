@@ -2,4 +2,8 @@
 "@shirudo/kizuna": patch
 ---
 
-A value keeps its owner when a transient factory resolves it from another scope and then throws. If a singleton or scoped factory caught that error and returned the value, the container cleaned it up, although the value belonged to the other scope or its caller.
+Correct the owner of a value from another scope in three rare cases:
+
+- A transient factory resolved the value and then threw. If a singleton or scoped factory caught that error and returned the value, the container cleaned it up, although it belonged to the other scope or its caller.
+- An async factory returned the Promise of an open scope, and a pool gave that scope an object that the factory had already received from a scope that ended. The container cleaned up the object while the open scope used it.
+- A factory lent a value of another scope to one more scope, and then got the same object again from a pool. The container did not clean it up.

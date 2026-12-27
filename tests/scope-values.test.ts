@@ -1052,6 +1052,107 @@ describe("the owner of a scope value", () => {
 		});
 	});
 
+	// A pool hands an object out again after its owner gave it back.
+	describe.each([
+		["fails", true],
+		["succeeds", false],
+	])("when a pool reuses an object and a transient %s", (_name, fails) => {
+		const pooled = () => {
+			const free: unknown[] = [];
+			const value = { dispose: vi.fn(() => void free.push(value)) };
+			return { free, value, take: () => free.pop() };
+		};
+		const attempt = (root: { get(key: "attempt"): unknown }) => {
+			if (fails) {
+				expect(() => root.get("attempt")).toThrow();
+			} else {
+				root.get("attempt");
+			}
+		};
+		const finish = () => {
+			if (fails) {
+				throw new Error("failed after the lookup");
+			}
+			return {};
+		};
+
+		it.each([
+			"attempt",
+			"db",
+		] as const)("cleans it up for each owner when %s also lends it", async (lender) => {
+			const { value, take } = pooled();
+			let owner: { get(key: "pooled"): unknown; dispose(): void } | undefined;
+			const lend = (root: unknown) =>
+				(root as { startScope(options: unknown): Lookup })
+					.startScope({ values: { connection: value } })
+					.get("connection");
+			const container = new ContainerBuilder()
+				.declareScopeValue(Connection)
+				.registerScopedFactory("pooled", () => value)
+				.registerTransientFactory("attempt", (root) => {
+					if (lender === "attempt") {
+						lend(root);
+					} else {
+						owner?.get("pooled");
+					}
+					return finish();
+				})
+				.registerSingletonFactory("db", (root) => {
+					if (lender === "attempt") {
+						owner?.get("pooled");
+					}
+					attempt(root);
+					if (lender === "db") {
+						lend(root);
+					}
+					owner?.dispose();
+					return take();
+				})
+				.build();
+			owner = container.startScope({ values: { connection: resource() } });
+			expect(container.get("db")).toBe(value);
+
+			await container.disposeAsync();
+
+			expect(value.dispose).toHaveBeenCalledTimes(2);
+		});
+
+		it("leaves it to the open scope whose Promise the factory returns", async () => {
+			const { free, value, take } = pooled();
+			free.push(value);
+			const scopes: {
+				get(key: "pooled" | "later"): unknown;
+				dispose(): void;
+				disposeAsync(): Promise<void>;
+			}[] = [];
+			const container = new ContainerBuilder()
+				.registerScopedFactory("pooled", take)
+				.registerScopedFactory("later", async () => {
+					await null;
+					return take();
+				})
+				.registerTransientFactory("attempt", () => {
+					scopes[0]?.get("pooled");
+					return finish();
+				})
+				.registerSingletonFactory("db", async (root) => {
+					const later = scopes[1]?.get("later");
+					attempt(root);
+					scopes[0]?.dispose();
+					return later;
+				})
+				.build();
+			scopes.push(container.startScope(), container.startScope());
+			expect(await container.get("db")).toBe(value);
+
+			await container.disposeAsync();
+			expect(value.dispose).toHaveBeenCalledTimes(1);
+
+			await scopes[1]?.disposeAsync();
+			expect(value.dispose).toHaveBeenCalledTimes(2);
+		});
+	});
+
 	it("keeps the owner when it gets the lent value back through another singleton", async () => {
 		const values = [resource(), resource()];
 		const scopes: Lookup[] = [];
