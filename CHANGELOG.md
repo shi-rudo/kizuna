@@ -2,6 +2,41 @@
 
 ## 1.0.0
 
+This is the first stable version of Kizuna. The
+[documentation](https://shi-rudo.github.io/kizuna/) has guides, concepts, and the API
+reference. From this version on, a change that breaks code needs a new major version. The
+[Compatibility](https://shi-rudo.github.io/kizuna/reference/compatibility/) page has the
+details.
+
+**Upgrade from 0.0.15:** Read
+[Upgrade from 0.0.15](https://github.com/shi-rudo/kizuna/blob/main/docs/migrations/from-0.0.15.md)
+before you install this version. TypeScript does not report the changes at runtime.
+
+**Upgrade from 1.0.0-rc.20:** These changes can break your code:
+
+- The fields `chain` and `key` of errors, validation issues, and diagnostic events are now
+  `path` and `serviceKey`.
+- `getRegisteredServiceNames()` is now `getRegisteredKeys()`.
+- `build()`, `startScope()`, `runInScope()`, and `disposeAsync()` give an error for an
+  option that does not exist.
+
+The most important changes since 0.0.15:
+
+- **Dependency keys:** Classes and factories take their dependencies as one key array.
+  TypeScript checks each key and its type.
+- **Validation:** `build()` reports missing, circular, and captive dependencies.
+- **Cleanup:** A container cleans up each service that it owns once, and consumers before
+  their dependencies. `disposeAsync()` waits for async cleanup and accepts an abort signal.
+- **Scopes:** `runInScope()` closes its scope for you. `startScope({ values })` gives a
+  scope its own values, such as the current request.
+- **Modules:** `include()` splits the registrations into typed modules.
+  `borrowSingletonFrom()` uses a singleton of another container.
+- **Errors and diagnostics:** Each error class has a stable `code`. An optional listener
+  receives diagnostic events.
+- **Runtimes:** The tests run on Node.js 22, 24, and 26, on Bun, and on Deno.
+
+The list of all changes follows.
+
 ### Major Changes
 
 - 6f011d3: Report cleanup failures to callers without console output.
