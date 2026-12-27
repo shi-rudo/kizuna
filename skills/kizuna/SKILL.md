@@ -7,7 +7,7 @@ description: >
   addScoped, addTransient, addSingletonFactory, addScopedFactory,
   addTransientFactory, borrowSingletonFrom, declareScopeValue(), include(), build(), validate(), get(), getAll(), startScope(), runInScope(),
   dispose(), disposeAsync(), Symbol.dispose, Symbol.asyncDispose,
-  getRegisteredServiceNames(), ServiceContainer, build({ diagnostics }),
+  getRegisteredKeys(), ServiceContainer, build({ diagnostics }),
   DiagnosticEvent, ContainerValidationError, CircularDependencyError,
   ScopeRequiredError.
   Activate when registering services, choosing lifecycles, managing request

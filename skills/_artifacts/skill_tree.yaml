@@ -21,7 +21,7 @@ skills:
       registerSingletonFactory, registerScoped, registerTransient, addSingleton,
       addScoped, addTransient, addSingletonFactory, addScopedFactory,
       addTransientFactory, build(), validate(), get(), getAll(), startScope(),
-      dispose(), getRegisteredServiceNames(), TypeSafeServiceLocator,
+      dispose(), getRegisteredKeys(), TypeSafeServiceLocator,
       ContainerValidationError. Activate when
       registering services, choosing lifecycles, managing request scopes,
       registering multiple implementations under one key, debugging validation

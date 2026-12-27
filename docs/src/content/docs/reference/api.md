@@ -117,7 +117,7 @@ Read [Pass values to a scope](/kizuna/guides/scopes/#pass-values-to-a-scope).
 .keyCount: number                                      // Number of registered keys (a multi-registration key counts once)
 .registrationCount: number                             // Number of registrations (each add*() call counts)
 .isRegistered(key: string): boolean                    // Check if service is registered
-.getRegisteredServiceNames(): string[]                 // List all registered keys
+.getRegisteredKeys(): string[]                 // List all registered keys
 ```
 
 ## RootServiceContainer and ServiceContainer
@@ -211,7 +211,7 @@ It also exports these public types:
 - `ScopeArguments`
 - `ScopeOptions`
 - `ScopeValueDeclaration`
-- `EmptyScopeOptions`
+- `BaseScopeOptions`
 - `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`

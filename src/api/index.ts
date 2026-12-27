@@ -96,7 +96,7 @@ export type {
 	ServiceContainer,
 } from "./contracts/interfaces.js";
 export type {
-	EmptyScopeOptions,
+	BaseScopeOptions,
 	MultiRegistration,
 	NoDeclaredScopeValues,
 	ScopeValueDeclaration,

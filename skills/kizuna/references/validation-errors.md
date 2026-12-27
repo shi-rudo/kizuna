@@ -184,7 +184,7 @@ Each error that the public API can throw has an exported class with a literal
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` |
 | `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `serviceKey`, `existingKind`, `requestedKind` |
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — |
-| `InvalidServiceKeyError` (extends `TypeError`) | `INVALID_SERVICE_KEY` | `key` |
+| `InvalidServiceKeyError` (extends `TypeError`) | `INVALID_SERVICE_KEY` | `serviceKey` |
 | `InvalidBuildOptionsError` (extends `TypeError`) | `INVALID_BUILD_OPTIONS` | `option`, `value` |
 | `InvalidRegistrationError` (extends `TypeError`) | `INVALID_REGISTRATION` | `serviceKey` |
 | `InvalidScopeValuesError` (extends `TypeError`) | `INVALID_SCOPE_VALUES` | `missing`, `unknown`, `thenable` |
@@ -194,7 +194,9 @@ Each error that the public API can throw has an exported class with a literal
 `InvalidBuildOptionsError` reports an unsupported `build()` option. Its
 `option` field is the path, for example `diagnostics.level`, or `options` when
 the options value itself is not a plain object. Only `undefined` selects a
-default; `null` is an unsupported value. `rootScopedServices` accepts only
+default; `null` is an unsupported value. An option that does not exist is an error
+too, with its name in `option`. `startScope()`, `runInScope()`, and `disposeAsync()`
+give a plain `TypeError` for an unknown option. `rootScopedServices` accepts only
 `'reject'` and `'allow'`.
 
 A `ServiceResolutionError` holds the original error as its `cause`. If a

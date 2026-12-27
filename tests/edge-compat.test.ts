@@ -121,7 +121,7 @@ describe("Workers compatibility (workerd via miniflare)", () => {
 	it("exercises every public API surface in workerd without throwing", async () => {
 		// Smoke test for paths the documented patterns don't hit: sync dispose,
 		// getAll, multi-registration, builder inspection (count/isRegistered/
-		// getRegisteredServiceNames), and the sync Symbol.dispose
+		// getRegisteredKeys), and the sync Symbol.dispose
 		// hook used by TC39 `using`. Catches Node-API leaks in these paths.
 		const res = await mf.dispatchFetch("http://localhost/exercise-all");
 		expect(res.status).toBe(200);

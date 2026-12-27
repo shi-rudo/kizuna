@@ -101,8 +101,8 @@ export interface NoDeclaredScopeValues {
 	readonly [scopeValuesBrand]?: never;
 }
 
-/** The scope options of a container without declared scope values. */
-export interface EmptyScopeOptions {
+/** The options of a scope in a container without declared scope values. */
+export interface BaseScopeOptions {
 	readonly values?: NoDeclaredScopeValues;
 }
 
@@ -116,7 +116,7 @@ export interface EmptyScopeOptions {
  * @internal
  */
 export type ScopeOptionsOf<TRegistry> = (TRegistry & {
-	readonly [scopeValuesBrand]: EmptyScopeOptions | void;
+	readonly [scopeValuesBrand]: BaseScopeOptions | void;
 })[typeof scopeValuesBrand];
 
 /**
