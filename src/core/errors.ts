@@ -256,13 +256,13 @@ export class BuilderAlreadyBuiltError extends Error {
  */
 export class InvalidServiceKeyError extends TypeError {
 	public readonly code = "INVALID_SERVICE_KEY" as const;
-	/** The rejected key value. */
-	public readonly key: unknown;
+	/** The rejected key, which can be a value of any type. */
+	public readonly serviceKey: unknown;
 
 	constructor(key: unknown, message: string) {
 		super(message);
 		this.name = "InvalidServiceKeyError";
-		this.key = key;
+		this.serviceKey = key;
 	}
 }
 

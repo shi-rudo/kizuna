@@ -275,7 +275,7 @@ const builder = new ContainerBuilder()
   .registerSingleton('database', DatabaseService, ['logger'])
   .registerScoped('userService', UserService, ['database', 'logger']);
 
-builder.getRegisteredServiceNames(); // ['logger', 'database', 'userService']
+builder.getRegisteredKeys(); // ['logger', 'database', 'userService']
 builder.isRegistered('database'); // true
 builder.keyCount; // 3 (a multi-registration key counts once)
 builder.registrationCount; // 3 (each add*() call counts)

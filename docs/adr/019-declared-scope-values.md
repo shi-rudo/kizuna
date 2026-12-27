@@ -69,7 +69,7 @@ container.runInScope(work, { values: { currentUser: user } });
   TypeScript compares registries through it. It keeps the error for a missing key exact.
 - A generic function that starts a scope must take `...options: ScopeArguments<TRegistry>`,
   because its registry can declare values.
-- `ScopeValueDeclaration`, `EmptyScopeOptions`, and `NoDeclaredScopeValues` are exported,
+- `ScopeValueDeclaration`, `BaseScopeOptions`, and `NoDeclaredScopeValues` are exported,
   so that TypeScript can name them in the declaration file of an exported container.
 - The options of `startScope()` are a property lookup in the registry and not a conditional
   type. A conditional type made TypeScript compare each member of a container again for

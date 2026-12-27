@@ -47,10 +47,10 @@ export abstract class BaseContainerBuilder {
 	}
 
 	/**
-	 * Gets all registered service names.
-	 * @returns {string[]} Array of registered service names
+	 * Gets all registered keys. A multi-registration key occurs once.
+	 * @returns {string[]} The registered keys
 	 */
-	getRegisteredServiceNames(): string[] {
+	getRegisteredKeys(): string[] {
 		return Array.from(this.registrationNames);
 	}
 

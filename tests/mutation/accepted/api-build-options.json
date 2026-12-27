@@ -14,54 +14,6 @@
 			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
 		},
 		{
-			"mutator": "ArrowFunction",
-			"original": "(value) => `'${value}'`",
-			"replacement": "() => undefined",
-			"context": [
-				"function alternatives(values: readonly string[]): string {",
-				"return values.map((value) => `'${value}'`).join(\" or \");",
-				"}"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "BlockStatement",
-			"original": "{ return values.map((value) => `'${value}'`).join(\" or \"); }",
-			"replacement": "{}",
-			"context": [
-				"/** Lists the allowed values for an error message, for example `'eager' or 'deferred'`. */",
-				"function alternatives(values: readonly string[]): string {",
-				"return values.map((value) => `'${value}'`).join(\" or \");"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "\" or \"",
-			"replacement": "\"\"",
-			"context": [
-				"function alternatives(values: readonly string[]): string {",
-				"return values.map((value) => `'${value}'`).join(\" or \");",
-				"}"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
-			"mutator": "StringLiteral",
-			"original": "`'${value}'`",
-			"replacement": "``",
-			"context": [
-				"function alternatives(values: readonly string[]): string {",
-				"return values.map((value) => `'${value}'`).join(\" or \");",
-				"}"
-			],
-			"kind": "message",
-			"reason": "Changes only the message text of InvalidBuildOptionsError. The error class, code, option name, and received value stay the same."
-		},
-		{
 			"mutator": "StringLiteral",
 			"original": "`Build option '${option}' must be ${rule}.`",
 			"replacement": "``",

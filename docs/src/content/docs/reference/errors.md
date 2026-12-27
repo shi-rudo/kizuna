@@ -4,8 +4,9 @@ description: All error classes with their codes, their fields, and the situation
 ---
 
 Each error that Kizuna throws has an exported class, with one exception: an
-argument of the wrong type, such as a `signal` that is not an `AbortSignal`, can give
-a plain `TypeError`. Each class has a literal `code` and the fields that a caller
+argument of the wrong type can give a plain `TypeError`. Examples are a `signal` that
+is not an `AbortSignal`, or an unknown option of `startScope()` or `disposeAsync()`.
+Each class has a literal `code` and the fields that a caller
 needs. Check `instanceof` or `code`. Do not parse the message, because the message
 text can change.
 
@@ -25,8 +26,8 @@ text can change.
 | `ContainerValidationError`<br>`CONTAINER_VALIDATION_FAILED` | `build()` finds an invalid graph | `issues` |
 | `RegistrationConflictError`<br>`REGISTRATION_CONFLICT` | A registration reuses a key | `serviceKey`, `existingKind`, `requestedKind` |
 | `BuilderAlreadyBuiltError`<br>`BUILDER_ALREADY_BUILT` | Code registers a service or calls `build()` again after `build()` | none |
-| `InvalidServiceKeyError`<br>`INVALID_SERVICE_KEY` | A registration, dependency, or resolution key is not a valid string. Extends `TypeError` | `key` |
-| `InvalidBuildOptionsError`<br>`INVALID_BUILD_OPTIONS` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `maxAsyncDisposalConcurrency` that is not a positive integer<br>- a `diagnostics.listener` or `diagnostics.onListenerError` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` | `option`, `value` |
+| `InvalidServiceKeyError`<br>`INVALID_SERVICE_KEY` | A registration, dependency, or resolution key is not a valid string. Extends `TypeError` | `serviceKey` |
+| `InvalidBuildOptionsError`<br>`INVALID_BUILD_OPTIONS` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- an option that does not exist<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `maxAsyncDisposalConcurrency` that is not a positive integer<br>- a `diagnostics.listener` or `diagnostics.onListenerError` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` | `option`, `value` |
 | `InvalidRegistrationError`<br>`INVALID_REGISTRATION` | A factory registration has no factory function, or a constructor registration has no class. Or the dependency keys of a class are not in one array, or a call has more arguments after its key array than the factory. Extends `TypeError` | `serviceKey` |
 | `InvalidScopeValuesError`<br>`INVALID_SCOPE_VALUES` | `startScope()` or `runInScope()` receives no value for a declared key, a key that is not declared, a Promise or another thenable, or `values` that are not an object. Extends `TypeError` | `missing`, `unknown`, `thenable` |
 | `InvalidModuleError`<br>`INVALID_MODULE` | `include()` receives a module that is not a function, or a module that does not return the builder that it received. Extends `TypeError` | none |

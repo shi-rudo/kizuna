@@ -58,7 +58,7 @@ import {
 	type BorrowedSingletonReference,
 	borrowableSourceCapability,
 } from "./borrowed-singleton-capability.js";
-import { isPlainObject } from "./build-options.js";
+import { ensureOnlyOption, isPlainObject } from "./build-options.js";
 import type {
 	DisposeAsyncOptions,
 	ScopeArguments,
@@ -496,6 +496,7 @@ export class Container<TRegistry extends ServiceRegistry>
 	): ServiceContainer<TRegistry> {
 		this.ensureNotDisposed();
 		this.ensureRootOpen();
+		ensureOnlyOption("startScope", "values", options[0]);
 		const values = this.scopeValuesFrom(
 			(options[0] as { values?: unknown } | undefined)?.values,
 		);
@@ -676,6 +677,8 @@ export class Container<TRegistry extends ServiceRegistry>
 		if (this.owner) {
 			return this.owner.disposeAsync(options);
 		}
+		// Before the close, so a second call can still clean up.
+		ensureOnlyOption("disposeAsync", "signal", options);
 		const signal = options?.signal;
 		if (this._asyncDisposal && !isStartingCleanup(this.ownership)) {
 			return signal
@@ -686,7 +689,6 @@ export class Container<TRegistry extends ServiceRegistry>
 			return;
 		}
 		if (signal && !signal.addEventListener) {
-			// Before the close, so a second call can still clean up.
 			throw new TypeError("signal must be an AbortSignal");
 		}
 		this._disposed = true;

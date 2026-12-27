@@ -505,14 +505,14 @@ describe("Multi-Registration", () => {
 		});
 	});
 
-	describe("getRegisteredServiceNames", () => {
+	describe("getRegisteredKeys", () => {
 		it("should include multi-keys in registered service names", () => {
 			const builder = new ContainerBuilder()
 				.registerSingleton("config", AppConfig)
 				.addSingleton("handlers", HandlerA)
 				.addSingleton("handlers", HandlerB);
 
-			const names = builder.getRegisteredServiceNames();
+			const names = builder.getRegisteredKeys();
 			expect(names).toContain("config");
 			expect(names).toContain("handlers");
 			expect(names).toHaveLength(2);

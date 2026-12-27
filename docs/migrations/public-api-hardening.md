@@ -36,7 +36,7 @@ It also exports these public types:
 - `ScopeArguments`
 - `ScopeOptions`
 - `ScopeValueDeclaration`
-- `EmptyScopeOptions`
+- `BaseScopeOptions`
 - `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`
@@ -207,7 +207,15 @@ Two fields have a new name since `1.0.0-rc.20`:
 - `key` is now `serviceKey` on `ServiceNotRegisteredError`, `RegistrationKindError`,
   `ServiceResolutionError`, `RegistrationConflictError`, `InvalidRegistrationError`, and
   `SingletonBorrowError`, and on each entry of `pathSegments` in a validation issue.
-  `InvalidServiceKeyError` keeps `key`.
+  `InvalidServiceKeyError` has `serviceKey` too. It holds the rejected value, which can
+  have any type.
+
+The builder method `getRegisteredServiceNames()` is now `getRegisteredKeys()`.
+
+`build()`, `startScope()`, `runInScope()`, and `disposeAsync()` now throw an error for an
+option that does not exist, for example `build({ validaton: 'deferred' })`. Before, they
+ignored it. The `diagnostics` object can still have other members, because it can be an
+object of your own with a `listener` method.
 
 Since scopes can receive values, a generic function that starts a scope needs the options
 as a parameter:
