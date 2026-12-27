@@ -47,6 +47,17 @@ export function toMarkdown(page) {
 			lines.push(line);
 			continue;
 		}
+		if (line.startsWith(":::")) {
+			if (line.trimEnd() === ":::") continue;
+			const box = /^:::([a-z]+)(?:\[([^\]]+)\])?(?:\{[^}]*\})?$/.exec(line);
+			if (!box) {
+				throw new Error(`${page.id}: no Markdown for the line: ${line}`);
+			}
+			const [, type, label = type[0].toUpperCase() + type.slice(1)] = box;
+			beforeText = false;
+			lines.push(`**${label}**`, "");
+			continue;
+		}
 		if (page.mdx) {
 			// Imports stand only above the text. The word can also be in a sentence.
 			if (beforeText && /^import .+ from (['"]).+\1;?$/.test(line)) continue;

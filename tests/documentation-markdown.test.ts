@@ -46,8 +46,13 @@ describe("the Markdown files of the documentation", () => {
 			(_link, id: string, hash = "") => `](/kizuna/${id}/${hash})`,
 		);
 
+		const body = source.body
+			.trim()
+			.replace(/^:::[a-z]+\[(.+)\]\{.+\}$/gm, "**$1**\n")
+			.replace(/\n:::$/gm, "");
+
 		expect(withSiteLinks).toBe(
-			`# ${source.title}\n\n> ${source.description}\n\n${source.body.trim()}\n`,
+			`# ${source.title}\n\n> ${source.description}\n\n${body}\n`,
 		);
 	});
 
@@ -94,6 +99,15 @@ describe("the Markdown files of the documentation", () => {
 		);
 	});
 
+	it("show the label of each box, but keep the characters inside code", () => {
+		const body =
+			':::danger[Wrong]{icon="error"}\nOne\n:::\n\n:::note\nTwo\n:::\n\n```md\n:::note\n:::\n```';
+
+		expect(toMarkdown(page(body, false))).toBe(
+			`${heading}**Wrong**\n\nOne\n\n**Note**\n\nTwo\n\n\`\`\`md\n:::note\n:::\n\`\`\`\n`,
+		);
+	});
+
 	it("link to other Markdown files, but not inside code", () => {
 		const link = "[Scopes](/kizuna/guides/scopes/#streams)";
 
@@ -106,6 +120,7 @@ describe("the Markdown files of the documentation", () => {
 		"<Card title='x' />",
 		"{value}",
 		"Text\n\nexport const a = {};",
+		":::note[Label",
 	])("reject the unknown syntax %j", (body) => {
 		expect(() => toMarkdown(page(body))).toThrow("no Markdown for the line");
 	});
