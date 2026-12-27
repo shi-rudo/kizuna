@@ -120,6 +120,14 @@ lookups that a factory does not declare:
   transient service. A factory that opens a new scope and resolves its own
   scoped service there runs again in each scope until the call stack overflows.
 
+### Very deep dependency chains
+
+`build()` accepts a chain of any length. The first `get()` creates a chain in one
+nested call for each service, so the call stack limits its length. On Node.js, this
+is about 250 services that each depend on the next one, and about 2,300 on Bun. A
+longer chain ends in a `ServiceResolutionError` with a `RangeError` as its cause.
+Resolve a service in the middle of the chain first: a cached service ends the nesting.
+
 ### Cycles after an `await`
 
 Kizuna throws a `CircularDependencyError` only while it creates a value. An

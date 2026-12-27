@@ -329,12 +329,14 @@ export class ServiceCatalog {
 		const start = this.undeclared.length;
 		const injecting = this.injecting;
 		const outerChecked = this.transientChecked;
-		this.transientObserved = observed;
-		this.transientLookups = undefined;
-		this.transientChecked = this.reportUndeclared && this.checkedFor(observed);
-		this.injecting = 0;
 		let reported: string[] | undefined;
 		try {
+			this.transientObserved = observed;
+			this.transientLookups = undefined;
+			this.injecting = 0;
+			// This call can overflow the call stack, so it runs inside `try`.
+			this.transientChecked =
+				this.reportUndeclared && this.checkedFor(observed);
 			create();
 			// The creation changed the field through the lookups that it made.
 			const lookups = this.transientLookups as string[] | undefined;

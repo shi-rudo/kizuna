@@ -71,6 +71,12 @@ export const createValidationIssue = (
 	issue: ValidationIssueInput,
 ): ValidationIssue => toImmutableValidationIssue(issue);
 
+/**
+ * The issues that the error message lists. One wrong lifetime at the end of a
+ * long chain gives an issue with a long path for each service above it.
+ */
+const summarizedIssues = 20;
+
 /** Thrown when a builder contains an invalid dependency graph. */
 export class ContainerValidationError extends Error {
 	readonly code = "CONTAINER_VALIDATION_FAILED" as const;
@@ -81,12 +87,15 @@ export class ContainerValidationError extends Error {
 			issues.map((issue) => toImmutableValidationIssue(issue)),
 		);
 		const summary = immutableIssues
+			.slice(0, summarizedIssues)
 			.map((issue) => `- [${issue.code}] ${issue.message}`)
 			.join("\n");
+		const omitted = immutableIssues.length - summarizedIssues;
 
 		super(
 			`Container validation failed with ${immutableIssues.length} issue(s)` +
-				(summary ? `:\n${summary}` : ""),
+				(summary ? `:\n${summary}` : "") +
+				(omitted > 0 ? `\n- … and ${omitted} more in \`issues\`` : ""),
 		);
 		this.name = "ContainerValidationError";
 		this.issues = immutableIssues;
