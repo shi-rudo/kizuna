@@ -1,6 +1,6 @@
 {
 	"name": "@shirudo/kizuna",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "A powerful and flexible dependency injection library for TypeScript and JavaScript.",
 	"keywords": [
 		"Dependency Injection",
@@ -13,6 +13,11 @@
 	"license": "MIT",
 	"exports": "./src/index.ts",
 	"publish": {
-		"include": ["src", "README.md", "LICENSE", "CHANGELOG.md"]
+		"include": [
+			"src",
+			"README.md",
+			"LICENSE",
+			"CHANGELOG.md"
+		]
 	}
 }
