@@ -69,27 +69,27 @@ The requests also use the paths where cleanup is difficult:
 
 ### Last result
 
-The run of December 26, 2026, tested
-[commit `067df71`](https://github.com/shi-rudo/kizuna/commit/067df71e4cc75463b897092ae5dc43e3d35652b7),
+The run of December 27, 2026, tested
+[commit `e775af4`](https://github.com/shi-rudo/kizuna/commit/e775af4be6c5f7040f1a69e1b412ec0527430baf),
 a version before 1.0.0, for three hours on each runtime
-([workflow run](https://github.com/shi-rudo/kizuna/actions/runs/51866623611)).
+([workflow run](https://github.com/shi-rudo/kizuna/actions/runs/52116871451)).
 
 | | Node.js 24.22.3 | Bun 1.5.0 |
 | --- | --- | --- |
-| Requests | 82.7 million | 89.6 million |
-| Resources created | 674 million | 731 million |
+| Requests | 72.6 million | 94.8 million |
+| Resources created | 591 million | 773 million |
 | Resources never cleaned up by mistake | 0 | 0 |
 | Resources cleaned up twice | 0 | 0 |
 | Resources closed before a service that uses them | 0 | 0 |
 | Scopes that returned a value of another request | 0 | 0 |
 | Unexpected errors | 0 | 0 |
-| Heap in the first quarter of the run | 6.2 MB | 3.3 MB |
-| Heap in the last quarter of the run | 6.3 MB | 3.3 MB |
+| Heap in the first quarter of the run | 6.3 MB | 3.3 MB |
+| Heap in the last quarter of the run | 6.3 MB | 3.4 MB |
 
 The heap values are medians after garbage collection.
 
-The table does not count the resources that stayed open after an abort: 57,296 on
-Node.js and 69,776 on Bun. An abort tells Kizuna to stop waiting for a cleanup. The
+The table does not count the resources that stayed open after an abort: 38,912 on
+Node.js and 80,752 on Bun. An abort tells Kizuna to stop waiting for a cleanup. The
 services that this cleanup still uses then stay open, and the `DisposalError` reports
 them. Kizuna closes them when the cleanup finishes, but not after the root container
 starts its own disposal. Read
