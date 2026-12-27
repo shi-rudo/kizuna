@@ -107,4 +107,4 @@ For a generic class with overloads, Kizuna sees only the last overload. Pass the
 
 If overloads return different service types, the provider result is a union of those types.
 
-Interface registration methods are not part of this change. Their explicit interface type continues to define the provider result.
+Interface registrations have the same check since they take an interface token. Read [Typed interface dependencies](./typed-interface-dependencies.md).

@@ -435,6 +435,7 @@ This interceptor is for handlers that return one value. `lastValueFrom()` drops 
 import { Controller, Get, Param, Req } from '@nestjs/common';
 import { UseInterceptors } from '@nestjs/common';
 import { KizunaScopeInterceptor } from './kizuna-scope.interceptor';
+import { kizunaContainer } from './lib/kizuna-container';
 
 @Controller('users')
 @UseInterceptors(KizunaScopeInterceptor)
@@ -538,6 +539,7 @@ async function* exportUsers(signal: AbortSignal) {
   }
 }
 
+// Register this route before `/users/:id`, which also matches this path.
 app.get('/users/export', async (_req, res) => {
   // Register this before the first `await` of the handler.
   const abort = new AbortController();

@@ -276,7 +276,7 @@ const app = express();
 
 app.get('/users/:id', withScope(async (req, res, scope) => {
   const userService = scope.get('UserService'); // Request-specific instance
-  const user = await userService.getUser(req.params.id);
+  const user = await userService.getUser(String(req.params.id));
   res.json(user);
 }));
 ```

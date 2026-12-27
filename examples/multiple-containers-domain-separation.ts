@@ -16,6 +16,7 @@
  * - Full IDE autocompletion and compile-time checking
  */
 
+import { pathToFileURL } from "node:url";
 import { ContainerBuilder, interfaceToken } from "../src/index";
 
 // ========================================
@@ -845,7 +846,7 @@ async function main(): Promise<void> {
 }
 
 // Run the example if this file is executed directly
-if (require.main === module) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	main().catch(console.error);
 }
 

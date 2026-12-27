@@ -304,9 +304,11 @@ test("a container fits a registry with unknown services", () => {
 		.build();
 
 	const root: RootServiceContainer<Record<string, unknown>> = container;
+	const base: ServiceContainer<Record<string, unknown>> = container;
 	const scope: ServiceContainer<Record<string, unknown>> =
 		container.startScope();
 	expectTypeOf(root).not.toBeAny();
+	expectTypeOf(base).not.toBeAny();
 	expectTypeOf(scope).not.toBeAny();
 });
 
