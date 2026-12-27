@@ -100,6 +100,18 @@
 			],
 			"kind": "performance",
 			"reason": "The loop fills every index in order, so the returned array is the same dense array; a failure throws before the caller can read it. Only the preallocation is lost."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "service.getLifetime() === \"transient\"",
+			"replacement": "true",
+			"context": [
+				"[reportValueCreated](service: ServiceWrapper, value: unknown): void {",
+				"if (service.getLifetime() === \"transient\") {",
+				"this.catalog.transientValue(service, value, this.ownership.held);"
+			],
+			"kind": "performance",
+			"reason": "A cached value then also adds its owner. For an alias, its creation added that edge already. For an own value, the edge leads from the registration to itself, and the plan drops it. The plan is only built more often."
 		}
 	]
 }

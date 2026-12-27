@@ -172,6 +172,42 @@ describe.each([
 		expect(log.indexOf("user")).toBeLessThan(log.indexOf("pool"));
 	});
 
+	it("keeps the order of a scope when another scope looked up in the opposite direction", async () => {
+		const { log, pool, consumer } = createPool();
+		let poolUsesCache = true;
+		const root = new ContainerBuilder()
+			.registerScopedFactory("pool", (container) => {
+				if (poolUsesCache) {
+					container.get("cache");
+				}
+				return pool;
+			})
+			.registerTransientFactory("db", () => pool)
+			.registerScopedFactory("cache", (container) => {
+				if (!poolUsesCache) {
+					container.get("db");
+				}
+				return consumer("cache");
+			})
+			.registerScopedFactory("page", (container) => {
+				container.get("cache");
+				return {};
+			})
+			.build();
+		const first = root.startScope();
+		first.get("pool");
+		await first[method]();
+		expect(log.splice(0)).toEqual(["pool", "cache"]);
+
+		poolUsesCache = false;
+		const second = root.startScope();
+		second.get("pool");
+		second.get("page");
+		await second[method]();
+
+		expect(log).toEqual(["cache", "pool"]);
+	});
+
 	it("keeps the declared order when a service returns a value of a transient", async () => {
 		const { log, consumer } = createPool();
 		const root = new ContainerBuilder()
