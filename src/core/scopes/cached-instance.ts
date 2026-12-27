@@ -290,13 +290,16 @@ export class CachedInstance {
 				// A lent value has no owner in its scope, so it stays with this
 				// creation. Each other value of the scope is an alias, also after
 				// the scope released it.
+				const known = sources.get(settled as object);
 				this._alias =
-					isAlias(settled, sources.get(settled as object)) ||
-					// One source can have released the value before another got it.
+					isAlias(settled, known) ||
+					// After the known source released the value, only a new owner counts.
 					dependencies.some(
 						([values, source]) =>
 							values.has(settled as object) &&
-							source.ownerOf(settled) !== null &&
+							(known
+								? source.owns(settled)
+								: source.ownerOf(settled) !== null) &&
 							!source.isLoan(settled, loans),
 					) ||
 					(alias && !(giver as HeldValues).isLoan(settled, loans));

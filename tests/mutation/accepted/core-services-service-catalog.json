@@ -432,7 +432,7 @@
 			"context": [
 				"resolvedValue(value: unknown, held: HeldValues): void {",
 				"if (!held.isLoan(value, this.runningCreation()?.loans)) {",
-				"(this.creating.at(-1) as Level).values.set(value, held);"
+				"this.note(value, held);"
 			],
 			"kind": "equivalent",
 			"reason": "The container calls resolvedValue() only while the creation stack has a level. Steps and transient creations join the stack only above another level, so the lowest level is always the creation of a cached value, and runningCreation() finds it."

@@ -1153,6 +1153,168 @@ describe("the owner of a scope value", () => {
 		});
 	});
 
+	describe("when a factory finds one object in several scopes", () => {
+		/** `run` is the factory of `db`. Returns the cleanups after the shutdown. */
+		const cleanupsWhen = async (
+			run: (scopes: {
+				owner: Owner;
+				receiver: Lookup;
+				take: () => unknown;
+			}) => unknown,
+		) => {
+			const free: unknown[] = [];
+			const value = { dispose: vi.fn(() => void free.push(value)) };
+			let scopes: Parameters<typeof run>[0] | undefined;
+			const container = new ContainerBuilder()
+				.declareScopeValue(Connection)
+				.declareScopeValue(Tenant)
+				.registerScopedFactory("pooled", () => value)
+				.registerScopedFactory("later", async () => value)
+				.registerSingletonFactory("db", () =>
+					run(scopes as Parameters<typeof run>[0]),
+				)
+				.build();
+			const start = (connection: unknown) =>
+				container.startScope({
+					values: { connection: connection as Resource, tenant: "a" },
+				});
+			scopes = {
+				owner: start(resource()),
+				receiver: start(value),
+				take: () => free.pop(),
+			};
+			expect(await container.get("db")).toBe(value);
+			await container.disposeAsync();
+			return value.dispose.mock.calls.length;
+		};
+		interface Owner {
+			get(key: "pooled" | "later"): unknown;
+			dispose(): void;
+			disposeAsync(): Promise<void>;
+		}
+
+		it("leaves it to the caller that still has it after another scope released it", async () => {
+			const cleanups = await cleanupsWhen(({ owner, receiver }) => {
+				owner.get("pooled");
+				owner.dispose();
+				return receiver.get("connection");
+			});
+
+			expect(cleanups).toBe(1);
+		});
+
+		it.each([
+			"the owner",
+			"the receiver",
+		])("owns it after a pool reused it, when it read %s first", async (first) => {
+			const cleanups = await cleanupsWhen(({ owner, receiver, take }) => {
+				if (first === "the owner") {
+					owner.get("pooled");
+					receiver.get("connection");
+				} else {
+					receiver.get("connection");
+					owner.get("pooled");
+				}
+				owner.dispose();
+				return take();
+			});
+
+			expect(cleanups).toBe(2);
+		});
+
+		// Each scope below has the object, but the scope `owner` cleans it up.
+		describe.each([
+			["fails", true],
+			["succeeds", false],
+		])("and a transient that reads one of them %s", (_name, fails) => {
+			type Scopes = { owner: Owner; other: Other; value: object };
+			type Read = (root: Root, scopes: Scopes) => void;
+			interface Other {
+				get(key: "foreign" | "foreignLater"): unknown;
+			}
+			interface Root {
+				startScope(options: { values: { connection: Resource } }): {
+					get(key: "connection" | "lentLater"): unknown;
+				};
+			}
+			const own: Read = (_root, { owner }) => void owner.get("pooled");
+			const lend =
+				(key: "connection" | "lentLater"): Read =>
+				(root, { value }) =>
+					void root
+						.startScope({ values: { connection: value as Resource } })
+						.get(key);
+			const foreign: Read = (_root, { other }) => void other.get("foreign");
+			const foreignLater: Read = (_root, { other }) =>
+				void other.get("foreignLater");
+			const lendAndEnd: Read = (root, scopes) => {
+				lend("connection")(root, scopes);
+				scopes.owner.dispose();
+			};
+
+			it.each<[string, Read, Read]>([
+				["the Promise of a scope that received it", own, lend("lentLater")],
+				["the Promise of a scope that aliases it", own, foreignLater],
+				["a scope that aliases it", own, foreign],
+				["the owner, after a scope that aliases it", foreign, own],
+				["a scope that received it, and ends the owner", own, lendAndEnd],
+			])("owns it after a pool reused it: %s", async (_case, first, inTransient) => {
+				const free: unknown[] = [];
+				const value = { dispose: vi.fn(() => void free.push(value)) };
+				let scopes: Scopes | undefined;
+				const container = new ContainerBuilder()
+					.declareScopeValue(Connection)
+					.registerScopedFactory("pooled", () => value)
+					.registerScopedFactory("lentLater", async (scope) => {
+						const lent = scope.get("connection");
+						await null;
+						return lent;
+					})
+					.registerScopedFactory("foreign", () => scopes?.owner.get("pooled"))
+					.registerScopedFactory("foreignLater", async () => {
+						const read = scopes?.owner.get("pooled");
+						await null;
+						return read;
+					})
+					.registerTransientFactory("attempt", (root) => {
+						inTransient(root as unknown as Root, scopes as Scopes);
+						if (fails) {
+							throw new Error("failed after the lookup");
+						}
+						return {};
+					})
+					.registerSingletonFactory("db", async (root) => {
+						first(root as unknown as Root, scopes as Scopes);
+						try {
+							root.get("attempt");
+						} catch {}
+						await new Promise((resolve) => setTimeout(resolve));
+						scopes?.owner.dispose();
+						return free.pop();
+					})
+					.build();
+				const start = () =>
+					container.startScope({ values: { connection: resource() } });
+				scopes = { owner: start(), other: start(), value };
+				expect(await container.get("db")).toBe(value);
+
+				await container.disposeAsync();
+
+				expect(value.dispose).toHaveBeenCalledTimes(2);
+			});
+		});
+
+		it("owns it after a pool reused it, when it came from a Promise", async () => {
+			const cleanups = await cleanupsWhen(async ({ owner, take }) => {
+				await owner.get("later");
+				await owner.disposeAsync();
+				return take();
+			});
+
+			expect(cleanups).toBe(2);
+		});
+	});
+
 	it("keeps the owner when it gets the lent value back through another singleton", async () => {
 		const values = [resource(), resource()];
 		const scopes: Lookup[] = [];

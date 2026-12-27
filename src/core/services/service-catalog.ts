@@ -417,20 +417,17 @@ export class ServiceCatalog {
 	}
 
 	/**
-	 * Notes that `held` has `value`. A scope that only received the value from
-	 * its caller never releases it, so it does not replace an owner that still
-	 * holds the value.
+	 * Notes that `held` has `value`. A scope can have a value that it does not
+	 * own and never releases. If a running creation knows the container that
+	 * owns the value, that container counts instead.
 	 */
 	private note(value: unknown, held: HeldValues): void {
-		const { values } = this.creating.at(-1) as Level;
-		const known = values.get(value);
-		if (
-			!known ||
-			known.ownerOf(value) === null ||
-			!this.scopeValues.some(({ observed }) => observed === held.ownerOf(value))
-		) {
-			values.set(value, held);
-		}
+		const owner = held.owns(value)
+			? held
+			: this.creating
+					.findLast(({ values }) => values.get(value)?.owns(value))
+					?.values.get(value);
+		(this.creating.at(-1) as Level).values.set(value, owner ?? held);
 	}
 
 	/**
