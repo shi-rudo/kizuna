@@ -1,5 +1,5 @@
 import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
-import { markdownUrl, siteUrl } from "./markdown";
+import { markdownUrl, siteUrl } from "./markdown.mjs";
 import { sidebar } from "./sidebar.mjs";
 
 const pages = new Set(sidebar.flatMap(({ items }) => items));

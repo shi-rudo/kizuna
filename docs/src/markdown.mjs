@@ -1,27 +1,34 @@
-/** A documentation page as it stands in src/content/docs. */
-export interface Page {
-	/** The path without the extension, for example "guides/scopes". */
-	id: string;
-	title: string;
-	description: string;
-	/** The text below the frontmatter. */
-	body: string;
-	/** An .mdx page can contain imports and components. */
-	mdx: boolean;
-}
+// This file is JavaScript, because the tests also load it. CI runs them without
+// the packages of the site, and the TypeScript settings of the site need those.
+
+/**
+ * A documentation page as it stands in src/content/docs.
+ *
+ * @typedef {object} Page
+ * @property {string} id The path without the extension, for example "guides/scopes".
+ * @property {string} title
+ * @property {string} description
+ * @property {string} body The text below the frontmatter.
+ * @property {boolean} mdx An .mdx page can contain imports and components.
+ */
 
 /** The address of the site with a slash at the end. */
 export const siteUrl = "https://shi-rudo.github.io/kizuna/";
 
-export const markdownUrl = (id: string): string => `${siteUrl}${id}.md`;
+/** @param {string} id */
+export const markdownUrl = (id) => `${siteUrl}${id}.md`;
 
 /**
  * Returns the page as Markdown without site-specific syntax. Code blocks stay
  * unchanged. An unknown component throws, so that no text gets lost unseen.
+ *
+ * @param {Page} page
  */
-export function toMarkdown(page: Page): string {
-	const lines: string[] = [];
-	let fence: string | undefined;
+export function toMarkdown(page) {
+	/** @type {string[]} */
+	const lines = [];
+	/** @type {string | undefined} */
+	let fence;
 	let beforeText = true;
 
 	for (const line of page.body.trim().split("\n")) {
@@ -62,21 +69,25 @@ export function toMarkdown(page: Page): string {
 	return `# ${page.title}\n\n> ${page.description}\n\n${lines.join("\n")}\n`;
 }
 
-/** Points the links between pages to the Markdown files. */
-const withMarkdownLinks = (line: string): string =>
+/**
+ * Points the links between pages to the Markdown files.
+ *
+ * @param {string} line
+ */
+const withMarkdownLinks = (line) =>
 	line.replace(
 		/\]\(\/kizuna\/([^)#]*?)\/?(#[^)]*)?\)/g,
-		(_link, id: string, hash = "") =>
+		(_link, id, hash = "") =>
 			`](${id ? markdownUrl(id) : siteUrl}${hash})`,
 	);
 
-interface Group {
-	label: string;
-	items: string[];
-}
-
-/** Returns llms.txt, the overview that https://llmstxt.org describes. */
-export function toLlmsTxt(groups: Group[], pages: Page[]): string {
+/**
+ * Returns llms.txt, the overview that https://llmstxt.org describes.
+ *
+ * @param {{ label: string, items: string[] }[]} groups
+ * @param {Page[]} pages
+ */
+export function toLlmsTxt(groups, pages) {
 	const byId = new Map(pages.map((page) => [page.id, page]));
 	const sections = groups.map(({ label, items }) => {
 		const links = items.map((id) => {

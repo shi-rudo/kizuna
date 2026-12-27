@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { type Page, toLlmsTxt, toMarkdown } from "../docs/src/markdown";
+import { type Page, toLlmsTxt, toMarkdown } from "../docs/src/markdown.mjs";
 import { sidebar } from "../docs/src/sidebar.mjs";
 
 const root = fileURLToPath(

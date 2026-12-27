@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { documentationPages } from "../documentation-pages";
-import { toLlmsTxt } from "../markdown";
+import { toLlmsTxt } from "../markdown.mjs";
 import { sidebar } from "../sidebar.mjs";
 
 export const GET: APIRoute = async () =>

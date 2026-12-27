@@ -1,5 +1,5 @@
 import { getCollection } from "astro:content";
-import type { Page } from "./markdown";
+import type { Page } from "./markdown.mjs";
 
 /** Returns all pages except the start page, which only links to them. */
 export async function documentationPages(): Promise<Page[]> {

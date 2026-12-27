@@ -1,6 +1,6 @@
 import type { APIRoute, GetStaticPaths } from "astro";
 import { documentationPages } from "../documentation-pages";
-import { type Page, toMarkdown } from "../markdown";
+import { type Page, toMarkdown } from "../markdown.mjs";
 
 export const getStaticPaths = (async () =>
 	(await documentationPages()).map((page) => ({
