@@ -10,8 +10,8 @@ The automated publication target is npm only.
 - Release candidate versions such as `1.0.0-rc.8` use the npm `rc` dist-tag.
 - Stable versions such as `1.0.0` use the npm `latest` dist-tag.
 - JSR is not an automated publication target. `jsr.json` keeps the same version
-  as `package.json`, but the workflow does not publish or check a remote JSR
-  package.
+  as `package.json`, but the release workflow does not publish or check a remote
+  JSR package. After a stable release, [publish it to JSR](#publish-to-jsr).
 
 After the release step, the workflow compares these values:
 
@@ -111,6 +111,16 @@ a failed registry check makes the workflow fail.
 
 The `pnpm release` command is for the trusted GitHub workflow. It requests npm
 provenance and is not the local emergency command.
+
+## Publish to JSR
+
+Do this after the npm version is available. A published version cannot be changed.
+
+1. Run `deno publish --dry-run`. It checks the types and lists the files.
+2. Start the `JSR` workflow on `main`: `gh workflow run jsr.yml --ref main`.
+3. Check the version on [jsr.io](https://jsr.io/@shirudo/kizuna).
+
+JSR trusts the linked GitHub repository, so the workflow needs no token.
 
 ## Emergency publication
 

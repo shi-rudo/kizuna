@@ -90,7 +90,7 @@ export class ServiceWrapper implements InstanceSource<ServiceResolver> {
 		dependencies: string[],
 		injects = false,
 		// The declared keys are known edges, so their lookups drop no plan.
-		observed = new Set<DependencyRef>(dependencies),
+		observed: Set<DependencyRef> = new Set(dependencies),
 	) {
 		this.observed = observed;
 		this._name = name;
