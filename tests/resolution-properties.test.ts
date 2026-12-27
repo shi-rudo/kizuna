@@ -348,7 +348,7 @@ describe("cached and transient Promises in random graphs", () => {
 		await fc.assert(
 			fc.asyncProperty(
 				// A transient alias gives a shared Promise the treatment of its
-				// own, which the README states as a limit.
+				// own, which the documentation states as a limit.
 				graphArbitrary(["object", "resolve", "reject", "pending", "throw"]),
 				fc.array(
 					fc.oneof(

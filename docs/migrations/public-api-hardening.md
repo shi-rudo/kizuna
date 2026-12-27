@@ -189,7 +189,7 @@ if (error instanceof ServiceNotRegisteredError) {
 }
 ```
 
-The README lists every class, code, and field under Error Contracts.
+The page [Errors](https://shi-rudo.github.io/kizuna/reference/errors/) lists every class, code, and field.
 
 These details changed:
 

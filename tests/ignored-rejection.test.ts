@@ -6,7 +6,7 @@ import { unhandledRejectionsOf } from "./support/unhandled-rejections";
 const failure = new Error("unavailable");
 const failing = () => Promise.reject(failure);
 
-/** The README states that an ignored rejection stays visible to the runtime. */
+/** The Factories guide states that an ignored rejection stays visible to the runtime. */
 describe("an ignored rejection of a cached factory Promise", () => {
 	it("stays unhandled for a singleton", async () => {
 		const container = new ContainerBuilder()
