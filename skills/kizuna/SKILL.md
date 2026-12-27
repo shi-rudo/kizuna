@@ -30,7 +30,12 @@ sources:
   - "shi-rudo/kizuna:src/core/scopes/borrowed-singleton.ts"
   - "shi-rudo/kizuna:src/core/services/service-wrapper.ts"
   - "shi-rudo/kizuna:src/core/services/async-dispose.ts"
-  - "shi-rudo/kizuna:README.md"
+  - "shi-rudo/kizuna:docs/src/content/docs/guides/service-registration.md"
+  - "shi-rudo/kizuna:docs/src/content/docs/guides/factories.md"
+  - "shi-rudo/kizuna:docs/src/content/docs/guides/scopes.md"
+  - "shi-rudo/kizuna:docs/src/content/docs/guides/disposal.md"
+  - "shi-rudo/kizuna:docs/src/content/docs/guides/validation.md"
+  - "shi-rudo/kizuna:docs/src/content/docs/reference/api.md"
 ---
 
 # Kizuna — Dependency Injection

@@ -11,9 +11,12 @@ const skill = readFileSync(
 
 describe("the shutdown recipes", () => {
 	it("drains before it disposes the root, and closes no socket then", () => {
-		const readme = readFileSync(join(repositoryRoot, "README.md"), "utf8");
+		const page = readFileSync(
+			join(repositoryRoot, "docs/src/content/docs/guides/scopes.md"),
+			"utf8",
+		);
 		const recipes = [
-			...`${readme}${skill}`.matchAll(/```typescript\s*\n([\s\S]*?)```/g),
+			...`${page}${skill}`.matchAll(/```typescript\s*\n([\s\S]*?)```/g),
 		]
 			.map((match) => match[1] ?? "")
 			.filter((block) => /server\.close\(|fastify\.close\(/.test(block));
@@ -31,7 +34,6 @@ describe("the shutdown recipes", () => {
 	// the deadline. tests/integration/graceful-shutdown.test.ts shows the effect.
 	it("ends the reuse of open connections before it closes the Express server", () => {
 		const files = [
-			"README.md",
 			"docs/src/content/docs/guides/scopes.md",
 			"skills/kizuna/references/scoping-and-middleware.md",
 		];

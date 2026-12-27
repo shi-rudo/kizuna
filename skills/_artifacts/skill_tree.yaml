@@ -40,7 +40,12 @@ skills:
       - 'shi-rudo/kizuna:docs/concurrency-patterns.md'
       - 'shi-rudo/kizuna:docs/adr/003-unified-container-api.md'
       - 'shi-rudo/kizuna:docs/adr/007-fail-fast-error-handling.md'
-      - 'shi-rudo/kizuna:README.md'
+      - 'shi-rudo/kizuna:docs/src/content/docs/guides/service-registration.md'
+      - 'shi-rudo/kizuna:docs/src/content/docs/guides/factories.md'
+      - 'shi-rudo/kizuna:docs/src/content/docs/guides/scopes.md'
+      - 'shi-rudo/kizuna:docs/src/content/docs/guides/disposal.md'
+      - 'shi-rudo/kizuna:docs/src/content/docs/guides/validation.md'
+      - 'shi-rudo/kizuna:docs/src/content/docs/reference/api.md'
     subsystems: []
     references:
       - 'references/registration-patterns.md'
