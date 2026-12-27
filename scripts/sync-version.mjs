@@ -28,15 +28,19 @@ if (!skillVersion.test(skillSource)) {
 	throw new Error("skills/kizuna/SKILL.md must contain a library_version.");
 }
 
+// Replaces only the version, so that the file keeps its format. JSON.stringify()
+// writes each array entry on its own line, which the format check rejects.
 if (jsrJson.version !== packageJson.version) {
-	const indent = jsrSource.match(/^[\t ]+(?=")/m)?.[0] ?? "\t";
-	jsrJson.version = packageJson.version;
-
-	await writeFile(
-		jsrPath,
-		`${JSON.stringify(jsrJson, null, indent)}\n`,
-		"utf8",
+	const syncedJsr = jsrSource.replace(
+		/^([\t ]*"version":\s*)"[^"]*"/m,
+		(_match, name) => `${name}${JSON.stringify(packageJson.version)}`,
 	);
+
+	if (JSON.parse(syncedJsr).version !== packageJson.version) {
+		throw new Error("jsr.json must contain a version on its own line.");
+	}
+
+	await writeFile(jsrPath, syncedJsr, "utf8");
 }
 
 const syncedSkill = skillSource.replace(

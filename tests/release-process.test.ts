@@ -91,6 +91,22 @@ describe("Release process", () => {
 		expect(pkg.version).toMatch(/-rc\.(0|[1-9]\d*)$/);
 	});
 
+	// The release pull request and `pnpm release` check the format of jsr.json.
+	it("changes only the version in jsr.json", () => {
+		const jsr = readText("../jsr.json");
+		const { version } = JSON.parse(jsr);
+
+		withVersionRoot((root) => {
+			writeFileSync(join(root, "jsr.json"), jsr);
+			writeFileSync(join(root, skillPath), readText(`../${skillPath}`));
+			syncVersion(root);
+
+			expect(readFileSync(join(root, "jsr.json"), "utf8")).toBe(
+				jsr.replace(`"version": "${version}"`, '"version": "2.3.0"'),
+			);
+		});
+	});
+
 	it("provides explicit version and release commands", () => {
 		const pkg = readJson("../package.json");
 
