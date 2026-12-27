@@ -1,7 +1,7 @@
 # Release process
 
 Kizuna uses Changesets for Semantic Versioning and changelog entries.
-The current release channel is `rc`.
+The current release channel is `latest`, for stable versions.
 
 ## Publication targets
 
@@ -143,14 +143,12 @@ npm view @shirudo/kizuna dist-tags
 For a stable version, replace `--tag rc` with `--tag latest`. Never publish a
 different version from the one in `package.json` and `jsr.json`.
 
-## Finish the release candidate phase
+## Release candidates
 
-Do not exit prerelease mode for a normal release candidate. When Kizuna is
-ready for stable `1.0.0`, run these commands on a dedicated release change:
+To start a release candidate phase, run `pnpm changeset pre enter rc` in a pull
+request. Each release pull request then prepares the next `rc` version.
 
-```bash
-pnpm changeset pre exit
-pnpm version-packages
-```
-
-Review the generated version and changelog before you commit them.
+To finish the phase, run `pnpm changeset pre exit` in a pull request. Do not do
+this for a normal release candidate. After the merge, the workflow changes the
+release pull request to the stable version. Review that version and the changelog
+before you merge the release pull request.

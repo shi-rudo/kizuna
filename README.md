@@ -1,12 +1,14 @@
 <h1><img src="https://raw.githubusercontent.com/shi-rudo/kizuna/main/docs/src/assets/logo-on-blue.svg" alt="Kizuna" width="269" height="80"></h1>
 
-> **Release Candidate**
-> Kizuna is a pre-1.0 release candidate. Each pull request runs these
-> [checks](https://github.com/shi-rudo/kizuna/blob/main/tests/README.md). They do not
-> certify an application for production use.
-
 Kizuna is a dependency injection container for TypeScript and JavaScript. Its
 builder infers service keys and values across the registration chain.
+
+Read the [documentation](https://shi-rudo.github.io/kizuna/) for guides, concepts,
+and the API reference.
+
+Each pull request runs these
+[checks](https://github.com/shi-rudo/kizuna/blob/main/tests/README.md). They do not
+certify an application for production use.
 
 ## ✨ Features
 
@@ -25,9 +27,6 @@ builder infers service keys and values across the registration chain.
 ```bash
 npm install @shirudo/kizuna
 ```
-
-Version 1.0 is not released yet. Until then, install the release candidate with
-`npm install @shirudo/kizuna@rc`.
 
 TypeScript projects must use TypeScript 5.2 or newer, the first version with `Symbol.dispose` and `using`. Kizuna declares this range as a peer dependency. Its declarations check without `skipLibCheck` from that version on, when `lib` includes `esnext`, or `es2022` and `esnext.disposable`. ES module and CommonJS projects can use `module: "node16"`, `"node18"`, `"node20"`, or `"nodenext"`, if their TypeScript version knows the value.
 

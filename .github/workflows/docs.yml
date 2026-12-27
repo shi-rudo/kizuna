@@ -3,11 +3,14 @@ name: Docs
 # Builds the documentation site in docs/. A pull request only builds it, which
 # also checks the internal links.
 #
-# The site goes live with version 1.0. Until then, nothing deploys it on its
-# own: only a run started by hand on main publishes it to GitHub Pages.
+# A push to main that changes the site publishes it to GitHub Pages. A run
+# started by hand on main does the same.
 
 on:
   pull_request:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/docs.yml']
+  push:
     branches: [main]
     paths: ['docs/**', '.github/workflows/docs.yml']
   workflow_dispatch:
@@ -30,7 +33,7 @@ jobs:
           node-version: 24.x
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
 
