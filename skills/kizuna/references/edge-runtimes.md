@@ -125,7 +125,7 @@ graph edges.
 
 - **Code-splitting per service** — kizuna does not provide `registerSingletonAsyncFactory` or similar. If service A is heavy and only used on one route, route-level splitting (Workers' multiple `fetch` handlers, Vercel's per-route Edge Functions) is the right primitive.
 - **Cross-isolate state sharing** — singletons are per-isolate. Use Durable Objects, KV, or the platform's primitives for shared state.
-- **Connection pooling** — register the platform's binding (e.g. `env.DB`, `env.KV`) as a singleton; kizuna does not wrap it.
+- **Connection pooling** — kizuna does not wrap the platform's binding (e.g. `env.DB`, `env.KV`). Read it with `import { env } from 'cloudflare:workers'` in a factory, or pass the `env` of the handler to the scope as a [declared scope value](scoping-and-middleware.md).
 
 ## See also
 
