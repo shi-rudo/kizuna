@@ -366,6 +366,11 @@ the holder, or keep the object inside their own value. A factory such as
 the bare pool again, so that registration owns the pool and closes it. In that
 case, register the object once as a singleton and depend on its key, as above.
 
+Kizuna does not look into an object. If a factory reads a value of another scope from a
+property, for example `scope.get('repository').connection`, it gets an object without a
+known owner. If a singleton or scoped factory returns that object, two registrations
+clean it up. Resolve the value with its own key instead: `scope.get('connection')`.
+
 A factory in the container form receives a container. A scoped or transient
 factory receives the container or scope that resolves the service. A singleton
 factory receives the singleton resolver of the root container. It receives the
@@ -1441,6 +1446,12 @@ already registered throws a `RegistrationConflictError`, as in one chain. If
 the module is not a function or does not return the builder that it received,
 `include()` throws an `InvalidModuleError`. The registrations that a module
 made before an error stay on the builder, so do not build it after the error.
+
+Split a large container into modules. In one chain of calls, TypeScript works with the
+types of all earlier registrations at each call. With TypeScript 5.2 to 7.0, a chain of
+400 services needed about 4 seconds to compile, and eight modules of 50 services needed
+less than one second. With 600 services in one chain, the compilers before TypeScript 7
+stopped with a crash. We recommend modules from about 200 services on.
 
 Annotate the builder parameter of each module, as the examples do. Without the
 annotation, for example `.include((b) => b.register...)`, the compile time can

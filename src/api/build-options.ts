@@ -30,7 +30,7 @@ export interface DiagnosticsOptions {
 	 * dependencies. `debug` also delivers build, scope, disposal, and creation
 	 * events.
 	 */
-	readonly level?: DiagnosticLevel;
+	readonly level?: DiagnosticLevel | undefined;
 	/**
 	 * Receives an error that `listener` throws, or the rejection of a Promise
 	 * that it returns, with the event. Kizuna completes its own operation
@@ -41,7 +41,7 @@ export interface DiagnosticsOptions {
 	 * services from the container here. Kizuna also calls it as a method of
 	 * this options object.
 	 */
-	readonly onListenerError?: DiagnosticListenerErrorHandler;
+	readonly onListenerError?: DiagnosticListenerErrorHandler | undefined;
 }
 
 /** Without a limit, `disposeAsync()` starts every async cleanup at once. */
@@ -53,16 +53,16 @@ export interface ContainerBuildOptions {
 	 * `eager` rejects invalid graphs during `build()`. `deferred` skips static
 	 * graph validation. Actual lookup failures then occur during resolution.
 	 */
-	readonly validation?: ValidationMode;
+	readonly validation?: ValidationMode | undefined;
 	/** Reports diagnostic events to a listener. Without it, Kizuna reports nothing. */
-	readonly diagnostics?: DiagnosticsOptions;
+	readonly diagnostics?: DiagnosticsOptions | undefined;
 	/**
 	 * The most async cleanups that `disposeAsync()` runs at once, also in the
 	 * scopes of this container. A positive integer. Without it, every cleanup
 	 * starts at once. A dependency still starts its cleanup only after its
 	 * consumers.
 	 */
-	readonly maxAsyncDisposalConcurrency?: number;
+	readonly maxAsyncDisposalConcurrency?: number | undefined;
 	/**
 	 * `reject` (the default) makes the root container throw a
 	 * `ScopeRequiredError` when it resolves a scoped service, also through a
@@ -70,7 +70,7 @@ export interface ContainerBuildOptions {
 	 * value of each scoped service until the root is disposed, shared by every
 	 * caller of the root.
 	 */
-	readonly rootScopedServices?: RootScopedServices;
+	readonly rootScopedServices?: RootScopedServices | undefined;
 }
 
 const buildOptions: readonly (keyof ContainerBuildOptions)[] = [

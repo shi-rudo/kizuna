@@ -191,6 +191,11 @@ the holder, or keep the object inside their own value. A factory such as
 the bare pool again, so that registration owns the pool and closes it. In that
 case, register the object once as a singleton and depend on its key, as above.
 
+Kizuna does not look into an object. If a factory reads a value of another scope from a
+property, for example `scope.get('repository').connection`, it gets an object without a
+known owner. If a singleton or scoped factory returns that object, two registrations
+clean it up. Resolve the value with its own key instead: `scope.get('connection')`.
+
 ## The container that a factory receives
 
 A factory in the container form receives a container. A scoped or transient

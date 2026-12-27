@@ -103,7 +103,7 @@ export interface NoDeclaredScopeValues {
 
 /** The options of a scope in a container without declared scope values. */
 export interface BaseScopeOptions {
-	readonly values?: NoDeclaredScopeValues;
+	readonly values?: NoDeclaredScopeValues | undefined;
 }
 
 /**

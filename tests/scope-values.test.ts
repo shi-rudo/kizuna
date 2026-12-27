@@ -987,6 +987,71 @@ describe("the owner of a scope value", () => {
 		expect(connection[Symbol.asyncDispose]).toHaveBeenCalledTimes(1);
 	});
 
+	describe("when a transient fails after it read a value of another scope", () => {
+		// The factory of `db` catches the error and uses what the transient left.
+		const cleanupsAfter = async (
+			fail: (caller: Lookup, root: Lookup & Starter) => () => unknown,
+			nested = false,
+		) => {
+			const connection = resource();
+			let caller: Lookup | undefined;
+			let left: (() => unknown) | undefined;
+			const container = withAliases()
+				.registerTransientFactory("broken", (root) => {
+					left = fail(caller as Lookup, root as never);
+					throw new Error("failed after the lookup");
+				})
+				.registerTransientFactory("outer", (root) => root.get("broken"))
+				.registerSingletonFactory("db", (root) => {
+					expect(() => root.get(nested ? "outer" : "broken")).toThrow();
+					return (left as () => unknown)();
+				})
+				.build();
+			caller = container.startScope({ values: { connection } });
+			await container.get("db");
+			await container.disposeAsync();
+			return connection[Symbol.asyncDispose].mock.calls.length;
+		};
+		interface Starter {
+			startScope(options: { values: { connection: unknown } }): Lookup;
+		}
+
+		it.each([
+			false,
+			true,
+		])("leaves the value to its caller (nested: %s)", async (nested) => {
+			const cleanups = await cleanupsAfter((caller) => {
+				const value = caller.get("connection");
+				return () => value;
+			}, nested);
+
+			expect(cleanups).toBe(0);
+		});
+
+		it.each([
+			"connection",
+			"async",
+		] as const)("leaves the value to its caller when the transient also lent it, through %s", async (key) => {
+			const cleanups = await cleanupsAfter((caller, root) => {
+				const connection = caller.get("connection");
+				const scope = root.startScope({ values: { connection } });
+				return () => scope.get(key);
+			});
+
+			expect(cleanups).toBe(0);
+		});
+
+		it("leaves the value to its caller when the factory lends it afterwards", async () => {
+			const cleanups = await cleanupsAfter((caller, root) => {
+				const connection = caller.get("connection");
+				return () =>
+					root.startScope({ values: { connection } }).get("connection");
+			});
+
+			expect(cleanups).toBe(0);
+		});
+	});
+
 	it("keeps the owner when it gets the lent value back through another singleton", async () => {
 		const values = [resource(), resource()];
 		const scopes: Lookup[] = [];
