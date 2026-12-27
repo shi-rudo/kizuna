@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+### Patch Changes
+
+- bae556a: Clean up a service before the owner of an object that the service got from a transient registration, if the owner already holds the object.
+
 ## 1.0.1
 
 ### Patch Changes
