@@ -155,21 +155,22 @@ describe.each([
 		const root = new ContainerBuilder()
 			.registerSingletonFactory("pool", () => pool)
 			.registerTransientFactory("db", () => pool)
-			.registerTransientFactory("unit", (container) => container.get("db"))
-			.registerSingletonFactory("consumer", (container) => ({
-				...consumer("consumer"),
-				use: () => container.get("unit"),
-			}))
-			.registerSingletonFactory("user", ["unit"], () => consumer("user"))
+			.registerSingletonFactory(
+				"consumer",
+				(container) => ({
+					...consumer("consumer"),
+					use: () => container.get("db"),
+				}),
+				"db",
+			)
 			.build();
 		const { use } = root.get("consumer");
 		root.get("pool");
-		root.get("user");
 		use();
 
 		await root[method]();
 
-		expect(log.indexOf("user")).toBeLessThan(log.indexOf("pool"));
+		expect(log).toEqual(["consumer", "pool"]);
 	});
 
 	it("keeps the order of a scope when another scope looked up in the opposite direction", async () => {

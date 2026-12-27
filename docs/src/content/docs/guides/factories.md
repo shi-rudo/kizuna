@@ -158,7 +158,8 @@ Kizuna cleans up a service that uses an alias before it cleans up the owner of t
 value. The same applies to a service that gets the shared object from a transient
 registration, if the owner already holds the object at that time.
 
-Kizuna does not know the owner in these cases:
+If the transient factory does not look up the key of the owner, Kizuna does not know the
+owner in these cases:
 
 - The owner receives the object only after the transient registration returned it. This
   depends on which service the application resolves first.

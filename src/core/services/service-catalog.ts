@@ -15,7 +15,7 @@ type CollectStep = (level: Level) => void;
 
 /** What one running creation, or one resolution step inside it, resolved so far. */
 interface Level {
-	/** The resolved keys, and the owner of an aliased value. */
+	/** The resolved keys, and the owners of an aliased value and of transient values. */
 	readonly keys: Set<DependencyRef>;
 	/** Each value with the held values of the container that resolved it. */
 	readonly values: Map<unknown, HeldValues>;

@@ -7,7 +7,8 @@ creation of a value resolved, and sync disposal disposes the value that was
 created last first inside a layer. See the revision below. Revised on
 2026-12-16: a transient factory that receives the container records its
 lookups for the transient registration, also outside a cached creation. Revised
-on 2026-12-24: an alias has an edge to the key that owns its value.
+on 2026-12-24: an alias has an edge to the key that owns its value. Revised on
+2026-12-27: a transient that returns an object with an owner has this edge too.
 
 ## Context
 
@@ -56,7 +57,7 @@ outside a cached creation, so a consumer that declares the transient key and
 looks the value up later is cleaned before them. A transient that such a
 transient resolves records its own keys, and the outer one records the key of
 the inner one; a transient that receives its declared dependencies records
-nothing, so its lookups during its creation count for the transient or the
+no lookup, so its lookups during its creation count for the transient or the
 creation around it. The edge is
 the same for every value of the registration, so a lookup in one scope also
 orders the services of other scopes.
@@ -124,8 +125,12 @@ transient value with its user. A tested version made a scope with three transien
 factories about 45 % slower. Its notes also outlived failed creations and closed
 scopes, so an object from a pool could add a false edge that displaced a true
 one. A transient Promise gets no edge to the owner of its settled value: a
-handler on the Promise would hide a rejection that nobody handles (revised on
-2026-12-27).
+handler on the Promise would hide a rejection that nobody handles.
+
+Such an edge has the same limits as a lookup of the owner by the transient
+factory. If it closes a cycle with an observed edge of another transient, the
+plan keeps the edge of the registration that comes first. Declared edges always
+win (revised on 2026-12-27).
 
 The plan uses declared and observed edges. Independent services stay parallel
 in `disposeAsync()`, and only real dependencies wait. Declared edges come
