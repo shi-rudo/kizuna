@@ -286,14 +286,13 @@ type MergedRegistry<
 			Omit<TModule, Extract<keyof TAbove, string | number>> &
 			UnionToIntersection<WidenedEntry<TAbove, TModule, TWidened>>;
 
-type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
-
 /**
- * A key in a key array. Any string fits, so a missing key fails with the
- * message of `RegisteredAbove` instead of an overload that does not fit. The
- * parameter adds an array of the registered keys, which gives completions.
+ * A key array infers any string, so a missing key fails with the message of
+ * `RegisteredAbove` instead of an overload that does not fit. Its parameter adds
+ * an array of these keys, which gives completions. As the constraint of the
+ * inferred array, this union is too complex for TypeScript above 315 keys.
  */
-type NamedKey<TRegistry> = FactoryDependencyKey<TRegistry> | (string & {});
+type FactoryDependencyKey<TRegistry> = Extract<keyof TRegistry, string>;
 
 /**
  * Adds each key that no registration above has as a required property of the
@@ -785,7 +784,7 @@ export class ContainerBuilder<
 	 */
 	registerSingletonFactory<
 		K extends string,
-		const TKeys extends readonly NamedKey<TRegistry>[],
+		const TKeys extends readonly string[],
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
@@ -836,7 +835,7 @@ export class ContainerBuilder<
 	 */
 	registerScopedFactory<
 		K extends string,
-		const TKeys extends readonly NamedKey<TRegistry>[],
+		const TKeys extends readonly string[],
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
@@ -887,7 +886,7 @@ export class ContainerBuilder<
 	 */
 	registerTransientFactory<
 		K extends string,
-		const TKeys extends readonly NamedKey<TRegistry>[],
+		const TKeys extends readonly string[],
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
@@ -1029,7 +1028,7 @@ export class ContainerBuilder<
 	 */
 	addSingletonFactory<
 		K extends string,
-		const TKeys extends readonly NamedKey<TRegistry>[],
+		const TKeys extends readonly string[],
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
@@ -1082,11 +1081,7 @@ export class ContainerBuilder<
 	 * @param factory - Factory function that receives the values in key order
 	 * @returns This builder, not a copy, with the updated registry type
 	 */
-	addScopedFactory<
-		K extends string,
-		const TKeys extends readonly NamedKey<TRegistry>[],
-		T,
-	>(
+	addScopedFactory<K extends string, const TKeys extends readonly string[], T>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
 		dependencies: TKeys | readonly FactoryDependencyKey<TRegistry>[],
 		factory: InjectedFactory<TRegistry, TKeys, T>,
@@ -1139,7 +1134,7 @@ export class ContainerBuilder<
 	 */
 	addTransientFactory<
 		K extends string,
-		const TKeys extends readonly NamedKey<TRegistry>[],
+		const TKeys extends readonly string[],
 		T,
 	>(
 		key: LiteralServiceKey<K> & RegisteredAbove<TRegistry, TKeys>,
