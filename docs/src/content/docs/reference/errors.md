@@ -4,8 +4,9 @@ description: All error classes with their codes, their fields, and the situation
 ---
 
 Each error that Kizuna throws has an exported class, with one exception: an
-argument of the wrong type, such as a `signal` that is not an `AbortSignal`, can give
-a plain `TypeError`. Each class has a literal `code` and the fields that a caller
+argument of the wrong type can give a plain `TypeError`. Examples are a `signal` that
+is not an `AbortSignal`, or an unknown option of `startScope()` or `disposeAsync()`.
+Each class has a literal `code` and the fields that a caller
 needs. Check `instanceof` or `code`. Do not parse the message, because the message
 text can change.
 
@@ -13,23 +14,24 @@ text can change.
 
 | Class and `code` | Thrown when | Fields |
 | --- | --- | --- |
-| `ServiceNotRegisteredError`<br>`SERVICE_NOT_REGISTERED` | `get()` or `getAll()` receives a key without a registration | `key` |
-| `RegistrationKindError`<br>`REGISTRATION_KIND_MISMATCH` | `get()` receives an `add*()` key, or `getAll()` receives a `register*()` key | `key`, `registrationKind` |
-| `ServiceResolutionError`<br>`SERVICE_RESOLUTION_FAILED` | A factory, a constructor, or a dependency fails during resolution | `key`, `cause` |
-| `CircularDependencyError`<br>`CIRCULAR_DEPENDENCY` | Resolution enters a key that it is already resolving | `chain` |
-| `CaptiveDependencyError`<br>`CAPTIVE_DEPENDENCY` | A singleton resolves a scoped service through its resolver | `chain` |
-| `ScopeRequiredError`<br>`SCOPE_REQUIRED` | The root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'` | `chain` |
+| `ServiceNotRegisteredError`<br>`SERVICE_NOT_REGISTERED` | `get()` or `getAll()` receives a key without a registration | `serviceKey` |
+| `RegistrationKindError`<br>`REGISTRATION_KIND_MISMATCH` | `get()` receives an `add*()` key, or `getAll()` receives a `register*()` key | `serviceKey`, `registrationKind` |
+| `ServiceResolutionError`<br>`SERVICE_RESOLUTION_FAILED` | A factory, a constructor, or a dependency fails during resolution | `serviceKey`, `cause` |
+| `CircularDependencyError`<br>`CIRCULAR_DEPENDENCY` | Resolution enters a key that it is already resolving | `path` |
+| `CaptiveDependencyError`<br>`CAPTIVE_DEPENDENCY` | A singleton resolves a scoped service through its resolver | `path` |
+| `ScopeRequiredError`<br>`SCOPE_REQUIRED` | The root container resolves a scoped service, also through a transient service or `getAll()`, and the build option `rootScopedServices` is `'reject'`. For a declared scope value, also with `'allow'` | `path` |
 | `ContainerDisposedError`<br>`CONTAINER_DISPOSED` | Code uses a container or scope after its disposal started | none |
 | `DisposalError`<br>`DISPOSAL_FAILED` | One or more cleanup operations fail | `errors`, `failures` |
 | `DisposalInProgressError`<br>`DISPOSAL_IN_PROGRESS` | `dispose()` runs while `disposeAsync()` of the same container still cleans up | none |
 | `ContainerValidationError`<br>`CONTAINER_VALIDATION_FAILED` | `build()` finds an invalid graph | `issues` |
-| `RegistrationConflictError`<br>`REGISTRATION_CONFLICT` | A registration reuses a key | `key`, `existingKind`, `requestedKind` |
+| `RegistrationConflictError`<br>`REGISTRATION_CONFLICT` | A registration reuses a key | `serviceKey`, `existingKind`, `requestedKind` |
 | `BuilderAlreadyBuiltError`<br>`BUILDER_ALREADY_BUILT` | Code registers a service or calls `build()` again after `build()` | none |
-| `InvalidServiceKeyError`<br>`INVALID_SERVICE_KEY` | A registration, dependency, or resolution key is not a valid string. Extends `TypeError` | `key` |
-| `InvalidBuildOptionsError`<br>`INVALID_BUILD_OPTIONS` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `maxAsyncDisposalConcurrency` that is not a positive integer<br>- a `diagnostics.listener` or `diagnostics.onListenerError` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` | `option`, `value` |
-| `InvalidRegistrationError`<br>`INVALID_REGISTRATION` | A factory registration has no factory function, or a constructor registration has no class. Or the dependency keys of a class are not in one array, or a call has more arguments after its key array than the factory. Extends `TypeError` | `key` |
+| `InvalidServiceKeyError`<br>`INVALID_SERVICE_KEY` | A registration, dependency, or resolution key is not a valid string. Extends `TypeError` | `serviceKey` |
+| `InvalidBuildOptionsError`<br>`INVALID_BUILD_OPTIONS` | `build()` receives invalid options:<br>- options or a `diagnostics` option that is not a plain object<br>- an option that does not exist<br>- a `null` value<br>- an unsupported `validation` mode, `rootScopedServices` value, or `diagnostics.level`<br>- a `maxAsyncDisposalConcurrency` that is not a positive integer<br>- a `diagnostics.listener` or `diagnostics.onListenerError` that is not a function<br>`option` is the path, or `options` for the object itself. Extends `TypeError` | `option`, `value` |
+| `InvalidRegistrationError`<br>`INVALID_REGISTRATION` | A factory registration has no factory function, or a constructor registration has no class. Or the dependency keys of a class are not in one array, or a call has more arguments after its key array than the factory. Extends `TypeError` | `serviceKey` |
+| `InvalidScopeValuesError`<br>`INVALID_SCOPE_VALUES` | `startScope()` or `runInScope()` receives no value for a declared key, a key that is not declared, a Promise or another thenable, or `values` that are not an object. Extends `TypeError` | `missing`, `unknown`, `thenable` |
 | `InvalidModuleError`<br>`INVALID_MODULE` | `include()` receives a module that is not a function, or a module that does not return the builder that it received. Extends `TypeError` | none |
-| `SingletonBorrowError`<br>`SINGLETON_BORROW_FAILED` | `borrowSingletonFrom()` cannot borrow the singleton | `key`, `reason` |
+| `SingletonBorrowError`<br>`SINGLETON_BORROW_FAILED` | `borrowSingletonFrom()` cannot borrow the singleton | `serviceKey`, `reason` |
 
 `registrationKind`, `existingKind`, and `requestedKind` have the type
 `RegistrationKind` (`'single' | 'multi'`). `reason` has the type
@@ -37,19 +39,31 @@ text can change.
 `SOURCE_IS_SCOPE`, `MULTI_REGISTRATION`, `NOT_REGISTERED`, `NOT_SINGLETON`, or
 `NOT_OWNED`.
 
+## Validation issues
+
+`validate()` returns the issues, and a `ContainerValidationError` holds them in `issues`.
+Each issue has a `code`:
+
+| Code | When it occurs |
+| --- | --- |
+| `MISSING_DEPENDENCY` | A registration declares a dependency key that has no registration |
+| `CAPTIVE_DEPENDENCY` | A singleton reaches a scoped service through its declared dependencies |
+| `CIRCULAR_DEPENDENCY` | Declared dependencies form a cycle |
+| `DISPOSED_REGISTRATION` | `validate()` runs on a builder whose container is already disposed |
+
 ## The cause of a failed resolution
 
 A `ServiceResolutionError` holds the original error as its `cause`. When a
 dependency fails, the `cause` of the requested key is the error of that
-dependency. Kizuna does not wrap a `CaptiveDependencyError` or a
-`ScopeRequiredError` in a `ServiceResolutionError`:
+dependency. Kizuna does not wrap a `CaptiveDependencyError`, a
+`CircularDependencyError`, or a `ScopeRequiredError` in a `ServiceResolutionError`:
 
 ```typescript
 try {
   scope.get('userService');
 } catch (error) {
   if (error instanceof ServiceResolutionError) {
-    console.error(`Could not create ${error.key}`, error.cause);
+    console.error(`Could not create ${error.serviceKey}`, error.cause);
   }
 }
 ```

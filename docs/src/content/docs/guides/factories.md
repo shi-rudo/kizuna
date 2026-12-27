@@ -126,8 +126,8 @@ returned Promise and its settled value count.
 
 A transient value has no other owner, so the registration that returns it cleans
 it up. A singleton or scoped value that the creation resolved through any
-container of the same root, also through another scope, is an alias too. Any
-other value belongs to the registration that returns it. Examples are a
+container of the same root, also through another scope, is an alias too, except
+an object that the creation itself passed to that scope. Any other value belongs to the registration that returns it. Examples are a
 module-level object, an element of another value, and a value from another root.
 The same applies to a value of another scope that the factory got after an
 `await`. Within one container, the first registration that returns such a value
@@ -143,8 +143,9 @@ for an object that a pool hands out again:
   container then does not clean it up again, and the pool does not get it back. Such a
   factory must not wait for an object that its own container gives back.
 
-Do not return a value of another scope that has ended. For Kizuna, this value looks like
-an object that a pool handed out again, so Kizuna cleans it up a second time.
+Do not return a value of another scope that has ended, or that ends while a Promise of the
+value is pending. For Kizuna, this value looks like an object that a pool handed out again,
+so Kizuna cleans it up a second time.
 
 ### Cleanup order of an alias
 

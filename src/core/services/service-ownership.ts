@@ -12,6 +12,9 @@ import { HeldValues } from "./held-values.js";
 import type { ServiceCatalog } from "./service-catalog.js";
 import type { ServiceWrapper } from "./service-wrapper.js";
 
+/** The value of a scope for each declared key. */
+export type ScopeValues = ReadonlyMap<string, unknown>;
+
 const emptyPlan: DisposalPlan = { groups: [], rootGroups: [] };
 
 /** Orders lookups by the registration index of their consumer; a stable sort. */
@@ -48,8 +51,8 @@ export interface ServiceOwnership extends DisposalOwner<ServiceWrapper> {
 	disposalSequence(): readonly number[];
 	/** The plan for async disposal of the owned services. */
 	disposalPlan(): DisposalPlan;
-	/** Creates the ownership of a new scope of this container. */
-	forNewScope(): ServiceOwnership;
+	/** Creates the ownership of a new scope with its checked scope values. */
+	forNewScope(values?: ScopeValues): ServiceOwnership;
 	/** Drops the services after disposal. */
 	release(): void;
 	/** The state of the root. A scope stops resolving once the root closes. */
@@ -145,8 +148,8 @@ export class RootOwnership implements ServiceOwnership, RootState {
 		);
 	}
 
-	forNewScope(): ServiceOwnership {
-		return new ScopeOwnership(this.catalog, this);
+	forNewScope(values?: ScopeValues): ServiceOwnership {
+		return new ScopeOwnership(this.catalog, this, values);
 	}
 
 	release(): void {
@@ -175,8 +178,15 @@ export class ScopeOwnership implements ServiceOwnership {
 	constructor(
 		private readonly catalog: ServiceCatalog,
 		readonly root: RootState,
+		private values?: ScopeValues,
 	) {
 		this.held = new HeldValues(root.held);
+		// Held from the start: a factory can reach a value without its key, for
+		// example through another value, and the scope must not own it then.
+		// It never awaits a value: that would hide a rejection, or start a query.
+		for (const service of catalog.scopeValues) {
+			this.held.hold(values?.get(service.getName()), service.observed);
+		}
 	}
 
 	allowsLateCleanup(): boolean {
@@ -245,14 +255,15 @@ export class ScopeOwnership implements ServiceOwnership {
 		);
 	}
 
-	forNewScope(): ServiceOwnership {
-		return new ScopeOwnership(this.catalog, this.root);
+	forNewScope(values?: ScopeValues): ServiceOwnership {
+		return new ScopeOwnership(this.catalog, this.root, values);
 	}
 
 	release(): void {
 		this.ownServices.clear();
 		this.ownGroups.clear();
 		this.created.clear();
+		this.values = undefined;
 	}
 
 	/** The plan over all registrations, with the order of the own lookups. */
@@ -274,7 +285,7 @@ export class ScopeOwnership implements ServiceOwnership {
 	 * closes the service that it runs in.
 	 */
 	private serviceFor(root: ServiceWrapper): ServiceWrapper {
-		const service = root.createScope();
+		const service = root.createScope(this.values?.get(root.getName()));
 		if (service !== root) {
 			this.created.set(this.catalog.indexOf(root.observed), service);
 		}

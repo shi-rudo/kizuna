@@ -34,7 +34,7 @@ describe("a scoped service resolved through the root", () => {
 		expect(error).toMatchObject({
 			code: "SCOPE_REQUIRED",
 			name: "ScopeRequiredError",
-			chain: ["tx"],
+			path: ["tx"],
 		});
 	});
 
@@ -47,7 +47,7 @@ describe("a scoped service resolved through the root", () => {
 		const error = catchError(() => root.get("orders"));
 
 		expect(error).toBeInstanceOf(ScopeRequiredError);
-		expect(error).toMatchObject({ chain: ["orders", "tx"] });
+		expect(error).toMatchObject({ path: ["orders", "tx"] });
 	});
 
 	it("is rejected when a transient looks it up through the root", () => {
@@ -72,7 +72,7 @@ describe("a scoped service resolved through the root", () => {
 		const error = catchError(() => root.getAll("handlers"));
 
 		expect(error).toBeInstanceOf(ScopeRequiredError);
-		expect(error).toMatchObject({ chain: ["handlers"] });
+		expect(error).toMatchObject({ path: ["handlers"] });
 	});
 
 	it("leaves the root without a cached value", () => {

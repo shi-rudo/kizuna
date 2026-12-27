@@ -16,7 +16,7 @@ container.get(Kizuna.ServiceContainerToken);
 container.get(Kizuna.ServiceContainerToken);
 borrower.get("Logger");
 
-const pathSegment: Kizuna.ValidationPathSegment = { key: "Logger" };
+const pathSegment: Kizuna.ValidationPathSegment = { serviceKey: "Logger" };
 void pathSegment;
 
 const readMissingDependency = (

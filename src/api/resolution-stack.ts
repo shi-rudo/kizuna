@@ -26,15 +26,14 @@ const indexThreshold = 16;
  * @internal
  */
 export class ResolutionStack {
+	/** The keys up to `depth`. Later entries are left from earlier steps. */
 	private readonly keys: string[] = [];
+	private depth = 0;
 	private index: Set<string> | undefined;
 
-	/**
-	 * A live view of the keys in resolution order, the current key last. It
-	 * changes with every resolution step, so copy it before you keep it.
-	 */
+	/** A copy of the keys in resolution order, the current key last. */
 	get path(): readonly string[] {
-		return this.keys;
+		return this.keys.slice(0, this.depth);
 	}
 
 	/**
@@ -44,6 +43,9 @@ export class ResolutionStack {
 	 * {@link CircularDependencyError} instead of recursing until the call stack
 	 * overflows. A caller passes a function that it creates once, so a step
 	 * allocates no closure.
+	 *
+	 * The key comes off with an assignment and not with a call such as `pop()`:
+	 * at the end of the call stack, a call can throw, and the key would stay.
 	 */
 	track<TTarget, TResolver, T>(
 		key: string,
@@ -51,18 +53,21 @@ export class ResolutionStack {
 		target: TTarget,
 		resolver: TResolver,
 	): T {
-		const keys = this.keys;
-		if (keys.length >= indexThreshold) {
+		const { keys, depth } = this;
+		if (depth >= indexThreshold) {
 			return this.trackIndexed(key, resolve, target, resolver);
 		}
-		if (keys.includes(key)) {
-			throw new CircularDependencyError([...keys, key]);
+		for (let position = 0; position < depth; position++) {
+			if (keys[position] === key) {
+				throw new CircularDependencyError([...this.path, key]);
+			}
 		}
-		keys.push(key);
 		try {
+			keys[depth] = key;
+			this.depth = depth + 1;
 			return resolve(target, resolver);
 		} finally {
-			keys.pop();
+			this.depth = depth;
 		}
 	}
 
@@ -77,19 +82,20 @@ export class ResolutionStack {
 		target: TTarget,
 		resolver: TResolver,
 	): T {
-		const keys = this.keys;
-		const index = this.index ?? new Set(keys);
+		const { keys, depth } = this;
+		const index = this.index ?? new Set(this.path);
 		if (index.has(key)) {
-			throw new CircularDependencyError([...keys, key]);
+			throw new CircularDependencyError([...this.path, key]);
 		}
-		keys.push(key);
-		index.add(key);
-		this.index = index;
 		try {
+			keys[depth] = key;
+			this.depth = depth + 1;
+			index.add(key);
+			this.index = index;
 			return resolve(target, resolver);
 		} finally {
-			keys.pop();
-			if (keys.length > indexThreshold) {
+			this.depth = depth;
+			if (depth > indexThreshold) {
 				index.delete(key);
 			} else {
 				this.index = undefined;

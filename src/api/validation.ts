@@ -1,6 +1,6 @@
 /** One key in a validation path, with an index for a multi-registration node. */
 export interface ValidationPathSegment {
-	readonly key: string;
+	readonly serviceKey: string;
 	readonly registrationIndex?: number;
 }
 
@@ -10,13 +10,6 @@ interface ValidationIssueBase {
 	readonly path: readonly string[];
 	readonly pathSegments: readonly ValidationPathSegment[];
 	readonly registrationIndex?: number;
-}
-
-/** A registration has a key that is not valid. */
-export interface InvalidServiceKeyIssue extends ValidationIssueBase {
-	readonly code: "INVALID_SERVICE_KEY";
-	readonly dependencyKey?: never;
-	readonly dependencyRegistrationIndex?: never;
 }
 
 /** A registration is already disposed. */
@@ -49,7 +42,6 @@ export interface CircularDependencyIssue extends ValidationIssueBase {
 
 /** One machine-readable problem in the registered dependency graph. */
 export type ValidationIssue =
-	| InvalidServiceKeyIssue
 	| DisposedRegistrationIssue
 	| MissingDependencyIssue
 	| CaptiveDependencyIssue
@@ -69,7 +61,7 @@ const toImmutableValidationIssue = (
 	);
 	return Object.freeze({
 		...issue,
-		path: Object.freeze(pathSegments.map((segment) => segment.key)),
+		path: Object.freeze(pathSegments.map((segment) => segment.serviceKey)),
 		pathSegments,
 	}) as ValidationIssue;
 };
@@ -78,6 +70,12 @@ const toImmutableValidationIssue = (
 export const createValidationIssue = (
 	issue: ValidationIssueInput,
 ): ValidationIssue => toImmutableValidationIssue(issue);
+
+/**
+ * The issues that the error message lists. One wrong lifetime at the end of a
+ * long chain gives an issue with a long path for each service above it.
+ */
+const summarizedIssues = 20;
 
 /** Thrown when a builder contains an invalid dependency graph. */
 export class ContainerValidationError extends Error {
@@ -89,12 +87,15 @@ export class ContainerValidationError extends Error {
 			issues.map((issue) => toImmutableValidationIssue(issue)),
 		);
 		const summary = immutableIssues
+			.slice(0, summarizedIssues)
 			.map((issue) => `- [${issue.code}] ${issue.message}`)
 			.join("\n");
+		const omitted = immutableIssues.length - summarizedIssues;
 
 		super(
 			`Container validation failed with ${immutableIssues.length} issue(s)` +
-				(summary ? `:\n${summary}` : ""),
+				(summary ? `:\n${summary}` : "") +
+				(omitted > 0 ? `\n- … and ${omitted} more in \`issues\`` : ""),
 		);
 		this.name = "ContainerValidationError";
 		this.issues = immutableIssues;

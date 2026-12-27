@@ -45,7 +45,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "SERVICE_NOT_REGISTERED",
 			name: "ServiceNotRegisteredError",
-			key: "missing",
+			serviceKey: "missing",
 		});
 	});
 
@@ -57,7 +57,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(ServiceNotRegisteredError);
 		expect(error).toMatchObject({
 			code: "SERVICE_NOT_REGISTERED",
-			key: "missing",
+			serviceKey: "missing",
 		});
 	});
 
@@ -72,7 +72,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "REGISTRATION_KIND_MISMATCH",
 			name: "RegistrationKindError",
-			key: "plugins",
+			serviceKey: "plugins",
 			registrationKind: "multi",
 		});
 	});
@@ -87,7 +87,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(RegistrationKindError);
 		expect(error).toMatchObject({
 			code: "REGISTRATION_KIND_MISMATCH",
-			key: "logger",
+			serviceKey: "logger",
 			registrationKind: "single",
 		});
 	});
@@ -106,7 +106,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "SERVICE_RESOLUTION_FAILED",
 			name: "ServiceResolutionError",
-			key: "broken",
+			serviceKey: "broken",
 		});
 		expect((error as ServiceResolutionError).cause).toBe(failure);
 	});
@@ -124,7 +124,7 @@ describe("resolution error contracts", () => {
 		expect(error).toBeInstanceOf(ServiceResolutionError);
 		expect(error).toMatchObject({
 			code: "SERVICE_RESOLUTION_FAILED",
-			key: "plugins",
+			serviceKey: "plugins",
 		});
 		expect((error as ServiceResolutionError).cause).toBe(failure);
 	});
@@ -140,12 +140,12 @@ describe("resolution error contracts", () => {
 		const error = captureError(() => container.get("consumer"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "consumer" });
+		expect(error).toMatchObject({ serviceKey: "consumer" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ServiceNotRegisteredError,
 		);
 		expect((error as ServiceResolutionError).cause).toMatchObject({
-			key: "logger",
+			serviceKey: "logger",
 		});
 	});
 
@@ -174,7 +174,7 @@ describe("resolution error contracts", () => {
 		const error = captureError(() => scope.get("logger"));
 
 		expect(error).toBeInstanceOf(ServiceResolutionError);
-		expect(error).toMatchObject({ key: "logger" });
+		expect(error).toMatchObject({ serviceKey: "logger" });
 		expect((error as ServiceResolutionError).cause).toBeInstanceOf(
 			ContainerDisposedError,
 		);
@@ -195,7 +195,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "CIRCULAR_DEPENDENCY",
 			name: "CircularDependencyError",
-			chain: ["a", "a"],
+			path: ["a", "a"],
 		});
 	});
 
@@ -211,7 +211,7 @@ describe("resolution error contracts", () => {
 		expect(error).toMatchObject({
 			code: "CAPTIVE_DEPENDENCY",
 			name: "CaptiveDependencyError",
-			chain: ["consumer", "context"],
+			path: ["consumer", "context"],
 		});
 	});
 
@@ -257,7 +257,7 @@ describe("registration error contracts", () => {
 		expect(error).toMatchObject({
 			code: "REGISTRATION_CONFLICT",
 			name: "RegistrationConflictError",
-			key: "logger",
+			serviceKey: "logger",
 			existingKind: "single",
 			requestedKind: "single",
 		});
@@ -272,7 +272,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(RegistrationConflictError);
 		expect(error).toMatchObject({
-			key: "logger",
+			serviceKey: "logger",
 			existingKind: "single",
 			requestedKind: "multi",
 		});
@@ -287,7 +287,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(RegistrationConflictError);
 		expect(error).toMatchObject({
-			key: "plugins",
+			serviceKey: "plugins",
 			existingKind: "multi",
 			requestedKind: "single",
 		});
@@ -318,7 +318,7 @@ describe("registration error contracts", () => {
 		expect(error).toMatchObject({
 			code: "INVALID_SERVICE_KEY",
 			name: "InvalidServiceKeyError",
-			key: "",
+			serviceKey: "",
 		});
 	});
 
@@ -335,7 +335,10 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(InvalidServiceKeyError);
 		expect(error).toBeInstanceOf(TypeError);
-		expect(error).toMatchObject({ code: "INVALID_SERVICE_KEY", key: "" });
+		expect(error).toMatchObject({
+			code: "INVALID_SERVICE_KEY",
+			serviceKey: "",
+		});
 	});
 
 	// Plain JavaScript callers can pass any value. A cast stands in for them.
@@ -355,7 +358,7 @@ describe("registration error contracts", () => {
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
 			name: "InvalidRegistrationError",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -366,7 +369,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -377,7 +380,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -388,7 +391,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -399,7 +402,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -410,7 +413,7 @@ describe("registration error contracts", () => {
 
 		expect(error).toMatchObject({
 			code: "INVALID_REGISTRATION",
-			key: "service",
+			serviceKey: "service",
 		});
 	});
 
@@ -422,7 +425,10 @@ describe("registration error contracts", () => {
 			untypedBuilder().addScopedFactory(Symbol("key"), {}),
 		);
 
-		expect(numberKey).toMatchObject({ code: "INVALID_SERVICE_KEY", key: 42 });
+		expect(numberKey).toMatchObject({
+			code: "INVALID_SERVICE_KEY",
+			serviceKey: 42,
+		});
 		expect(symbolKey).toMatchObject({ code: "INVALID_SERVICE_KEY" });
 	});
 
@@ -445,7 +451,10 @@ describe("registration error contracts", () => {
 
 		expect(error).toBeInstanceOf(InvalidServiceKeyError);
 		expect(error).toBeInstanceOf(TypeError);
-		expect(error).toMatchObject({ code: "INVALID_SERVICE_KEY", key });
+		expect(error).toMatchObject({
+			code: "INVALID_SERVICE_KEY",
+			serviceKey: key,
+		});
 	});
 });
 
@@ -468,6 +477,43 @@ describe("build option error contracts", () => {
 			value: "none",
 		});
 		expect(error).toBeInstanceOf(InvalidBuildOptionsError);
+	});
+
+	it("reports an option that does not exist with INVALID_BUILD_OPTIONS", () => {
+		const error = captureError(() =>
+			buildWith({ validation: "eager", validaton: "deferred" }),
+		);
+
+		expect(error).toBeInstanceOf(InvalidBuildOptionsError);
+		expect(error).toMatchObject({
+			code: "INVALID_BUILD_OPTIONS",
+			option: "validaton",
+			value: "deferred",
+			message:
+				"Unknown build option 'validaton'. It must be 'validation' or 'diagnostics' or 'maxAsyncDisposalConcurrency' or 'rootScopedServices'.",
+		});
+	});
+
+	it("accepts all build options together", () => {
+		expect(() =>
+			buildWith({
+				validation: "eager",
+				diagnostics: { listener: () => undefined },
+				maxAsyncDisposalConcurrency: 2,
+				rootScopedServices: "reject",
+			}),
+		).not.toThrow();
+	});
+
+	it("accepts other members on the diagnostics object, which can be a logger", () => {
+		const logger = {
+			events: [] as unknown[],
+			listener(event: unknown) {
+				this.events.push(event);
+			},
+		};
+
+		expect(() => buildWith({ diagnostics: logger })).not.toThrow();
 	});
 
 	it("reports a diagnostics listener that is not a function with INVALID_BUILD_OPTIONS", () => {
@@ -593,7 +639,7 @@ describe("singleton borrowing error contracts", () => {
 		expect(error).toMatchObject({
 			code: "SINGLETON_BORROW_FAILED",
 			name: "SingletonBorrowError",
-			key,
+			serviceKey: key,
 			reason,
 		});
 	};
@@ -659,5 +705,61 @@ describe("singleton borrowing error contracts", () => {
 		};
 
 		expectBorrowError(borrow(source, "logger"), "logger", "INVALID_REFERENCE");
+	});
+});
+
+describe("options of a method with one option", () => {
+	const scopeMessage =
+		"The options of startScope() must be an object with no other key than 'values'.";
+	const disposalMessage =
+		"The options of disposeAsync() must be an object with no other key than 'signal'.";
+	const wrongOptions = [5, null, [], { valeus: {} }, { sginal: undefined }];
+
+	it.each(
+		wrongOptions,
+	)("startScope() and runInScope() reject %j", async (options) => {
+		const container = untyped(new ContainerBuilder().build());
+		let ran = false;
+
+		expect(() => container.startScope(options)).toThrow(
+			new TypeError(scopeMessage),
+		);
+		await expect(
+			container.runInScope(() => {
+				ran = true;
+			}, options),
+		).rejects.toThrow(new TypeError(scopeMessage));
+		expect(ran).toBe(false);
+	});
+
+	it.each(
+		wrongOptions,
+	)("disposeAsync() rejects %j and stays open", async (options) => {
+		let cleanups = 0;
+		const container = new ContainerBuilder()
+			.registerSingletonFactory("logger", () => ({
+				dispose() {
+					cleanups++;
+				},
+			}))
+			.build();
+		container.get("logger");
+
+		await expect(untyped(container).disposeAsync(options)).rejects.toThrow(
+			new TypeError(disposalMessage),
+		);
+		expect(cleanups).toBe(0);
+
+		await container.disposeAsync();
+		expect(cleanups).toBe(1);
+	});
+
+	it("accepts no options, undefined, and an empty object", async () => {
+		const container = untyped(new ContainerBuilder().build());
+
+		for (const options of [[], [undefined], [{}]]) {
+			expect(() => container.startScope(...options)).not.toThrow();
+		}
+		await expect(container.disposeAsync({})).resolves.toBeUndefined();
 	});
 });

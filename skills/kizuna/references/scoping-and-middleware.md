@@ -192,8 +192,9 @@ app.get('/users/:id', withScope(async (req, res) => {
   const audit = req.scope.get('auditTrail');
   const requestId = req.scope.get('requestId');
 
-  const user = userRepo.findById(req.params.id);
-  audit.record(`user.read:${req.params.id} [${requestId}]`);
+  const id = String(req.params.id);
+  const user = userRepo.findById(id);
+  audit.record(`user.read:${id} [${requestId}]`);
 
   res.json(user);
 }));
@@ -222,9 +223,11 @@ process.once('SIGTERM', async () => {
 });
 
 // TypeScript: extend the Request type
-declare module 'express' {
-  interface Request {
-    scope: ReturnType<typeof container.startScope>;
+declare global {
+  namespace Express {
+    interface Request {
+      scope: ReturnType<typeof container.startScope>;
+    }
   }
 }
 ```
@@ -304,7 +307,7 @@ import { drain, track, withDeadline } from './lib/in-flight';
 const fastify = Fastify();
 
 // Decorator for type safety
-fastify.decorateRequest('scope', null);
+fastify.decorateRequest('scope');
 
 // Wrap each route handler. Fastify sends the return value after the handler
 // has finished, and the scope is disposed before that. Do not dispose in an
@@ -432,6 +435,7 @@ This interceptor is for handlers that return one value. `lastValueFrom()` drops 
 import { Controller, Get, Param, Req } from '@nestjs/common';
 import { UseInterceptors } from '@nestjs/common';
 import { KizunaScopeInterceptor } from './kizuna-scope.interceptor';
+import { kizunaContainer } from './lib/kizuna-container';
 
 @Controller('users')
 @UseInterceptors(KizunaScopeInterceptor)
@@ -535,6 +539,7 @@ async function* exportUsers(signal: AbortSignal) {
   }
 }
 
+// Register this route before `/users/:id`, which also matches this path.
 app.get('/users/export', async (_req, res) => {
   // Register this before the first `await` of the handler.
   const abort = new AbortController();
@@ -757,7 +762,27 @@ After `container.dispose()`, all calls to `get()`, `getAll()`, and `startScope()
 
 Do NOT try to add registrations to a scope. Scopes returned by `startScope()` are read-only containers. Methods like `registerInstance()` and `reset()` do not exist.
 
-For per-request values, use scoped factories:
+For data that the caller has, such as the request or the user, declare a scope
+value and pass it when the scope starts:
+
+```typescript
+const CurrentUser = interfaceToken<User>()('currentUser');
+
+const container = new ContainerBuilder()
+  .declareScopeValue(CurrentUser)
+  .registerScoped('orders', OrderService, ['currentUser'])
+  .build();
+
+const scope = container.startScope({ values: { currentUser: user } });
+await container.runInScope(work, { values: { currentUser: user } });
+```
+
+Each scope needs every declared value, also a nested scope. A missing or an
+undeclared key throws `InvalidScopeValuesError`, and so does a Promise or another
+thenable: await it first. The caller owns the value:
+Kizuna never disposes it. A singleton cannot depend on it.
+
+For a value that the scope can create itself, use a scoped factory:
 
 ```typescript
 .registerScopedFactory('requestId', () => crypto.randomUUID())

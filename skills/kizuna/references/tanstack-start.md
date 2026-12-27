@@ -41,7 +41,7 @@ TanStack Start's `createMiddleware` can start and dispose the scope of each serv
 
 ```typescript
 // app/middleware.ts
-import { createMiddleware } from '@tanstack/start';
+import { createMiddleware } from '@tanstack/react-start';
 import { container } from '@/lib/container';
 
 export const withScope = createMiddleware().server(async ({ next }) => {
@@ -68,18 +68,19 @@ Attach the middleware to the server functions that the loaders call. Each call o
 ```typescript
 // app/routes/users.$id.tsx
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/start';
+import { createServerFn } from '@tanstack/react-start';
 import { withScope } from '@/middleware';
 
 const getUser = createServerFn({ method: 'GET' })
   .middleware([withScope])
-  .handler(async ({ context }) => {
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => {
     const userService = context.scope.get('userService');
-    return userService.findById(context.params.id);
+    return userService.findById(id);
   });
 
 export const Route = createFileRoute('/users/$id')({
-  loader: () => getUser(),
+  loader: ({ params }) => getUser({ data: params.id }),
   component: UserPage,
 });
 ```
@@ -89,11 +90,12 @@ export const Route = createFileRoute('/users/$id')({
 Actions work the same way — attach the middleware for scoping.
 
 ```typescript
-import { createServerFn } from '@tanstack/start';
+import { createServerFn } from '@tanstack/react-start';
 import { withScope } from '@/middleware';
 
 const createUser = createServerFn({ method: 'POST' })
   .middleware([withScope])
+  .validator((data: { name: string }) => data)
   .handler(async ({ context, data }) => {
     const userService = context.scope.get('userService');
     return userService.create(data);
@@ -105,10 +107,11 @@ const createUser = createServerFn({ method: 'POST' })
 If middleware is not available or not desired, create and dispose a scope within each server function.
 
 ```typescript
-import { createServerFn } from '@tanstack/start';
+import { createServerFn } from '@tanstack/react-start';
 import { container } from '@/lib/container';
 
 const getUser = createServerFn({ method: 'GET' })
+  .validator((data: { id: string }) => data)
   .handler(async ({ data }) => {
     const scope = container.startScope();
     try {

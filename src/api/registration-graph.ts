@@ -75,7 +75,7 @@ const issueLocation = (
 });
 
 const pathSegment = (node: RegistrationNode) => ({
-	key: node.key,
+	serviceKey: node.key,
 	...indexOf(node),
 });
 
@@ -114,7 +114,7 @@ const validateNodes = (graph: RegistrationGraph): ValidationIssue[] => {
 						code: "MISSING_DEPENDENCY",
 						dependencyKey,
 						message: `${nodeLabel(node)} depends on unregistered service '${dependencyKey}'`,
-						pathSegments: [pathSegment(node), { key: dependencyKey }],
+						pathSegments: [pathSegment(node), { serviceKey: dependencyKey }],
 						...issueLocation(node),
 					}),
 				);

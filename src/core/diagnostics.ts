@@ -152,7 +152,8 @@ export interface DiagnosticsReporter {
 	serviceCreated(
 		service: DiagnosticSubject,
 		container: DiagnosticContainerKind,
-		resolutionStack: readonly string[],
+		/** `path` is a copy, so read it only for an event. */
+		resolution: { readonly path: readonly string[] },
 		value: unknown,
 	): void;
 	/**
@@ -236,7 +237,7 @@ export function createDiagnosticsReporter(
 	const reportDisposableTransient = (
 		serviceKey: string,
 		container: DiagnosticContainerKind,
-		resolutionStack: readonly string[],
+		resolution: { readonly path: readonly string[] },
 		value: unknown,
 	): void => {
 		if (disposableTransientKeys.has(serviceKey) || !hasCleanupHook(value)) {
@@ -249,7 +250,7 @@ export function createDiagnosticsReporter(
 			message: `Transient '${serviceKey}' created a value with a cleanup hook that Kizuna never invokes`,
 			serviceKey,
 			container,
-			path: Object.freeze([...resolutionStack]),
+			path: Object.freeze(resolution.path),
 		});
 	};
 
@@ -287,7 +288,7 @@ export function createDiagnosticsReporter(
 				});
 			}
 		},
-		serviceCreated(service, container, resolutionStack, value) {
+		serviceCreated(service, container, resolution, value) {
 			if (debugEnabled) {
 				const serviceKey = service.getName();
 				deliver({
@@ -297,14 +298,14 @@ export function createDiagnosticsReporter(
 					serviceKey,
 					lifetime: service.getLifetime(),
 					container,
-					path: Object.freeze([...resolutionStack]),
+					path: Object.freeze(resolution.path),
 				});
 			}
 			if (warnEnabled && service.getLifetime() === "transient") {
 				reportDisposableTransient(
 					service.getName(),
 					container,
-					resolutionStack,
+					resolution,
 					value,
 				);
 			}

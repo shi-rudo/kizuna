@@ -61,7 +61,7 @@ scopes, look for a scope that a response event disposes. Such an event does not 
 request that the client aborts. Dispose the scope in `finally` after the
 handler instead.
 
-`UNAWAITED_CLEANUP_FAILED` covers four cases:
+`UNAWAITED_CLEANUP_FAILED` covers five cases:
 
 - A singleton or scoped factory disposes its own container with
   `disposeAsync()` and returns a Promise value. `disposeAsync()` does not wait
@@ -76,6 +76,8 @@ handler instead.
   cleanup that the abort gave up on, or a cleanup that still waited for a
   slot. Kizuna starts it in the background once its consumers settled or a
   slot frees; the `DisposalError` already contains `signal.reason` for it.
+- A cleanup fails after the work of `runInScope()` failed. The caller gets the
+  error of the work.
 
 Without a listener, Kizuna drops these failures. No other channel reports
 them.

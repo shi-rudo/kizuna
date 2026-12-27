@@ -12,7 +12,9 @@ description: The builder, the containers, the interface token, and all package e
   services. Its type is `RootServiceContainer`.
 - **Scope**: a container that `startScope()` returns. It creates its own scoped
   instances and uses the singletons of its root container.
-- **Factory**: a function that creates a service. It receives the container that
+- **Factory**: a function that creates a service. With an array of dependency keys, it
+  receives the resolved values. Without it, it receives a container: a singleton factory
+  gets the singleton resolver of the root, and each other factory gets the container that
   resolves the service.
 
 ## interfaceToken
@@ -99,6 +101,14 @@ Scopes and borrowers cannot lend a registration.
 The returned builder has the registry above and the new keys of the module.
 Read [Modules](/kizuna/guides/modules-and-containers/#modules).
 
+### Scope values
+
+```typescript
+.declareScopeValue<TToken>(token: TToken) // Each scope receives the value in startScope({ values })
+```
+
+Read [Pass values to a scope](/kizuna/guides/scopes/#pass-values-to-a-scope).
+
 ### Build and inspect
 
 ```typescript
@@ -107,7 +117,7 @@ Read [Modules](/kizuna/guides/modules-and-containers/#modules).
 .keyCount: number                                      // Number of registered keys (a multi-registration key counts once)
 .registrationCount: number                             // Number of registrations (each add*() call counts)
 .isRegistered(key: string): boolean                    // Check if service is registered
-.getRegisteredServiceNames(): string[]                 // List all registered keys
+.getRegisteredKeys(): string[]                 // List all registered keys
 ```
 
 ## RootServiceContainer and ServiceContainer
@@ -125,8 +135,9 @@ interface ServiceContainer<TRegistry> {
   get(token: typeof ServiceContainerToken): ServiceContainer<TRegistry>; // Get the current container
   // K: a key from add*(); TRegistry[K] is MultiRegistration<T>
   getAll<K extends keyof TRegistry>(key: K): T[];                        // Resolve all services of the key
-  startScope(): ServiceContainer<TRegistry>;                  // Create new scope
-  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
+  // options: required when the builder declared scope values
+  startScope(options?: ScopeOptions<TRegistry>): ServiceContainer<TRegistry>; // Create new scope
+  runInScope<T>(work: (scope: ServiceContainer<TRegistry>) => T, options?: ScopeOptions<TRegistry>): Promise<Awaited<T>>; // Run work in a new scope, then dispose it
   dispose(): void;                                            // Synchronous cleanup
   disposeAsync(options?: DisposeAsyncOptions): Promise<void>; // Await async cleanup; options.signal stops the wait
   [Symbol.dispose](): void;                                   // TC39 `using` syntax
@@ -189,6 +200,7 @@ The package root exports these runtime values:
 - `InvalidServiceKeyError`
 - `InvalidBuildOptionsError`
 - `InvalidRegistrationError`
+- `InvalidScopeValuesError`
 - `InvalidModuleError`
 - `SingletonBorrowError`
 
@@ -196,6 +208,11 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
+- `ScopeArguments`
+- `ScopeOptions`
+- `ScopeValueDeclaration`
+- `BaseScopeOptions`
+- `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`
 - `SingletonBorrowFailureReason`
@@ -221,7 +238,6 @@ It also exports these public types:
 - `DisposableTransientEvent`
 - `UndeclaredDependencyEvent`
 - `ValidationIssue`
-- `InvalidServiceKeyIssue`
 - `DisposedRegistrationIssue`
 - `MissingDependencyIssue`
 - `CaptiveDependencyIssue`

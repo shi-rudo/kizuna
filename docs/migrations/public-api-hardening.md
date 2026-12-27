@@ -25,6 +25,7 @@ The package root now exports these runtime values:
 - `InvalidServiceKeyError`
 - `InvalidBuildOptionsError`
 - `InvalidRegistrationError`
+- `InvalidScopeValuesError`
 - `InvalidModuleError`
 - `SingletonBorrowError`
 
@@ -32,6 +33,11 @@ It also exports these public types:
 
 - `RootServiceContainer`
 - `ServiceContainer`
+- `ScopeArguments`
+- `ScopeOptions`
+- `ScopeValueDeclaration`
+- `BaseScopeOptions`
+- `NoDeclaredScopeValues`
 - `MultiRegistration`
 - `RegistrationKind`
 - `SingletonBorrowFailureReason`
@@ -57,7 +63,6 @@ It also exports these public types:
 - `DisposableTransientEvent`
 - `UndeclaredDependencyEvent`
 - `ValidationIssue`
-- `InvalidServiceKeyIssue`
 - `DisposedRegistrationIssue`
 - `MissingDependencyIssue`
 - `CaptiveDependencyIssue`
@@ -180,7 +185,7 @@ if (error instanceof Error && error.message.startsWith('No service registered'))
 
 // After
 if (error instanceof ServiceNotRegisteredError) {
-  console.error(error.key);
+  console.error(error.serviceKey);
 }
 ```
 
@@ -194,6 +199,37 @@ These details changed:
   `Failed to resolve instance:`, and `cause` is the original error.
 - `borrowSingletonFrom()` throws `SingletonBorrowError` for an incompatible
   source and for an invalid reference. These cases were `TypeError` before.
+
+Two fields have a new name since `1.0.0-rc.20`:
+
+- `chain` is now `path` on `CircularDependencyError`, `CaptiveDependencyError`, and
+  `ScopeRequiredError`.
+- `key` is now `serviceKey` on `ServiceNotRegisteredError`, `RegistrationKindError`,
+  `ServiceResolutionError`, `RegistrationConflictError`, `InvalidRegistrationError`, and
+  `SingletonBorrowError`, and on each entry of `pathSegments` in a validation issue.
+  `InvalidServiceKeyError` has `serviceKey` too. It holds the rejected value, which can
+  have any type.
+
+The builder method `getRegisteredServiceNames()` is now `getRegisteredKeys()`.
+
+`build()`, `startScope()`, `runInScope()`, and `disposeAsync()` now throw an error for an
+option that does not exist, for example `build({ validaton: 'deferred' })`. Before, they
+ignored it. The `diagnostics` object can still have other members, because it can be an
+object of your own with a `listener` method.
+
+Since scopes can receive values, a generic function that starts a scope needs the options
+as a parameter:
+
+```typescript
+import type { RootServiceContainer, ScopeArguments } from '@shirudo/kizuna';
+
+function startLogged<TRegistry extends Record<string, any>>(
+  root: RootServiceContainer<TRegistry>,
+  ...options: ScopeArguments<TRegistry>
+) {
+  return root.startScope(...options);
+}
+```
 
 ## Builder Changes
 

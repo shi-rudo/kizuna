@@ -18,21 +18,23 @@ if (issue) {
 		const dependencyKey: string = issue.dependencyKey;
 		void dependencyKey;
 	}
-	if (issue.code === "INVALID_SERVICE_KEY") {
+	if (issue.code === "DISPOSED_REGISTRATION") {
 		const dependencyKey: undefined = issue.dependencyKey;
 		void dependencyKey;
 	}
+	// @ts-expect-error The builder rejects an invalid key, so no issue has this code.
+	void (issue.code === "INVALID_SERVICE_KEY");
 	// @ts-expect-error Validation paths are immutable.
 	issue.path.push("other");
 	const segment: ValidationPathSegment | undefined = issue.pathSegments[0];
 	if (segment) {
-		const key: string = segment.key;
+		const key: string = segment.serviceKey;
 		void key;
 		// @ts-expect-error Validation path segments are immutable.
-		segment.key = "other";
+		segment.serviceKey = "other";
 	}
 	// @ts-expect-error Validation path segment arrays are immutable.
-	issue.pathSegments.push({ key: "other" });
+	issue.pathSegments.push({ serviceKey: "other" });
 }
 
 const deferred: ContainerBuildOptions = { validation: "deferred" };

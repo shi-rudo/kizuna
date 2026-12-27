@@ -1,0 +1,4 @@
+{
+	"extends": "./tsconfig.forward-keys-dist.json",
+	"files": ["many-keys.ts"]
+}

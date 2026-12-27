@@ -99,7 +99,8 @@ describe("Release process", () => {
 			changeset: "changeset",
 			"sync-version": "node scripts/sync-version.mjs",
 			"version-packages": "changeset version && pnpm sync-version",
-			release: "pnpm build && node scripts/publish-package.mjs",
+			release:
+				"pnpm build && pnpm check && pnpm test run && node scripts/publish-package.mjs",
 		});
 	});
 

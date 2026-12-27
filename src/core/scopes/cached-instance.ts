@@ -1,6 +1,7 @@
-import type { DisposalMode, InstanceSource } from "../contracts.js";
+import type { Creation, DisposalMode, InstanceSource } from "../contracts.js";
 import type { ContainerDisposedError } from "../errors.js";
 import {
+	continueWithoutWaiting,
 	ignoreUnawaitedFailure,
 	invokeAsyncDispose,
 	invokeSyncDispose,
@@ -65,6 +66,12 @@ export class CachedInstance {
 	private _takeBack: TakeBack | undefined;
 	/** True when the creation resolved the value or its container holds it. */
 	private _alias = false;
+	/**
+	 * True while the Promise of another container can still settle to a value
+	 * that this creation lent. The disposal then cleans up as for an own value,
+	 * but leaves a rejection to the container that owns the Promise.
+	 */
+	private _undecided?: boolean;
 	/**
 	 * The registration of this container that owns the value; none when another
 	 * container owns the aliased value.
@@ -190,7 +197,7 @@ export class CachedInstance {
 		const start = beginResolution();
 		let failed = true;
 		try {
-			source.creating(resolver, (resolved, held, aliasOf) => {
+			source.creating(resolver, (creation, held, aliasOf) => {
 				const args = source.factoryArguments(resolver);
 				// Resolving the arguments can close this lifecycle.
 				const factory = this._factory.require();
@@ -198,7 +205,7 @@ export class CachedInstance {
 				try {
 					this.create(
 						factory(...args),
-						resolved,
+						creation,
 						held,
 						source.observed,
 						aliasOf,
@@ -225,7 +232,9 @@ export class CachedInstance {
 
 	private create(
 		factoryValue: unknown,
-		resolved: ReadonlyMap<unknown, HeldValues>,
+		// The callback of a pending Promise must not use `values`: it would keep
+		// the resolved values in memory.
+		{ values: resolved, loans }: Creation,
 		held: HeldValues,
 		registration: object,
 		aliasOf: (registration: object) => void,
@@ -246,16 +255,20 @@ export class CachedInstance {
 				owner !== undefined || (!!source && source.ownerOf(value) !== null)
 			);
 		};
-		const alias = isAlias(factoryValue, resolved.get(factoryValue));
+		const giver = resolved.get(factoryValue);
+		const alias = isAlias(factoryValue, giver);
 		// A retry after a rejected alias must not inherit its flag: the
 		// cleanup of a late value reads it.
 		this._alias = alias;
+		this._undecided = false;
 		this._owner = alias ? held.localOwnerOf(factoryValue) : registration;
 		const instance = this.observe(factoryValue, alias);
 		// Once the result is normalized, shutdown during a dependency
 		// lookup can safely wait for this Promise in the disposal plan.
 		const closedBeforeInspection = this._factory.closedBy !== null;
-		if (!alias && isPromiseLike(instance)) {
+		if ((!alias || giver?.received(loans)) && isPromiseLike(instance)) {
+			this._undecided = alias;
+			this._alias = false;
 			// Collect what resolved Promises settle to, without waiting for them:
 			// a factory can only return such a value after it settled.
 			const dependencies: [WeakSet<object>, HeldValues][] = [];
@@ -273,11 +286,21 @@ export class CachedInstance {
 			// This runs before the cleanup reads the alias flag: the cleanup
 			// waits for the same value later.
 			void whenDeliveredFulfilled(instance, (settled) => {
-				this._alias = isAlias(
-					settled,
-					sources.get(settled as object) ??
-						dependencies.find(([values]) => values.has(settled as object))?.[1],
-				);
+				this._undecided = false;
+				// A lent value has no owner in its scope, so it stays with this
+				// creation. Each other value of the scope is an alias, also after
+				// the scope released it.
+				this._alias =
+					isAlias(
+						settled,
+						sources.get(settled as object) ??
+							dependencies.find(
+								([values, source]) =>
+									values.has(settled as object) &&
+									!source.isLoan(settled, loans),
+							)?.[1],
+					) ||
+					(alias && !(giver as HeldValues).isLoan(settled, loans));
 				// Only an owned value is held: a lookup of another scope must
 				// not turn a value that comes back from a pool into an alias.
 				if (!this._alias) {
@@ -293,7 +316,7 @@ export class CachedInstance {
 		// and clear the cache. Decide ownership before storing anything.
 		const closedBy = this._factory.closedBy;
 		if (closedBy) {
-			if (alias) {
+			if (this._alias) {
 				observeDiscardedPromise(instance);
 				throw this._factory.disposedError();
 			}
@@ -358,9 +381,9 @@ export class CachedInstance {
 	/** A new Promise, so that an ignored rejection is visible again. */
 	private renew(): void {
 		const source = this._instance;
-		const alias = this._alias;
+		// The source rejects first and knows whether a disposal reports it.
 		const instance = deliverAgain(source, () =>
-			this.rejected(instance, alias, source),
+			this.rejected(instance, true, source),
 		);
 		this.keep(instance, true);
 		this._held.hold(instance, this._owner);
@@ -466,7 +489,11 @@ export class CachedInstance {
 		const result = isPromiseLike(value)
 			? this.cleanupWhenFulfilled(value, invokeSyncDispose)
 			: this.releasing(value, invokeSyncDispose);
-		requireSynchronousDispose(result, this._reportUnawaitedFailure);
+		if (this._undecided) {
+			continueWithoutWaiting(result, this._reportUnawaitedFailure);
+		} else {
+			requireSynchronousDispose(result, this._reportUnawaitedFailure);
+		}
 	}
 
 	/**
@@ -478,9 +505,14 @@ export class CachedInstance {
 		value: PromiseLike<unknown>,
 		cleanup: (settled: unknown) => unknown,
 	): Promise<unknown> {
-		return whenDeliveredFulfilled(value, (settled) =>
-			this._alias ? undefined : this.releasing(settled, cleanup),
-		);
+		// A lent value stays held: another container that has the same Promise
+		// would take a released value for its own.
+		const isLent = this._undecided;
+		return whenDeliveredFulfilled(value, (settled) => {
+			if (!this._alias) {
+				return isLent ? cleanup(settled) : this.releasing(settled, cleanup);
+			}
+		});
 	}
 
 	/** Runs the cleanup of a value that this lifecycle owns no longer. */
@@ -494,6 +526,12 @@ export class CachedInstance {
 	 * through `start`.
 	 */
 	private async cleanUp(value: unknown, start: CleanupStart): Promise<void> {
+		if (this._undecided) {
+			await this.cleanupWhenFulfilled(value as PromiseLike<unknown>, (lent) =>
+				start(() => invokeAsyncDispose(lent)),
+			);
+			return;
+		}
 		const settled = isPromiseLike(value) ? await value : value;
 		if (!this._alias) {
 			await start(() => this.releasing(settled, invokeAsyncDispose));

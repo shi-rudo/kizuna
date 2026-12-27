@@ -12,8 +12,6 @@ import type { ValidationIssue } from "./validation.js";
 /**
  * Base class for container builders that provides shared functionality
  * for service registration, validation, and lifecycle management.
- *
- * @internal
  */
 export abstract class BaseContainerBuilder {
 	protected readonly registrations: Map<string, ServiceWrapper> = new Map();
@@ -49,10 +47,10 @@ export abstract class BaseContainerBuilder {
 	}
 
 	/**
-	 * Gets all registered service names.
-	 * @returns {string[]} Array of registered service names
+	 * Gets all registered keys. A multi-registration key occurs once.
+	 * @returns {string[]} The registered keys
 	 */
-	getRegisteredServiceNames(): string[] {
+	getRegisteredKeys(): string[] {
 		return Array.from(this.registrationNames);
 	}
 

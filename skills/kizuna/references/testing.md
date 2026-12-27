@@ -295,7 +295,7 @@ describe('Container inspection', () => {
       .registerSingleton('logger', Logger)
       .registerScoped('userService', UserService, ['logger']);
 
-    expect(builder.getRegisteredServiceNames()).toEqual(['logger', 'userService']);
+    expect(builder.getRegisteredKeys()).toEqual(['logger', 'userService']);
   });
 
   it('reports its registration state', () => {

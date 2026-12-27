@@ -41,7 +41,7 @@ const validBuilder = new ContainerBuilder()
 
 const validationIssues = validBuilder.validate();
 console.log(
-	`Validation issues: ${validationIssues.length === 0 ? "None ✅" : validationIssues.join(", ")}`,
+	`Validation issues: ${validationIssues.length === 0 ? "None ✅" : validationIssues.map((issue) => issue.message).join(", ")}`,
 );
 
 // Example 2: Invalid configuration with missing dependencies
@@ -59,7 +59,7 @@ const invalidBuilder = new ContainerBuilder()
 const invalidationIssues = invalidBuilder.validate();
 console.log(`Validation issues found: ${invalidationIssues.length}`);
 invalidationIssues.forEach((issue, i) => {
-	console.log(`  ${i + 1}. ${issue}`);
+	console.log(`  ${i + 1}. ${issue.message}`);
 });
 
 // Example 3: Build and use valid container
@@ -67,7 +67,7 @@ console.log("\n3. Building and using valid container:");
 const revalidationIssues = validBuilder.validate();
 if (revalidationIssues.length > 0) {
 	console.error(
-		`Revalidation failed with issues: ${revalidationIssues.join(", ")}`,
+		`Revalidation failed with issues: ${revalidationIssues.map((issue) => issue.message).join(", ")}`,
 	);
 	throw new Error("Container build aborted due to validation issues.");
 }

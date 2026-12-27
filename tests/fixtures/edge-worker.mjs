@@ -101,7 +101,7 @@ export default {
 			const keyCount = b.keyCount;
 			const registrationCount = b.registrationCount;
 			const wasRegistered = b.isRegistered("Logger");
-			const names = b.getRegisteredServiceNames();
+			const names = b.getRegisteredKeys();
 
 			const c = b.build();
 			const all = c.getAll("plugins");

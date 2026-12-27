@@ -424,6 +424,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "With releasePending left true, the end of a later creation calls finishRelease() again. A creation that starts after the root closed cannot record a key: every lookup checks the root first and throws, and a failed step adds nothing. So the plan stays by ??=, the list is already empty, and the second call changes nothing."
+		},
+		{
+			"mutator": "OptionalChaining",
+			"original": "this.runningCreation()?.loans",
+			"replacement": "this.runningCreation().loans",
+			"context": [
+				"resolvedValue(value: unknown, held: HeldValues): void {",
+				"if (!held.isLoan(value, this.runningCreation()?.loans)) {",
+				"(this.creating.at(-1) as Level).values.set(value, held);"
+			],
+			"kind": "equivalent",
+			"reason": "The container calls resolvedValue() only while the creation stack has a level. Steps and transient creations join the stack only above another level, so the lowest level is always the creation of a cached value, and runningCreation() finds it."
 		}
 	]
 }

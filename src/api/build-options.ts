@@ -73,6 +73,13 @@ export interface ContainerBuildOptions {
 	readonly rootScopedServices?: RootScopedServices;
 }
 
+const buildOptions: readonly (keyof ContainerBuildOptions)[] = [
+	"validation",
+	"diagnostics",
+	"maxAsyncDisposalConcurrency",
+	"rootScopedServices",
+];
+
 /** The checked build options with their defaults applied. @internal */
 export interface ResolvedBuildOptions {
 	readonly validation: ValidationMode;
@@ -98,6 +105,14 @@ export function resolveBuildOptions(
 			"options",
 			received,
 			"Build options must be a plain object.",
+		);
+	}
+	const unknown = unknownOption(received, buildOptions);
+	if (unknown !== undefined) {
+		throw new InvalidBuildOptionsError(
+			unknown,
+			received[unknown],
+			`Unknown build option '${unknown}'. It must be ${alternatives(buildOptions)}.`,
 		);
 	}
 	// Only undefined selects a default. null is an unsupported value.
@@ -131,6 +146,35 @@ export function resolveBuildOptions(
 			received.maxAsyncDisposalConcurrency,
 		),
 	};
+}
+
+/**
+ * Checks the options object of a method that has one option. Without this
+ * check, a typing error in JavaScript has no effect and no message.
+ *
+ * @throws {TypeError} If the value is not a plain object or has another key
+ * @internal
+ */
+export function ensureOnlyOption(
+	method: string,
+	option: string,
+	options: unknown,
+): void {
+	if (
+		options !== undefined &&
+		!(isPlainObject(options) && unknownOption(options, [option]) === undefined)
+	) {
+		throw new TypeError(
+			`The options of ${method}() must be an object with no other key than '${option}'.`,
+		);
+	}
+}
+
+function unknownOption(
+	options: Record<string, unknown>,
+	known: readonly string[],
+): string | undefined {
+	return Object.keys(options).find((key) => !known.includes(key));
 }
 
 function invalidOption(
@@ -201,8 +245,10 @@ function diagnosticsReporterFor(options: unknown): DiagnosticsReporter {
 	);
 }
 
-/** True for an object literal or a class instance. Arrays, maps, and null are not. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/** True for an object literal or a class instance. Arrays, maps, and null are not. @internal */
+export function isPlainObject(
+	value: unknown,
+): value is Record<string, unknown> {
 	return Object.prototype.toString.call(value) === "[object Object]";
 }
 

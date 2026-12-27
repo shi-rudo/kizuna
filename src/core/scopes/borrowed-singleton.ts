@@ -57,11 +57,7 @@ export class BorrowedSingletonLifecycle implements ServiceLifecycle {
 		this.reference = null;
 	}
 
-	dispose(): void {
-		this.close();
-	}
-
-	async disposeAsync(): Promise<void> {
-		this.dispose();
-	}
+	// The borrower closes each lifecycle before it disposes any of them.
+	dispose(): void {}
+	async disposeAsync(): Promise<void> {}
 }

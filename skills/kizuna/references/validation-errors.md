@@ -50,24 +50,20 @@ if (issue.code === 'MISSING_DEPENDENCY') {
 }
 
 interface ValidationPathSegment {
-  readonly key: string;
+  readonly serviceKey: string;
   readonly registrationIndex?: number;
 }
 ```
 
 The public codes are:
 
-- `INVALID_SERVICE_KEY`
 - `DISPOSED_REGISTRATION`
 - `MISSING_DEPENDENCY`
 - `CAPTIVE_DEPENDENCY`
 - `CIRCULAR_DEPENDENCY`
 
-`validate()` does not return `INVALID_SERVICE_KEY`: the builder throws an
-`InvalidServiceKeyError` with that code when a registration or dependency
-key is empty, blank, or not a string, so no such registration reaches
-validation.
-The code stays in the `ValidationIssue` type.
+No issue reports an invalid key: the builder throws an `InvalidServiceKeyError`
+when a registration or dependency key is empty, blank, or not a string.
 
 Each `pathSegments` entry identifies one key in the path. A registered
 multi-service entry contains its zero-based `registrationIndex`. A dependency
@@ -118,8 +114,8 @@ The root container cannot resolve 'transaction', which has a scoped registration
 By default, the root container rejects a scoped service. It throws a
 `ScopeRequiredError` for `root.get()` of a scoped key, for a transient service
 that the root resolves and that needs a scoped service, and for `root.getAll()`
-of a key with a scoped registration. The `chain` property ends with the scoped
-key, or with the multi-registration key. The root caches nothing.
+of a key with a scoped registration. The `path` property ends with the scoped
+key, or with the multi-registration key. The root caches no scoped value.
 
 Start a scope and resolve the service from it:
 
@@ -176,33 +172,36 @@ Each error that the public API can throw has an exported class with a literal
 
 | Class | `code` | Fields |
 | --- | --- | --- |
-| `ServiceNotRegisteredError` | `SERVICE_NOT_REGISTERED` | `key` |
-| `RegistrationKindError` | `REGISTRATION_KIND_MISMATCH` | `key`, `registrationKind` |
-| `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `key`, `cause` |
-| `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `chain` |
-| `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `chain` |
-| `ScopeRequiredError` | `SCOPE_REQUIRED` | `chain` |
+| `ServiceNotRegisteredError` | `SERVICE_NOT_REGISTERED` | `serviceKey` |
+| `RegistrationKindError` | `REGISTRATION_KIND_MISMATCH` | `serviceKey`, `registrationKind` |
+| `ServiceResolutionError` | `SERVICE_RESOLUTION_FAILED` | `serviceKey`, `cause` |
+| `CircularDependencyError` | `CIRCULAR_DEPENDENCY` | `path` |
+| `CaptiveDependencyError` | `CAPTIVE_DEPENDENCY` | `path` |
+| `ScopeRequiredError` | `SCOPE_REQUIRED` | `path` |
 | `ContainerDisposedError` | `CONTAINER_DISPOSED` | — |
 | `DisposalError` | `DISPOSAL_FAILED` | `errors`, `failures` |
 | `DisposalInProgressError` | `DISPOSAL_IN_PROGRESS` | — |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | `issues` |
-| `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `key`, `existingKind`, `requestedKind` |
+| `RegistrationConflictError` | `REGISTRATION_CONFLICT` | `serviceKey`, `existingKind`, `requestedKind` |
 | `BuilderAlreadyBuiltError` | `BUILDER_ALREADY_BUILT` | — |
-| `InvalidServiceKeyError` (extends `TypeError`) | `INVALID_SERVICE_KEY` | `key` |
+| `InvalidServiceKeyError` (extends `TypeError`) | `INVALID_SERVICE_KEY` | `serviceKey` |
 | `InvalidBuildOptionsError` (extends `TypeError`) | `INVALID_BUILD_OPTIONS` | `option`, `value` |
-| `InvalidRegistrationError` (extends `TypeError`) | `INVALID_REGISTRATION` | `key` |
+| `InvalidRegistrationError` (extends `TypeError`) | `INVALID_REGISTRATION` | `serviceKey` |
+| `InvalidScopeValuesError` (extends `TypeError`) | `INVALID_SCOPE_VALUES` | `missing`, `unknown`, `thenable` |
 | `InvalidModuleError` (extends `TypeError`) | `INVALID_MODULE` | — |
-| `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `key`, `reason` |
+| `SingletonBorrowError` | `SINGLETON_BORROW_FAILED` | `serviceKey`, `reason` |
 
 `InvalidBuildOptionsError` reports an unsupported `build()` option. Its
 `option` field is the path, for example `diagnostics.level`, or `options` when
 the options value itself is not a plain object. Only `undefined` selects a
-default; `null` is an unsupported value. `rootScopedServices` accepts only
+default; `null` is an unsupported value. An option that does not exist is an error
+too, with its name in `option`. `startScope()`, `runInScope()`, and `disposeAsync()`
+give a plain `TypeError` for an unknown option. `rootScopedServices` accepts only
 `'reject'` and `'allow'`.
 
 A `ServiceResolutionError` holds the original error as its `cause`. If a
 dependency fails, the `cause` is the error of that dependency. Kizuna does not
-wrap a `CaptiveDependencyError` or a `ScopeRequiredError` in a
+wrap a `CaptiveDependencyError`, a `CircularDependencyError`, or a `ScopeRequiredError` in a
 `ServiceResolutionError`.
 
 `dispose()` and `disposeAsync()` close the container before any cleanup runs.

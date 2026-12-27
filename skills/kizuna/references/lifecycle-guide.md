@@ -93,7 +93,7 @@ new ContainerBuilder()
   .build();
 ```
 
-`validate()` reports this as a captive dependency issue (singleton depending on scoped) — run it before `build()`.
+`validate()` reports this as a captive dependency issue (singleton depending on scoped). `build()` runs this validation by default.
 
 Kizuna also rejects the lookup during resolution. A singleton factory receives the singleton resolver of the root container, not the scope that asks for the singleton. That resolver throws a `CaptiveDependencyError` for a scoped key, also for a lookup that the factory does not declare and for a lookup after the creation of the singleton.
 
@@ -133,6 +133,7 @@ Kizuna cleans only values that it owns and tracks.
 | Singleton | The root container that registered it |
 | Scoped | The scope that resolved it. With `rootScopedServices: 'allow'`, the root container owns the values that it resolved. |
 | Transient | The caller. Kizuna does not track transient values. |
+| Scope value | The caller. Kizuna never cleans it up. |
 | Borrowed singleton | The source root container |
 
 A child scope does not clean shared singletons. A borrower does not clean
