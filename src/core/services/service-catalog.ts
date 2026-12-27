@@ -371,10 +371,10 @@ export class ServiceCatalog {
 	}
 
 	/**
-	 * Runs one resolution step of a creation. When it succeeds, its key, the
-	 * keys that it resolved, and the owned values that it resolved count for
-	 * the creation around it. A failed step adds nothing: a factory can catch
-	 * its error. A transient creation inside the step passes its keys on to
+	 * Runs one resolution step of a creation. When it succeeds, its key and the
+	 * keys that it resolved count for the creation around it. A failed step
+	 * adds no key: a factory can catch its error. The owned values that the step
+	 * resolved count in both cases. A transient creation inside the step passes its keys on to
 	 * the step; other lookups during the step, for example while a transient
 	 * with declared dependencies is constructed, reach the step directly.
 	 */
@@ -397,14 +397,11 @@ export class ServiceCatalog {
 		return value as T;
 	}
 
-	/** Adds what `level` resolved to the level around it, and returns that. */
+	/** Adds the keys of `level` to the level around it, and returns that. */
 	private passOn(level: Level): Level {
 		const outer = this.creating.at(-1) as Level;
 		for (const key of level.keys) {
 			outer.keys.add(key);
-		}
-		for (const [value, held] of level.values) {
-			outer.values.set(value, held);
 		}
 		return outer;
 	}
@@ -415,8 +412,22 @@ export class ServiceCatalog {
 	 */
 	resolvedValue(value: unknown, held: HeldValues): void {
 		if (!held.isLoan(value, this.runningCreation()?.loans)) {
-			(this.creating.at(-1) as Level).values.set(value, held);
+			this.note(value, held);
 		}
+	}
+
+	/**
+	 * Notes that `held` has `value`. A scope can have a value that it does not
+	 * own and never releases. If a running creation knows the container that
+	 * owns the value, that container counts instead.
+	 */
+	private note(value: unknown, held: HeldValues): void {
+		const owner = held.owns(value)
+			? held
+			: this.creating
+					.findLast(({ values }) => values.get(value)?.owns(value))
+					?.values.get(value);
+		(this.creating.at(-1) as Level).values.set(value, owner ?? held);
 	}
 
 	/**
@@ -466,6 +477,13 @@ export class ServiceCatalog {
 			run(level);
 		} finally {
 			this.creating.pop();
+			// Also after a failure: a factory can catch the error and still use
+			// a value from the failed step, and the value keeps its owner.
+			if (!owner || carries) {
+				for (const [value, held] of level.values) {
+					this.note(value, held);
+				}
+			}
 		}
 		return level;
 	}

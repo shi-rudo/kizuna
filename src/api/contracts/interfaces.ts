@@ -25,7 +25,7 @@ export interface DisposeAsyncOptions {
 	 * timer of `AbortSignal.timeout()` does not keep the process alive, so the
 	 * process can end before the limit.
 	 */
-	readonly signal?: DisposalSignal;
+	readonly signal?: DisposalSignal | undefined;
 }
 
 /**

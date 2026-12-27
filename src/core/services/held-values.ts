@@ -15,6 +15,9 @@ export class HeldValues {
 	/** The registration of the owner, or null after the release. */
 	private readonly owners = new WeakMap<object, object | null | undefined>();
 
+	/** The values that the caller gave to this scope. It never releases them. */
+	private readonly given = new WeakSet<object>();
+
 	/** The own objects that the creation of this scope gave to it. */
 	private readonly lent = new WeakSet<object>();
 
@@ -64,6 +67,22 @@ export class HeldValues {
 		if (isObjectLike(value)) {
 			this.owners.set(value, registration);
 		}
+	}
+
+	/** Holds a value that the caller gave to this scope. */
+	give(value: unknown, registration: object): void {
+		if (isObjectLike(value)) {
+			this.given.add(value);
+			this.hold(value, registration);
+		}
+	}
+
+	/**
+	 * True while a service of this container has `value` and will clean it up,
+	 * so not for a value of the caller or of another container.
+	 */
+	owns(value: unknown): boolean {
+		return !!this.ownerOf(value) && !this.given.has(value as object);
 	}
 
 	release(value: unknown): void {

@@ -185,7 +185,7 @@ export class ScopeOwnership implements ServiceOwnership {
 		// example through another value, and the scope must not own it then.
 		// It never awaits a value: that would hide a rejection, or start a query.
 		for (const service of catalog.scopeValues) {
-			this.held.hold(values?.get(service.getName()), service.observed);
+			this.held.give(values?.get(service.getName()), service.observed);
 		}
 	}
 

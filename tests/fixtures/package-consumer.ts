@@ -25,6 +25,28 @@ const readMissingDependency = (
 	issue.code === "MISSING_DEPENDENCY" ? issue.dependencyKey : undefined;
 void readMissingDependency;
 
+// An option can be undefined, also with `exactOptionalPropertyTypes`: a project
+// often passes an optional setting on.
+export const withOptionalSettings = async (settings: {
+	level?: Kizuna.DiagnosticLevel;
+	limit?: number;
+	signal?: Kizuna.DisposalSignal;
+}) => {
+	const root = new Kizuna.ContainerBuilder().build({
+		validation: undefined,
+		rootScopedServices: undefined,
+		maxAsyncDisposalConcurrency: settings.limit,
+		diagnostics: {
+			listener: () => undefined,
+			level: settings.level,
+			onListenerError: undefined,
+		},
+	});
+	root.startScope({ values: undefined });
+	await root.disposeAsync({ signal: settings.signal });
+	return new Kizuna.ContainerBuilder().build({ diagnostics: undefined });
+};
+
 // A project that emits declarations must be able to name each inferred type.
 export const failedLifetimes = (error: Kizuna.DisposalError) =>
 	error.failures.map((failure) => failure.lifetime);

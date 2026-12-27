@@ -58,6 +58,12 @@ made before an error stay on the builder, so do not build it after the error.
 
 ### Compile time
 
+Split a large container into modules. In one chain of calls, TypeScript works with the
+types of all earlier registrations at each call. With TypeScript 5.2 to 7.0, a chain of
+400 services needed about 4 seconds to compile, and eight modules of 50 services needed
+less than one second. With 600 services in one chain, the compilers before TypeScript 7
+stopped with a crash. We recommend modules from about 200 services on.
+
 Annotate the builder parameter of each module, as the examples do. Without the
 annotation, for example `.include((b) => b.register...)`, the compile time can
 double with each module: TypeScript 7.0 then needs some seconds for 15 modules,
