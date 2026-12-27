@@ -100,9 +100,11 @@ export const runVerifyCommand = async ({
 				publishedPackages: workflowPackages,
 			});
 
-			// npm can show a version before it serves the package.
+			// npm can show a version before it serves the package. Without a
+			// publication there is only one attempt, and a short npm failure must
+			// not fail the workflow.
 			const tarball = `https://registry.npmjs.org/${packageName}/-/${packageName.split("/").at(-1)}-${packageVersion}.tgz`;
-			if (!(await hasTarball(tarball))) {
+			if (workflowPublished && !(await hasTarball(tarball))) {
 				throw new Error(`npm does not serve ${tarball}.`);
 			}
 

@@ -18,7 +18,8 @@ After the release step, the workflow compares these values:
 - the versions in `package.json` and `jsr.json`;
 - the exact version on npm;
 - the expected npm dist-tag;
-- the package file on npm, which must be available for download;
+- after a publication, the package file on npm, which must be available for
+  download;
 - the publication result from the Changesets action.
 
 The workflow fails if these values do not agree. npm can take more than

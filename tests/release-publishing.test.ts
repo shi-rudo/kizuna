@@ -127,6 +127,26 @@ describe("Release verification after a publication", () => {
 		});
 	});
 
+	it("does not request the package when the workflow published nothing", async () => {
+		await withReleaseRoot("1.0.0-rc.10", async (root) => {
+			const registry = delayedRegistry("1.0.0-rc.10", 0);
+
+			await expect(
+				runVerifyCommand({
+					root,
+					published: "false",
+					publishedPackages: "[]",
+					execute: registry.execute,
+					waitForRetry: registry.waitForRetry,
+					hasTarball: async () => {
+						throw new Error("npm is not available.");
+					},
+					log: () => undefined,
+				}),
+			).resolves.toBeUndefined();
+		});
+	});
+
 	it("does not wait when the workflow published nothing", async () => {
 		await withReleaseRoot("1.0.0-rc.10", async (root) => {
 			const registry = delayedRegistry("1.0.0-rc.10", Number.POSITIVE_INFINITY);
