@@ -15,7 +15,7 @@ type CollectStep = (level: Level) => void;
 
 /** What one running creation, or one resolution step inside it, resolved so far. */
 interface Level {
-	/** The resolved keys, and the owner of an aliased value. */
+	/** The resolved keys, and the owners of an aliased value and of transient values. */
 	readonly keys: Set<DependencyRef>;
 	/** Each value with the held values of the container that resolved it. */
 	readonly values: Map<unknown, HeldValues>;
@@ -439,20 +439,37 @@ export class ServiceCatalog {
 	}
 
 	/**
-	 * Adds the registration that owns the value of an alias to `keys`, the
-	 * lookups of its creation, and to the plan. A Promise can settle long after
-	 * its creation, also after the plan is final. The key of the owner is not
-	 * enough: its other registrations are no owners.
+	 * Orders the cleanup of the registration `consumer` before that of `owner`,
+	 * which owns a value that the consumer uses or returns. `keys` are the
+	 * lookups of the creation that got the value. A Promise can settle long
+	 * after its creation, also after the plan is final. The key of the owner is
+	 * not enough: its other registrations are no owners.
 	 */
-	addAliasOwner(
-		service: ServiceWrapper,
-		keys: Set<DependencyRef>,
+	orderBefore(
+		consumer: Set<DependencyRef>,
+		keys: Set<DependencyRef> | undefined,
 		owner: object,
 	): void {
 		if (this.registrations.length) {
 			const index = this.indexOf(owner);
-			keys.add(index);
-			this.record(service.observed, index);
+			keys?.add(index);
+			this.record(consumer, index);
+		}
+	}
+
+	/**
+	 * Orders the services that use a transient value before the service that
+	 * holds the same object. The factory can return it without a lookup of the
+	 * owner. An owner that receives the object later gets no edge.
+	 */
+	transientValue(
+		service: ServiceWrapper,
+		value: unknown,
+		held: HeldValues,
+	): void {
+		const owner = held.ownerOf(value);
+		if (owner) {
+			this.orderBefore(service.observed, this.creating.at(-1)?.keys, owner);
 		}
 	}
 

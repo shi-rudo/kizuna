@@ -436,6 +436,18 @@
 			],
 			"kind": "equivalent",
 			"reason": "The container calls resolvedValue() only while the creation stack has a level. Steps and transient creations join the stack only above another level, so the lowest level is always the creation of a cached value, and runningCreation() finds it."
+		},
+		{
+			"mutator": "ConditionalExpression",
+			"original": "owner",
+			"replacement": "true",
+			"context": [
+				"const owner = held.ownerOf(value);",
+				"if (owner) {",
+				"this.orderBefore(service.observed, this.creating.at(-1)?.keys, owner);"
+			],
+			"kind": "performance",
+			"reason": "Without an owner, the added reference is undefined. It matches no registration, so the plan adds no edge for it. The plan is only built once more."
 		}
 	]
 }
