@@ -9,4 +9,4 @@ Separate single and multi-registration resolution.
 - Each runtime error names the correct method.
 - A constructor dependency on an `add*()` key still receives all services as an array.
 - The registry type marks an `add*()` key as `MultiRegistration<T>`, a new public type.
-- Add the builder properties `keyCount` and `registrationCount`. `count` becomes a deprecated alias of `keyCount`.
+- Add the builder properties `keyCount` and `registrationCount`. `keyCount` replaces `count`.

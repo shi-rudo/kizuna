@@ -165,7 +165,7 @@ export type MultiRegistrationKey<TRegistry> = {
 
 /** Service type of one registration in a multi-registration entry. */
 export type MultiRegistrationService<TEntry> =
-	TEntry extends MultiRegistration<infer T> ? T : never;
+	TEntry extends MultiRegistration<infer T> ? T : unknown;
 
 /**
  * Value that a constructor dependency receives for a registry entry: the
