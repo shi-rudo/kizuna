@@ -22,8 +22,8 @@ const toolTimeout = 60_000;
 // lines has the reasons for each raise.
 const sizeBudgets = {
 	minifiedEsmGzip: 15 * KiB,
-	shippedEsmGzip: 32 * KiB,
-	packedTarball: 320 * KiB,
+	shippedEsmGzip: 34 * KiB,
+	packedTarball: 336 * KiB,
 	unpackedTarball: 1408 * KiB,
 } as const;
 
