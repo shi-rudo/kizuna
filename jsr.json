@@ -13,11 +13,6 @@
 	"license": "MIT",
 	"exports": "./src/index.ts",
 	"publish": {
-		"include": [
-			"src",
-			"README.md",
-			"LICENSE",
-			"CHANGELOG.md"
-		]
+		"include": ["src", "README.md", "LICENSE", "CHANGELOG.md"]
 	}
 }
